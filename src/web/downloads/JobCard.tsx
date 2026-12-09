@@ -24,12 +24,14 @@ const STATE_BADGE: Record<JobState, { label: string; color: string }> = {
   processing: { label: 'Processing', color: 'violet' },
   cancelling: { label: 'Cancelling', color: 'gray' },
   done: { label: 'Done', color: 'green' },
+  skipped: { label: 'Already in library', color: 'teal' },
   failed: { label: 'Failed', color: 'red' },
   interrupted: { label: 'Interrupted', color: 'orange' },
 }
 
 const BORDER: Partial<Record<JobState, string>> = {
   done: 'var(--mantine-color-green-3)',
+  skipped: 'var(--mantine-color-teal-3)',
   failed: 'var(--mantine-color-red-3)',
   interrupted: 'var(--mantine-color-orange-3)',
 }
@@ -69,6 +71,11 @@ export function JobCard({ job }: { job: Job }) {
               {badge.label}
             </Badge>
           </Group>
+          {job.playlistTitle && (
+            <Text fz="xs" c="gray.7" truncate mt={-4}>
+              From playlist “{job.playlistTitle}”
+            </Text>
+          )}
           <JobBody job={job} />
           {actionError && (
             <Text fz="sm" c="red.9" role="alert">
@@ -226,6 +233,13 @@ function JobBody({ job }: { job: Job }) {
         </Text>
       )
     }
+    case 'skipped':
+      return (
+        <Text fz="sm" c="gray.7">
+          Not downloaded again: this video is already in your library ·{' '}
+          <Anchor href={routeHref('library')}>Show in Library</Anchor>
+        </Text>
+      )
     case 'failed':
       return (
         <Text fz="sm" c="red.9">

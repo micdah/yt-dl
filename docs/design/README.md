@@ -6,7 +6,15 @@ Screenshots of the current UI are in [`../screenshots/`](../screenshots/), gener
 
 ## Design decisions
 
-- **Name preview:** pasting a URL shows title, uploader and duration, with a fixed `[<id>].mp4` suffix next to the file name (ADR 0008, `POST /api/probe`).
+- **Name preview:** pasting a URL shows title, uploader and duration, with a fixed `[<id>].mp4` suffix next to the file name (ADR 0008, `POST /api/probe`). A video already in the library says "Already in your library as …" and the Download button is disabled (ADR 0007).
+- **Playlist picker:** a playlist URL shows the playlist's summary ("Playlist · uploader · N videos", "X new · Y already in library · Z unavailable") and, in place of the name field, a list of its videos inline in the New download card.
+  - The list is a bordered box about 8 rows tall that scrolls on its own, so the Downloads list stays in place. Rows keep playlist order.
+  - Each row has two lines: checkbox, small thumbnail, title and duration; then the resulting file name in muted text with an edit button. The edit button opens the usual name field with its fixed `[<id>].mp4` suffix and a reset button; edited rows show "· edited". On narrow screens the duration moves to the second line and the name field spans the whole row.
+  - Videos already in the library and unavailable ones (private, deleted, upcoming, live) stay in place, greyed out, with a disabled checkbox and "In library as …" or the reason on the second line.
+  - "Select all new (N)" above the list ticks or unticks every pickable video. All new videos start ticked; the button reads "Download N videos". One batch holds at most 1000 videos, so a longer list starts with the first 1000 ticked and the checkbox reads "Select the first 1000 new (of N)".
+  - There is no filtering, range selection, numbering or bulk renaming.
+- **Video from a playlist:** a `watch?v=…&list=…` URL previews the video and offers "Load the whole playlist instead", which swaps the URL for the playlist's.
+- **Jobs from a playlist** show "From playlist “…”" under their title. A job for a video already in the library shows an "Already in library" badge instead of downloading.
 - **No Video/Audio switch:** every download is the best video + audio (ADR 0006).
 - **File name prefilled** with the suggestion, so you can tweak it. A reset button appears once it's edited, and `customName` is sent only when it differs from the suggestion (ADR 0007). Changing the URL always replaces the name with the new video's suggestion (ADR 0008).
 - **Library gallery:** the thumbnail fills the whole tile. Title and duration overlay it; details and the `⋯` menu show on hover/focus, and always on touch. Tight 8 px grid, 16:9 tiles. The `[id].ext` suffix shows in rename and player, not on tiles.

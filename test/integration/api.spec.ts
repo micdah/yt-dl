@@ -135,6 +135,7 @@ describe('probe over HTTP', () => {
   it('returns the suggested name and suffix', async () => {
     const response = await app.request('/api/probe', json({ url: 'https://youtu.be/abc123' }))
     expect(await response.json()).toEqual({
+      kind: 'video',
       videoId: 'abc123',
       title: 'Title of abc123',
       uploader: 'Fake Uploader',
@@ -142,22 +143,138 @@ describe('probe over HTTP', () => {
       thumbnailUrl: 'https://img.example/abc123.jpg',
       suggestedName: 'Fake Uploader - Title of abc123',
       suffix: ' [abc123].mp4',
+      existingFile: null,
     })
   })
 
-  it('maps playlists and unreadable URLs to 422', async () => {
-    const playlist = await app.request(
+  it('reports a video that is already in the library', async () => {
+    await writeFile(join(dirs.downloads, 'Mine [abc123].mp4'), 'x')
+    const response = await app.request('/api/probe', json({ url: 'https://youtu.be/abc123' }))
+    expect(await response.json()).toMatchObject({ existingFile: 'Mine [abc123].mp4' })
+  })
+
+  it("lists a playlist's videos with names, library matches and unavailable ones", async () => {
+    await writeFile(join(dirs.downloads, 'Have it [PL1b].mp4'), 'x')
+    const response = await app.request(
       '/api/probe',
       json({ url: 'https://www.youtube.com/playlist?list=PL1' }),
     )
-    expect(playlist.status).toBe(422)
-    expect(await playlist.json()).toMatchObject({ error: { code: 'unsupported' } })
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body).toMatchObject({
+      kind: 'playlist',
+      playlistId: 'PL1',
+      title: 'Playlist PL1',
+      uploader: 'List Owner',
+    })
+    expect(body.entries).toEqual([
+      {
+        videoId: 'PL1a',
+        url: 'https://www.youtube.com/watch?v=PL1a',
+        title: 'First of PL1',
+        uploader: 'Entry Uploader',
+        durationSec: 60,
+        thumbnailUrl: 'https://img.example/PL1a.jpg',
+        suggestedName: 'Entry Uploader - First of PL1',
+        suffix: ' [PL1a].mp4',
+        existingFile: null,
+        unavailable: null,
+      },
+      expect.objectContaining({ videoId: 'PL1b', existingFile: 'Have it [PL1b].mp4' }),
+      expect.objectContaining({ videoId: 'PL1p', unavailable: 'Private' }),
+    ])
+  })
+
+  it("names a channel tab's videos after the channel", async () => {
+    const response = await app.request(
+      '/api/probe',
+      json({ url: 'https://www.youtube.com/@fake/videos' }),
+    )
+    const body = await response.json()
+    expect(body.entries[0]).toMatchObject({
+      uploader: 'List Owner',
+      suggestedName: 'List Owner - First of UCfake',
+    })
+  })
+
+  it('maps lists of lists and unreadable URLs to 422', async () => {
+    const channel = await app.request('/api/probe', json({ url: 'https://www.youtube.com/@fake' }))
+    expect(channel.status).toBe(422)
+    expect(await channel.json()).toMatchObject({ error: { code: 'unsupported' } })
 
     const failed = await app.request('/api/probe', json({ url: 'https://youtu.be/probefail' }))
     expect(failed.status).toBe(422)
     expect(await failed.json()).toMatchObject({
       error: { code: 'probe_failed', message: 'ERROR: [fake] probefail: Video unavailable' },
     })
+  })
+})
+
+describe('batch downloads over HTTP', () => {
+  it("queues a playlist's picked videos and skips one already in the library", async () => {
+    await writeFile(join(dirs.downloads, 'Have it [PL1b].mp4'), 'x')
+    const response = await app.request(
+      '/api/jobs/batch',
+      json({
+        playlistTitle: 'Playlist PL1',
+        jobs: [
+          { url: 'https://www.youtube.com/watch?v=PL1a', customName: 'Renamed' },
+          { url: 'https://www.youtube.com/watch?v=PL1b' },
+        ],
+      }),
+    )
+    expect(response.status).toBe(201)
+    const { jobs: created } = (await response.json()) as { jobs: Job[] }
+    expect(created.map((job) => job.playlistTitle)).toEqual(['Playlist PL1', 'Playlist PL1'])
+
+    await vi.waitFor(
+      async () =>
+        expect((await listJobs()).jobs.map((job) => [job.state, job.fileName])).toEqual([
+          ['done', 'Renamed [PL1a].mp4'],
+          ['skipped', 'Have it [PL1b].mp4'],
+        ]),
+      { timeout: 5_000 },
+    )
+  })
+
+  it('rejects a batch with contract error codes, naming the bad item', async () => {
+    const cases = [
+      [{ jobs: [{ url: 'https://youtu.be/a' }, { url: 'nope' }] }, 'invalid_url', 'Video 2: '],
+      [{ jobs: [{ url: 'https://youtu.be/a', customName: '..' }] }, 'invalid_name', 'Video 1: '],
+      [{ jobs: ['https://youtu.be/a'] }, 'invalid_request', 'Video 1: '],
+      [{ playlistTitle: 7, jobs: [{ url: 'https://youtu.be/a' }] }, 'invalid_request', ''],
+      [{ jobs: 'nope' }, 'invalid_request', ''],
+    ] as const
+    for (const [body, code, prefix] of cases) {
+      const response = await app.request('/api/jobs/batch', json(body))
+      expect(response.status).toBe(400)
+      const { error } = (await response.json()) as { error: { code: string; message: string } }
+      expect(error.code).toBe(code)
+      expect(error.message.startsWith(prefix)).toBe(true)
+    }
+    expect((await listJobs()).jobs).toEqual([])
+  })
+
+  it('accepts batches larger than the usual body limit, up to its own', async () => {
+    const many = Array.from({ length: 200 }, (_, index) => ({
+      url: `https://www.youtube.com/watch?v=v${index}`,
+      customName: `A fairly long custom name for video number ${index}`,
+    }))
+    const batch = await app.request('/api/jobs/batch', json({ jobs: many }))
+    expect(batch.status).toBe(201)
+
+    const huge = await app.request(
+      '/api/jobs/batch',
+      json({ jobs: [{ url: `https://x.example/${'a'.repeat(600_000)}` }] }),
+    )
+    expect(huge.status).toBe(400)
+    expect(await huge.json()).toMatchObject({ error: { code: 'invalid_request' } })
+
+    const tooMany = await app.request(
+      '/api/jobs/batch',
+      json({ jobs: Array.from({ length: 1001 }, () => ({ url: 'https://youtu.be/x' })) }),
+    )
+    expect(tooMany.status).toBe(400)
   })
 })
 

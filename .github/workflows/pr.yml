@@ -48,6 +48,13 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+      - id: playlist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: docs/screenshots/playlist.jpg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
       - id: library
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -65,6 +72,7 @@ jobs:
       - name: Link the screenshots in the job summary
         env:
           DOWNLOADS_URL: ${{ steps.downloads.outputs.artifact-url }}
+          PLAYLIST_URL: ${{ steps.playlist.outputs.artifact-url }}
           LIBRARY_URL: ${{ steps.library.outputs.artifact-url }}
           PLAYER_URL: ${{ steps.player.outputs.artifact-url }}
         run: |
@@ -74,6 +82,7 @@ jobs:
             echo "Rendered by \`npm run screenshots\` from the mock UI:"
             echo
             echo "- [Downloads]($DOWNLOADS_URL)"
+            echo "- [Playlist]($PLAYLIST_URL)"
             echo "- [Library]($LIBRARY_URL)"
             echo "- [Player]($PLAYER_URL)"
           } >> "$GITHUB_STEP_SUMMARY"

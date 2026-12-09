@@ -1,5 +1,7 @@
 import type {
   CreateJobRequest,
+  CreateJobsRequest,
+  CreateJobsResponse,
   ErrorCode,
   ErrorResponse,
   Job,
@@ -13,6 +15,7 @@ import type {
 export interface ApiClient {
   listJobs(): Promise<JobsResponse>
   createJob(request: CreateJobRequest): Promise<Job>
+  createJobs(request: CreateJobsRequest): Promise<CreateJobsResponse>
   cancelJob(id: string): Promise<void>
   retryJob(id: string): Promise<Job>
   dismissJob(id: string): Promise<void>
@@ -65,6 +68,7 @@ export function createHttpClient(baseUrl = 'api'): ApiClient {
   return {
     listJobs: () => request('/jobs'),
     createJob: (body) => post('/jobs', body),
+    createJobs: (body) => post('/jobs/batch', body),
     cancelJob: (id) => post(`/jobs/${id}/cancel`),
     retryJob: (id) => post(`/jobs/${id}/retry`),
     dismissJob: (id) => request(`/jobs/${id}`, { method: 'DELETE' }),

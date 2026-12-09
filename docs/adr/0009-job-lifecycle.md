@@ -6,9 +6,11 @@ Downloads run server-side, independent of the browser. They run in parallel up t
 
 ## Decision
 
-**States:** `queued → probing → downloading → processing → done`, plus `cancelling → cancelled`, `failed` and `interrupted`.
+**States:** `queued → probing → downloading → processing → done`, plus `skipped`, `cancelling → cancelled`, `failed` and `interrupted`.
 
-**Job fields:** id, url, customName?, videoId and name (after probe), fileName (after finalise), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt, finishedAt (done/failed).
+- `skipped`: the video is already in the library (ADR 0007), found after the probe or at finalise. Nothing new is kept, and `fileName` is the existing file.
+
+**Job fields:** id, url, customName?, playlistTitle? (set when the job was created from a playlist, ADR 0008), videoId and name (after probe), fileName (after finalise, or the existing file when skipped), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt, finishedAt (done/skipped/failed).
 
 - **Concurrency:** at most `MAX_CONCURRENT` (default 3) jobs hold a slot, meaning `probing`, `downloading`, `processing` or `cancelling`. A slot is released only after the process `close` event. The rest wait FIFO as `queued`.
 - **Progress:**
@@ -19,20 +21,21 @@ Downloads run server-side, independent of the browser. They run in parallel up t
   - Active jobs go to `cancelling` while the process is killed (ADR 0001).
   - On `close`: clean up, then `cancelled`. A process killed by cancel is never marked `failed`.
   - No Retry or Dismiss is offered during `cancelling`.
-  - Once finalise (the app's move into `/downloads`) has started, cancel is refused and the job completes as `done`.
+  - Once finalise (the app's move into `/downloads`) has started, cancel is refused and the job completes as `done` (or `skipped`, when finalise finds the video already in the library).
+- **Batches:** a playlist's picked videos are created in one request, all or none, in playlist order, and then queue like any other jobs.
 - **Failure:** a non-zero exit (not from cancel), or a failed finalise, sets `failed`. The message is the last `ERROR:` line from stderr, and the job dir is removed.
 - **Auto-clear (server-side):**
-  - `done` jobs are removed **10 s** after finishing.
+  - `done` and `skipped` jobs are removed **10 s** after finishing.
   - `cancelled` jobs are removed immediately.
   - `failed` and `interrupted` jobs stay until **Retry** (back to `queued`, re-probed) or **Dismiss**.
 - **Persistence:** jobs live in SQLite (`/config/yt-dl.db`). Rows are written on state changes, not on progress ticks.
 - **Startup:**
-  1. Purge `done` and `cancelling` rows (`cancelled` jobs are never stored).
+  1. Purge `done`, `skipped` and `cancelling` rows (`cancelled` jobs are never stored).
   2. `probing`, `downloading` and `processing` become `interrupted`.
   3. Remove all of `/downloads/.incomplete/*`.
   4. `queued` jobs stay queued. The queue starts once the start-up yt-dlp update (ADR 0005) has finished or timed out.
 - **Shutdown:** on SIGTERM/SIGINT the server kills all job process groups (SIGTERM, short grace, SIGKILL), marks them `interrupted` (or removes them, if a cancel was already under way), then exits, so detached yt-dlp processes don't outlive the server.
-- **On `done`:** the finalise step upserts the file into the library index with its source URL and bumps `libraryRev` (ADR 0003, 0010).
+- **On `done`:** the finalise step upserts the file into the library index with its source URL and bumps `libraryRev` (ADR 0003, 0010). A `skipped` job changes nothing in the library and doesn't bump it.
 
 ## Consequences
 

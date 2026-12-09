@@ -85,7 +85,7 @@ describe('JobManager downloads', () => {
   it.each([
     [
       'https://www.youtube.com/playlist?list=PL1',
-      "Playlists aren't supported — paste a single video link.",
+      'This is a playlist — pick its videos in the form.',
     ],
     ['https://www.youtube.com/watch?v=live1', "Live streams aren't supported."],
     ['https://www.youtube.com/watch?v=probefail', 'ERROR: [fake] probefail: Video unavailable'],
@@ -96,6 +96,77 @@ describe('JobManager downloads', () => {
     await waitForState(id, 'failed')
     expect(job(id)?.error).toBe(message)
     expect(await readdir(dirs.incomplete)).toEqual([])
+  })
+
+  it('skips a video already in the library, under any name, without downloading', async () => {
+    const log = join(dirs.root, 'args.log')
+    vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
+    await writeFile(join(dirs.downloads, 'Mine [abc123].mp4'), 'x')
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO })
+
+    await waitForState(id, 'skipped')
+    vi.unstubAllEnvs()
+    expect(job(id)).toMatchObject({ fileName: 'Mine [abc123].mp4', progress: null })
+    expect(job(id)?.finishedAt).not.toBeNull()
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toHaveLength(1)
+    expect(await readdir(dirs.downloads)).toEqual(['.incomplete', 'Mine [abc123].mp4'])
+    await waitForState(id, 'removed')
+  })
+
+  it('keeps one copy when the same video is queued twice', async () => {
+    await manager.start(Promise.resolve())
+    const first = manager.create({ url: VIDEO })
+    const second = manager.create({ url: VIDEO, customName: 'Other name' })
+    await vi.waitFor(
+      () => {
+        const states = [first.id, second.id].map((id) => job(id)?.state).sort()
+        expect(states).toEqual(['done', 'skipped'])
+      },
+      { timeout: 5_000 },
+    )
+    const files = (await readdir(dirs.downloads)).filter((name) => name.endsWith('.mp4'))
+    expect(files).toHaveLength(1)
+  })
+
+  it('creates a batch in order, all or none, labelled with the playlist', async () => {
+    await manager.start(new Promise(() => {}))
+    const created = manager.createMany({
+      playlistTitle: ' My list ',
+      jobs: [
+        { url: 'https://www.youtube.com/watch?v=one' },
+        { url: 'https://www.youtube.com/watch?v=two', customName: 'Second' },
+      ],
+    })
+    expect(
+      created.map(({ url, customName, playlistTitle, state }) => [
+        url,
+        customName,
+        playlistTitle,
+        state,
+      ]),
+    ).toEqual([
+      ['https://www.youtube.com/watch?v=one', null, 'My list', 'queued'],
+      ['https://www.youtube.com/watch?v=two', 'Second', 'My list', 'queued'],
+    ])
+    expect(manager.list().jobs.map(({ id }) => id)).toEqual(created.map(({ id }) => id))
+
+    expect(() =>
+      manager.createMany({
+        jobs: [{ url: 'https://www.youtube.com/watch?v=three' }, { url: VIDEO, customName: '..' }],
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'invalid_name',
+        message: expect.stringMatching(/^Video 2: /),
+      }),
+    )
+    const [long] = manager.createMany({ playlistTitle: 'x'.repeat(1000), jobs: [{ url: VIDEO }] })
+    expect(long?.playlistTitle).toHaveLength(300)
+    expect(() => manager.createMany({ jobs: [] })).toThrow(
+      expect.objectContaining({ code: 'invalid_request' }),
+    )
+    expect(manager.list().jobs).toHaveLength(3)
   })
 
   it('rejects bad input up front', async () => {
@@ -199,6 +270,7 @@ describe('JobManager restarts', () => {
         id,
         url: VIDEO,
         customName: null,
+        playlistTitle: null,
         videoId: null,
         name: null,
         fileName: null,
@@ -214,6 +286,9 @@ describe('JobManager restarts', () => {
     insert.run('running', 1, JSON.stringify(stored('running', 'downloading')))
     insert.run('waiting', 2, JSON.stringify(stored('waiting', 'queued')))
     insert.run('finished', 3, JSON.stringify(stored('finished', 'done')))
+    insert.run('skipped', 4, JSON.stringify(stored('skipped', 'skipped')))
+    const { playlistTitle: _, ...older } = stored('older', 'failed')
+    insert.run('older', 5, JSON.stringify(older))
     await mkdir(join(dirs.incomplete, 'running'))
 
     await manager.start(new Promise(() => {}))
@@ -221,7 +296,9 @@ describe('JobManager restarts', () => {
     expect(manager.list().jobs.map(({ id, state }) => [id, state])).toEqual([
       ['running', 'interrupted'],
       ['waiting', 'queued'],
+      ['older', 'failed'],
     ])
+    expect(job('older')?.playlistTitle).toBeNull()
     expect(job('running')?.error).toBe('The server restarted during this download.')
     expect(await readdir(dirs.incomplete)).toEqual([])
   })
@@ -288,7 +365,11 @@ describe('JobManager edge cases', () => {
         cookiesFile: join(dirs.config, 'cookies.txt'),
         tmpDir: join(dirs.config, 'tmp'),
       }),
-      library: { finalise: () => new Promise<string>((resolve) => (release = resolve)) },
+      library: {
+        finalise: () =>
+          new Promise((resolve) => (release = (fileName) => resolve({ fileName, skipped: false }))),
+        existingByVideoId: async () => new Map(),
+      },
       incompleteDir: dirs.incomplete,
       maxConcurrent: 1,
     })

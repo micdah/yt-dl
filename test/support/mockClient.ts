@@ -2,16 +2,18 @@
 // Used by UI tests and by `npm run dev:mock` (swapped in by a Vite plugin).
 import type {
   AudioDetails,
+  CreateJobRequest,
   Job,
   JobsResponse,
   LibraryFile,
   MediaDetails,
+  PlaylistEntry,
   ProbeResponse,
   VideoDetails,
   YtdlpStatus,
 } from '../../src/shared/api.ts'
-import { CANCELLABLE_JOB_STATES } from '../../src/shared/api.ts'
-import { splitProtectedSuffix } from '../../src/shared/names.ts'
+import { CANCELLABLE_JOB_STATES, MAX_BATCH_JOBS } from '../../src/shared/api.ts'
+import { splitIdSuffix, splitProtectedSuffix } from '../../src/shared/names.ts'
 import { type ApiClient, ApiError } from '../../src/web/data/client.ts'
 
 export interface MockOptions {
@@ -74,6 +76,31 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
     uploader: 'Blender',
     durationSec: 150,
     picsumId: 46,
+  },
+  // Not in the seeded library, so downloading them doesn't end as "already in library".
+  WhWc3b3KhnY: {
+    title: 'Spring',
+    uploader: 'Blender Studio',
+    durationSec: 464,
+    picsumId: 15,
+  },
+  mN0zPOpADL4: {
+    title: 'Agent 327: Operation Barbershop',
+    uploader: 'Blender Studio',
+    durationSec: 231,
+    picsumId: 28,
+  },
+  TLkA0RELQ1g: {
+    title: 'Elephants Dream',
+    uploader: 'Blender',
+    durationSec: 654,
+    picsumId: 54,
+  },
+  UXqq0ZvbOnk: {
+    title: 'Charge',
+    uploader: 'Blender Studio',
+    durationSec: 234,
+    picsumId: 64,
   },
 }
 
@@ -160,6 +187,31 @@ function isPlaylistUrl(url: string): boolean {
   return parsed.searchParams.has('list') && !parsed.searchParams.has('v')
 }
 
+/** The playlist every playlist URL resolves to: the known films plus a few talks and one private video. */
+const PLAYLIST_TITLE = 'Blender Open Movies'
+// Mixed so the first rows show new, in-library and private videos side by side.
+const PLAYLIST_IDS = [
+  'mN0zPOpADL4',
+  'eRsGyueVLvQ',
+  'TLkA0RELQ1g',
+  'talk-01aaaa',
+  'aqz-KE-bpKQ',
+  'private0000',
+  'talk-02bbbb',
+  'R6MlUcmOul8',
+  'talk-03cccc',
+  'Y-rmzh0PI3c',
+  '_cMxraX_5RE',
+  'SkVqJ1SGeL0',
+  'talk-04dddd',
+  'talk-05eeee',
+]
+
+function videoIdOfFile(name: string): string | null {
+  const { idSuffix } = splitIdSuffix(name.slice(0, name.lastIndexOf('.')))
+  return idSuffix ? idSuffix.slice(2, -1) : null
+}
+
 interface SimJob extends Job {
   stateSince: number
 }
@@ -216,6 +268,14 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     })
   }
 
+  const existingFile = (id: string) =>
+    files.find((file) => videoIdOfFile(file.name) === id)?.name ?? null
+
+  function skip(job: SimJob, fileName: string, at: number) {
+    Object.assign(job, { fileName, finishedAt: iso(at), progress: null })
+    setState(job, 'skipped', at)
+  }
+
   function setState(job: SimJob, state: Job['state'], at: number) {
     job.state = state
     job.stateSince = at
@@ -223,6 +283,8 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
   }
 
   function finalise(job: SimJob, at: number) {
+    const existing = existingFile(job.videoId ?? '')
+    if (existing) return skip(job, existing, at)
     const taken = new Set(files.map((file) => file.name.toLowerCase()))
     const idSuffix = ` [${job.videoId}]`
     const base = (job.name ?? '').slice(0, -idSuffix.length)
@@ -251,7 +313,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         if (elapsed < PROBE_MS) return true
         const doneAt = job.stateSince + PROBE_MS
         if (isPlaylistUrl(job.url)) {
-          job.error = "Playlists aren't supported — paste a single video link."
+          job.error = 'This is a playlist — pick its videos in the form.'
           job.finishedAt = iso(doneAt)
           setState(job, 'failed', doneAt)
           return true
@@ -261,6 +323,11 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         job.videoId = id
         job.name = `${job.customName ?? suggestedName(info)} [${id}]`
         job.sourceUrl = `https://www.youtube.com/watch?v=${id}`
+        const existing = existingFile(id)
+        if (existing) {
+          skip(job, existing, doneAt)
+          return true
+        }
         setState(job, 'downloading', doneAt)
         return advance(job, at)
       }
@@ -303,6 +370,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       case 'cancelling':
         return elapsed < CANCEL_MS
       case 'done':
+      case 'skipped':
         return elapsed < DONE_VISIBLE_MS
       default:
         return true
@@ -329,11 +397,17 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     return job
   }
 
-  function createJob(url: string, customName: string | null, at: number): SimJob {
+  function createJob(
+    url: string,
+    customName: string | null,
+    at: number,
+    playlistTitle: string | null = null,
+  ): SimJob {
     const job: SimJob = {
       id: `job-${nextId++}`,
       url,
       customName,
+      playlistTitle,
       videoId: null,
       name: null,
       fileName: null,
@@ -348,6 +422,61 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     }
     jobs.push(job)
     return job
+  }
+
+  function validate({ url, customName }: CreateJobRequest) {
+    try {
+      new URL(url)
+    } catch {
+      throw new ApiError('invalid_url', 'Enter a full link starting with https://', 400)
+    }
+    if (customName !== undefined && customName.replace(/^[\s.]+|[\s.]+$/g, '') === '') {
+      throw new ApiError('invalid_name', "The file name can't be empty or only dots.", 400)
+    }
+  }
+
+  function addJob(request: CreateJobRequest, playlistTitle: string | null): SimJob {
+    validate(request)
+    const job = createJob(request.url, request.customName ?? null, now(), playlistTitle)
+    tick()
+    return job
+  }
+
+  function playlistEntry(id: string): PlaylistEntry {
+    if (id.startsWith('private')) {
+      return {
+        videoId: id,
+        url: `https://www.youtube.com/watch?v=${id}`,
+        title: '[Private video]',
+        uploader: null,
+        durationSec: null,
+        thumbnailUrl: null,
+        suggestedName: `Unknown - ${id}`,
+        suffix: ` [${id}].mp4`,
+        existingFile: null,
+        unavailable: 'Private',
+      }
+    }
+    const info: VideoInfo = id.startsWith('talk')
+      ? {
+          title: `Blender Conference talk ${id.slice(5, 7)}: making films with a tiny team`,
+          uploader: 'Blender',
+          durationSec: 1500 + id.charCodeAt(6) * 7,
+          picsumId: 1000 + id.charCodeAt(6),
+        }
+      : infoFor(id)
+    return {
+      videoId: id,
+      url: `https://www.youtube.com/watch?v=${id}`,
+      title: info.title,
+      uploader: info.uploader,
+      durationSec: info.durationSec,
+      thumbnailUrl: picsumThumbnail(info.picsumId),
+      suggestedName: suggestedName(info),
+      suffix: ` [${id}].mp4`,
+      existingFile: existingFile(id),
+      unavailable: null,
+    }
   }
 
   if (options.seed) {
@@ -424,19 +553,15 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     addFile('Old clip.avi', { size: 210_000_000, createdAt: Date.parse('2019-01-03T12:00:00Z') })
 
     const running = createJob(
-      'https://www.youtube.com/watch?v=eRsGyueVLvQ',
-      "Blender - Sintel (director's cut)",
+      'https://www.youtube.com/watch?v=WhWc3b3KhnY',
+      "Blender Studio - Spring (director's cut)",
       start,
     )
     setState(running, 'probing', start - 6_000)
-    createJob('https://youtu.be/R6MlUcmOul8', null, start)
-    const failed = createJob(
-      'https://www.youtube.com/playlist?list=PLav47HAVZMjkxzzLDqYpTCosbsWjosUN0',
-      null,
-      start,
-    )
+    createJob('https://www.youtube.com/watch?v=mN0zPOpADL4', null, start, PLAYLIST_TITLE)
+    const failed = createJob('https://www.youtube.com/watch?v=gone0000000', null, start)
     failed.state = 'failed'
-    failed.error = "Playlists aren't supported — paste a single video link."
+    failed.error = 'ERROR: [youtube] gone0000000: Video unavailable'
     const interrupted = createJob('https://www.youtube.com/watch?v=Y-rmzh0PI3c', null, start)
     Object.assign(interrupted, {
       state: 'interrupted',
@@ -459,19 +584,25 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
           libraryRev,
         }
       }),
-    createJob: ({ url, customName }) =>
+    createJob: (request) => delay(() => structuredClone(addJob(request, null))),
+    createJobs: ({ playlistTitle, jobs: requests }) =>
       delay(() => {
-        try {
-          new URL(url)
-        } catch {
-          throw new ApiError('invalid_url', 'Enter a full link starting with https://', 400)
+        if (requests.length === 0 || requests.length > MAX_BATCH_JOBS) {
+          throw new ApiError('invalid_request', `Send between 1 and ${MAX_BATCH_JOBS} videos.`, 400)
         }
-        if (customName !== undefined && customName.replace(/^[\s.]+|[\s.]+$/g, '') === '') {
-          throw new ApiError('invalid_name', "The file name can't be empty or only dots.", 400)
+        requests.forEach((request, index) => {
+          try {
+            validate(request)
+          } catch (error) {
+            const { code, message, status } = error as ApiError
+            throw new ApiError(code, `Video ${index + 1}: ${message}`, status)
+          }
+        })
+        return {
+          jobs: requests.map((request) =>
+            structuredClone(addJob(request, playlistTitle?.trim().slice(0, 300) || null)),
+          ),
         }
-        const job = createJob(url, customName ?? null, now())
-        tick()
-        return structuredClone(job)
       }),
     cancelJob: (id) =>
       delay(() => {
@@ -507,15 +638,19 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       }),
     probe: (url) =>
       delay((): ProbeResponse => {
-        if (isPlaylistUrl(url))
-          throw new ApiError(
-            'unsupported',
-            "Playlists aren't supported — paste a single video link.",
-            422,
-          )
+        if (isPlaylistUrl(url)) {
+          return {
+            kind: 'playlist',
+            playlistId: new URL(url).searchParams.get('list') ?? 'PL',
+            title: PLAYLIST_TITLE,
+            uploader: 'Blender',
+            entries: PLAYLIST_IDS.map(playlistEntry),
+          }
+        }
         const id = videoIdFrom(url)
         const info = infoFor(id)
         return {
+          kind: 'video',
           videoId: id,
           title: info.title,
           uploader: info.uploader,
@@ -523,6 +658,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
           thumbnailUrl: picsumThumbnail(info.picsumId),
           suggestedName: suggestedName(info),
           suffix: ` [${id}].mp4`,
+          existingFile: existingFile(id),
         }
       }, probeDelayMs),
     listLibrary: () => delay(() => ({ files: structuredClone(files), libraryRev })),

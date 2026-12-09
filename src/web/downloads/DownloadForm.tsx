@@ -12,30 +12,47 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core'
-import { IconArrowBackUp, IconDownload, IconPlayerPlayFilled } from '@tabler/icons-react'
+import {
+  IconArrowBackUp,
+  IconDownload,
+  IconListDetails,
+  IconPlayerPlayFilled,
+} from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
+import type { PlaylistProbe, VideoProbe } from '../../shared/api.ts'
+import { playlistUrlOf } from '../../shared/url.ts'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useCreateJob } from '../data/queries.ts'
 import { formatDuration, isHttpUrl } from '../lib/format.ts'
-import { type PreviewState, useNameSuggestion } from './useNameSuggestion.ts'
+import { PlaylistPicker, playlistCounts } from './PlaylistPicker.tsx'
+import { useNameSuggestion } from './useNameSuggestion.ts'
 
 export function DownloadForm() {
   const [url, setUrl] = useState('')
-  const suggestion = useNameSuggestion(url.trim())
+  const trimmedUrl = url.trim()
+  const suggestion = useNameSuggestion(trimmedUrl)
   const createJob = useCreateJob()
-  const urlIsValid = isHttpUrl(url.trim())
+  const urlIsValid = isHttpUrl(trimmedUrl)
   const urlError =
-    url.trim() !== '' && !urlIsValid ? 'Enter a full link starting with https://' : undefined
+    trimmedUrl !== '' && !urlIsValid ? 'Enter a full link starting with https://' : undefined
   const { preview } = suggestion
+  const ready = preview.status === 'ready' ? preview.preview : null
+  const playlist = ready?.kind === 'playlist' ? ready : null
+  const video = ready?.kind === 'video' ? ready : null
+  const playlistUrl = playlistUrlOf(trimmedUrl)
+
+  // Keep a URL the user started typing while the request was in flight.
+  const clearUrl = (submitted: string) =>
+    setUrl((current) => (current.trim() === submitted ? '' : current))
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!urlIsValid) return
-    const submitted = url.trim()
+    // A playlist is submitted by its picker; Enter in the URL field does nothing then.
+    if (!urlIsValid || playlist || video?.existingFile) return
+    const submitted = trimmedUrl
     createJob.mutate(
       { url: submitted, customName: suggestion.customName },
-      // Keep a URL the user started typing while the request was in flight.
-      { onSuccess: () => setUrl((current) => (current.trim() === submitted ? '' : current)) },
+      { onSuccess: () => clearUrl(submitted) },
     )
   }
 
@@ -46,7 +63,7 @@ export function DownloadForm() {
           New download
         </Title>
         <TextInput
-          label="Video URL"
+          label="Video or playlist URL"
           type="url"
           inputMode="url"
           placeholder="https://www.youtube.com/watch?v=…"
@@ -55,79 +72,142 @@ export function DownloadForm() {
           error={urlError}
           autoComplete="off"
         />
-        <Preview state={preview} />
-        <SuffixInput
-          id="file-name"
-          label={
-            <>
-              File name{' '}
-              {suggestion.edited && (
-                <Text span c="blue.9" fz="xs" fw={400}>
-                  · edited
-                </Text>
-              )}
-            </>
-          }
-          value={suggestion.name}
-          onChange={suggestion.setName}
-          suffix={preview.status === 'ready' ? preview.preview.suffix : ' [video ID].mp4'}
-          placeholder="Filled in from the video once the link is valid"
-          description="Suggested from the video's uploader and title. The video ID and extension are always added."
-          rightSection={
-            suggestion.edited && (
-              <Tooltip label="Reset to suggested name">
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  aria-label="Reset to suggested name"
-                  onClick={suggestion.reset}
-                >
-                  <IconArrowBackUp size={16} />
-                </ActionIcon>
-              </Tooltip>
-            )
-          }
-        />
-        {createJob.error && (
-          <Text c="red.9" fz="sm">
-            {createJob.error.message}
+        {preview.status === 'error' && (
+          <Text c="red.9" fz="sm" role="status">
+            {preview.message.replace(/\.?$/, '.')}
+            {preview.mayStillWork && ' You can still try to download it.'}
           </Text>
         )}
-        <Group justify="flex-end">
-          <Button
-            type="submit"
-            size="md"
-            leftSection={<IconDownload size={18} />}
-            disabled={!urlIsValid}
-            loading={createJob.isPending}
-          >
-            Download
-          </Button>
-        </Group>
+        {preview.status === 'loading' && <Summary loading />}
+        {video && <VideoSummary video={video} />}
+        {playlist && <PlaylistSummary playlist={playlist} />}
+        {playlistUrl && !playlist && (
+          <Group gap="xs" wrap="nowrap">
+            <Text fz="sm" c="gray.7">
+              This video is part of a playlist.
+            </Text>
+            <Button
+              variant="subtle"
+              size="compact-sm"
+              leftSection={<IconListDetails size={16} />}
+              onClick={() => setUrl(playlistUrl)}
+            >
+              Load the whole playlist instead
+            </Button>
+          </Group>
+        )}
+        {playlist ? (
+          <PlaylistPicker
+            key={trimmedUrl}
+            playlist={playlist}
+            onQueued={() => clearUrl(trimmedUrl)}
+          />
+        ) : (
+          <>
+            <SuffixInput
+              id="file-name"
+              label={
+                <>
+                  File name{' '}
+                  {suggestion.edited && (
+                    <Text span c="blue.9" fz="xs" fw={400}>
+                      · edited
+                    </Text>
+                  )}
+                </>
+              }
+              value={suggestion.name}
+              onChange={suggestion.setName}
+              suffix={video ? video.suffix : ' [video ID].mp4'}
+              placeholder="Filled in from the video once the link is valid"
+              description="Suggested from the video's uploader and title. The video ID and extension are always added."
+              rightSection={
+                suggestion.edited && (
+                  <Tooltip label="Reset to suggested name">
+                    <ActionIcon
+                      variant="subtle"
+                      color="gray"
+                      aria-label="Reset to suggested name"
+                      onClick={suggestion.reset}
+                    >
+                      <IconArrowBackUp size={16} />
+                    </ActionIcon>
+                  </Tooltip>
+                )
+              }
+            />
+            {createJob.error && (
+              <Text c="red.9" fz="sm">
+                {createJob.error.message}
+              </Text>
+            )}
+            <Group justify="flex-end">
+              <Button
+                type="submit"
+                size="md"
+                leftSection={<IconDownload size={18} />}
+                disabled={!urlIsValid || Boolean(video?.existingFile)}
+                loading={createJob.isPending}
+              >
+                Download
+              </Button>
+            </Group>
+          </>
+        )}
       </Stack>
     </Paper>
   )
 }
 
-function Preview({ state }: { state: PreviewState }) {
-  if (state.status === 'idle') return null
-  if (state.status === 'error') {
-    return (
-      <Text c="red.9" fz="sm" role="status">
-        {state.message.replace(/\.?$/, '.')}
-        {state.mayStillWork && ' You can still try to download it.'}
-      </Text>
-    )
-  }
-  const loading = state.status === 'loading'
-  const preview = loading ? null : state.preview
+function VideoSummary({ video }: { video: VideoProbe }) {
+  return (
+    <Summary
+      thumbnailUrl={video.thumbnailUrl}
+      title={video.title ?? video.videoId}
+      details={[
+        video.uploader,
+        video.durationSec != null ? formatDuration(video.durationSec) : null,
+      ]}
+      note={video.existingFile && `Already in your library as “${video.existingFile}”.`}
+    />
+  )
+}
+
+function PlaylistSummary({ playlist }: { playlist: PlaylistProbe }) {
+  const counts = playlistCounts(playlist)
+  const total = playlist.entries.length
+  return (
+    <Summary
+      thumbnailUrl={playlist.entries.find((entry) => entry.thumbnailUrl)?.thumbnailUrl ?? null}
+      title={playlist.title ?? playlist.playlistId}
+      details={['Playlist', playlist.uploader, `${total} ${total === 1 ? 'video' : 'videos'}`]}
+      note={[
+        `${counts.selectable} new`,
+        `${counts.inLibrary} already in library`,
+        counts.unavailable > 0 ? `${counts.unavailable} unavailable` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    />
+  )
+}
+
+interface SummaryProps {
+  loading?: boolean
+  thumbnailUrl?: string | null
+  title?: string
+  details?: (string | null)[]
+  note?: string | null
+}
+
+function Summary({ loading, thumbnailUrl, title, details = [], note }: SummaryProps) {
   return (
     <Group gap="sm" wrap="nowrap" p="xs" bg="gray.0" style={{ borderRadius: 4 }} role="status">
       <Box w={96} h={54} style={{ flex: 'none', borderRadius: 4, overflow: 'hidden' }}>
         {loading ? (
           <Skeleton w={96} h={54} />
-        ) : preview?.thumbnailUrl ? (
-          <Image src={preview.thumbnailUrl} alt="" w={96} h={54} fit="cover" />
+        ) : thumbnailUrl ? (
+          <Image src={thumbnailUrl} alt="" w={96} h={54} fit="cover" />
         ) : (
           <Box
             w={96}
@@ -144,23 +224,23 @@ function Preview({ state }: { state: PreviewState }) {
         {loading ? (
           <>
             <Text fz="sm" c="gray.7">
-              Looking up video…
+              Looking up link…
             </Text>
             <Skeleton h={10} w={160} mt={6} />
           </>
         ) : (
           <>
             <Text fw={600} truncate>
-              {preview?.title ?? preview?.videoId}
+              {title}
             </Text>
             <Text fz="sm" c="gray.7">
-              {[
-                preview?.uploader,
-                preview?.durationSec != null ? formatDuration(preview.durationSec) : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {details.filter(Boolean).join(' · ')}
             </Text>
+            {note && (
+              <Text fz="sm" c="gray.8">
+                {note}
+              </Text>
+            )}
           </>
         )}
       </Box>

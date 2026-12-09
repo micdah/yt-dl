@@ -13,6 +13,8 @@ let library: Library
 const SINTEL = 'Blender - Sintel [eRsGyueVLvQ].mp4'
 const put = (name: string, content = 'x') => writeFile(join(dirs.downloads, name), content)
 const names = async () => (await library.list()).files.map((file) => file.name).sort()
+const fileNamed = async (name: string) =>
+  (await library.list()).files.find((file) => file.name === name)
 
 beforeEach(async () => {
   dirs = await createTempDirs()
@@ -111,9 +113,6 @@ describe('Library thumbnails', () => {
 })
 
 describe('Library media details', () => {
-  const fileNamed = async (name: string) =>
-    (await library.list()).files.find((file) => file.name === name)
-
   it('probes new files in the background and bumps libraryRev when done', async () => {
     await put(SINTEL)
     const first = await library.list()
@@ -205,8 +204,10 @@ describe('Library mutations', () => {
   }
 
   it('finalises under a free name, case-insensitively, keeping source and duration', async () => {
-    await put('blender - sintel [eRsGyueVLvQ].mp4')
-    const name = await finalise('Blender - Sintel')
+    // A different video whose id differs only by case.
+    await put('blender - sintel [ersgyuevlvq].mp4')
+    const { fileName: name, skipped } = await finalise('Blender - Sintel')
+    expect(skipped).toBe(false)
     expect(name).toBe('Blender - Sintel (2) [eRsGyueVLvQ].mp4')
     const file = (await library.list()).files.find((candidate) => candidate.name === name)
     expect(file).toMatchObject({
@@ -216,8 +217,39 @@ describe('Library mutations', () => {
   })
 
   it('probes a finalised download without waiting for a rescan', async () => {
-    const name = await finalise('Blender - Sintel')
+    const { fileName: name } = await finalise('Blender - Sintel')
     await vi.waitFor(() => expect(media.probes).toContain(join(dirs.downloads, name)))
+  })
+
+  it('discards a download whose video is already in the library, under any name', async () => {
+    await put('My own name (2) [eRsGyueVLvQ].mp4')
+    await library.list()
+    // The background probe of the existing file bumps the revision on its own.
+    await vi.waitFor(async () =>
+      expect((await fileNamed('My own name (2) [eRsGyueVLvQ].mp4'))?.media).not.toBeNull(),
+    )
+    const revBefore = library.rev
+    expect(await finalise('Blender - Sintel')).toEqual({
+      fileName: 'My own name (2) [eRsGyueVLvQ].mp4',
+      skipped: true,
+    })
+    expect(library.rev).toBe(revBefore)
+    expect(await names()).toEqual(['My own name (2) [eRsGyueVLvQ].mp4'])
+    expect(await readdir(dirs.incomplete)).toEqual([])
+  })
+
+  it('maps video ids to files, case-sensitively, ignoring files without an id', async () => {
+    await put(SINTEL)
+    await put('Other [ersgyuevlvq].mp4')
+    await put('No id here.mp4')
+    await put('notes [abc].txt')
+    await mkdir(join(dirs.downloads, 'folder [xyz].mp4'))
+    expect(await library.existingByVideoId()).toEqual(
+      new Map([
+        ['eRsGyueVLvQ', SINTEL],
+        ['ersgyuevlvq', 'Other [ersgyuevlvq].mp4'],
+      ]),
+    )
   })
 
   it('renames, keeping the protected suffix and the cached metadata', async () => {

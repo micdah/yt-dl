@@ -3,12 +3,17 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
-import type { JobsResponse, ProbeResponse } from '../../shared/api.ts'
+import type {
+  CreateJobsRequest,
+  CreateJobsResponse,
+  JobsResponse,
+  ProbeResponse,
+} from '../../shared/api.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { JobManager } from '../jobs/manager.ts'
 import type { Library } from '../library/library.ts'
-import { inferredBaseName, sanitiseId } from '../naming.ts'
+import { inferredBaseName, sanitiseId, type VideoIdentity } from '../naming.ts'
 import type { YtdlpBinary } from '../ytdlp/binary.ts'
 import { ProbeError, type Ytdlp } from '../ytdlp/client.ts'
 import { sendFile } from './sendFile.ts'
@@ -24,6 +29,9 @@ export interface AppDependencies {
 }
 
 const MAX_REQUEST_BYTES = 16 * 1024
+// A playlist's picked videos: up to MAX_BATCH_JOBS URLs with names (ADR 0011).
+const MAX_BATCH_REQUEST_BYTES = 512 * 1024
+const BATCH_PATH = '/api/jobs/batch'
 
 async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   const body: unknown = await c.req.json().catch(() => null)
@@ -43,16 +51,18 @@ export function createApp(deps: AppDependencies): Hono {
   const { jobs, library } = deps
   const app = new Hono()
 
-  app.use('/api/*', compress())
-  app.use(
-    '/api/*',
+  const limitBody = (maxSize: number) =>
     bodyLimit({
-      maxSize: MAX_REQUEST_BYTES,
+      maxSize,
       onError: () => {
         throw new AppError('invalid_request', 'The request is too large.')
       },
-    }),
-  )
+    })
+  const smallBody = limitBody(MAX_REQUEST_BYTES)
+
+  app.use('/api/*', compress())
+  app.use('/api/*', (c, next) => (c.req.path === BATCH_PATH ? next() : smallBody(c, next)))
+  app.use(BATCH_PATH, limitBody(MAX_BATCH_REQUEST_BYTES))
 
   app.get('/api/jobs', (c) => c.json<JobsResponse>({ ...jobs.list(), libraryRev: library.rev }))
 
@@ -60,6 +70,11 @@ export function createApp(deps: AppDependencies): Hono {
     const body = await jsonBody(c)
     const customName = body.customName === undefined ? undefined : stringField(body, 'customName')
     return c.json(jobs.create({ url: stringField(body, 'url'), customName }), 201)
+  })
+
+  app.post(BATCH_PATH, async (c) => {
+    const body = (await jsonBody(c)) as unknown as CreateJobsRequest
+    return c.json<CreateJobsResponse>({ jobs: jobs.createMany(body) }, 201)
   })
 
   app.post('/api/jobs/:id/cancel', (c) => {
@@ -80,14 +95,41 @@ export function createApp(deps: AppDependencies): Hono {
       throw new AppError('invalid_url', 'Enter a full link starting with https://')
     try {
       const info = await deps.ytdlp.probe(url, c.req.raw.signal)
+      const existing = await library.existingByVideoId()
+      const naming = (videoId: string, video: VideoIdentity) => {
+        const id = sanitiseId(videoId)
+        return {
+          suggestedName: inferredBaseName(video),
+          suffix: ` [${id}].mp4`,
+          existingFile: existing.get(id) ?? null,
+        }
+      }
+      if (info.kind === 'video') {
+        return c.json<ProbeResponse>({
+          kind: 'video',
+          videoId: info.videoId,
+          title: info.title,
+          uploader: info.uploader ?? info.channel,
+          durationSec: info.durationSec,
+          thumbnailUrl: info.thumbnailUrl,
+          ...naming(info.videoId, { ...info, id: info.videoId }),
+        })
+      }
       return c.json<ProbeResponse>({
-        videoId: info.videoId,
+        kind: 'playlist',
+        playlistId: info.playlistId,
         title: info.title,
         uploader: info.uploader ?? info.channel,
-        durationSec: info.durationSec,
-        thumbnailUrl: info.thumbnailUrl,
-        suggestedName: inferredBaseName({ ...info, id: info.videoId }),
-        suffix: ` [${sanitiseId(info.videoId)}].mp4`,
+        entries: info.entries.map((entry) => ({
+          videoId: entry.videoId,
+          url: entry.url,
+          title: entry.title,
+          uploader: entry.uploader ?? entry.channel,
+          durationSec: entry.durationSec,
+          thumbnailUrl: entry.thumbnailUrl,
+          ...naming(entry.videoId, { ...entry, id: entry.videoId }),
+          unavailable: entry.unavailable,
+        })),
       })
     } catch (error) {
       if (error instanceof ProbeError) throw new AppError(error.code, error.message)

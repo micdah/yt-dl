@@ -6,24 +6,31 @@ import type { DatabaseSync } from 'node:sqlite'
 import {
   CANCELLABLE_JOB_STATES,
   type CreateJobRequest,
+  type CreateJobsRequest,
   type Job,
   type JobState,
+  MAX_BATCH_JOBS,
 } from '../../shared/api.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
-import type { FinaliseRequest } from '../library/library.ts'
+import type { FinaliseRequest, FinaliseResult } from '../library/library.ts'
 import { inferredBaseName, sanitiseBaseName, sanitiseId, stripMediaExtension } from '../naming.ts'
 import type { RunningProcess } from '../process.ts'
-import type { ProbeInfo, Ytdlp } from '../ytdlp/client.ts'
+import type { Ytdlp } from '../ytdlp/client.ts'
 import { ProgressTracker } from '../ytdlp/output.ts'
+import type { ProbeInfo, VideoInfo } from '../ytdlp/probe.ts'
 
 const SLOT_STATES: readonly JobState[] = ['probing', 'downloading', 'processing', 'cancelling']
 const INTERRUPTED_MESSAGE = 'The server restarted during this download.'
+const MAX_PLAYLIST_TITLE_LENGTH = 300
 
 export interface JobManagerOptions {
   db: DatabaseSync
   ytdlp: Pick<Ytdlp, 'probe' | 'download'>
-  library: { finalise(request: FinaliseRequest): Promise<string> }
+  library: {
+    finalise(request: FinaliseRequest): Promise<FinaliseResult>
+    existingByVideoId(): Promise<Map<string, string>>
+  }
   incompleteDir: string
   maxConcurrent: number
   doneVisibleMs?: number
@@ -35,11 +42,11 @@ interface DownloadTarget {
   videoId: string
   baseName: string
   jobDir: string
-  info: ProbeInfo
+  info: VideoInfo
 }
 
 type Outcome =
-  | { kind: 'done'; fileName: string }
+  | { kind: 'done'; fileName: string; skipped: boolean }
   | { kind: 'failed'; message: string }
   | { kind: 'cancelled' }
   | { kind: 'stopped' }
@@ -81,9 +88,10 @@ export class JobManager {
     }[]
     for (const row of rows) {
       const job = JSON.parse(row.data) as Job
+      job.playlistTitle ??= null
       this.#nextSeq = Math.max(this.#nextSeq, row.seq + 1)
       // A finished or cancelled job has nothing left to show or retry.
-      if (job.state === 'done' || job.state === 'cancelling') {
+      if (job.state === 'done' || job.state === 'skipped' || job.state === 'cancelling') {
         this.#deleteRow(job.id)
         continue
       }
@@ -111,6 +119,33 @@ export class JobManager {
   }
 
   create(request: CreateJobRequest): Job {
+    return this.#add([this.#validate(request)], null)[0] as Job
+  }
+
+  /** Creates one job per item, all or none, in order (a playlist's picked videos). */
+  createMany(request: CreateJobsRequest): Job[] {
+    const { jobs, playlistTitle } = request
+    if (!Array.isArray(jobs) || jobs.length === 0 || jobs.length > MAX_BATCH_JOBS) {
+      throw new AppError('invalid_request', `Send between 1 and ${MAX_BATCH_JOBS} videos.`)
+    }
+    if (playlistTitle !== undefined && typeof playlistTitle !== 'string') {
+      throw new AppError('invalid_request', '“playlistTitle” must be text.')
+    }
+    const valid = jobs.map((item, index) => {
+      try {
+        if (typeof item !== 'object' || item === null) {
+          throw new AppError('invalid_request', 'Expected a URL and an optional name.')
+        }
+        return this.#validate(item)
+      } catch (error) {
+        if (!(error instanceof AppError)) throw error
+        throw new AppError(error.code, `Video ${index + 1}: ${error.message}`)
+      }
+    })
+    return this.#add(valid, playlistTitle?.trim().slice(0, MAX_PLAYLIST_TITLE_LENGTH) || null)
+  }
+
+  #validate(request: CreateJobRequest): CreateJobRequest {
     if (typeof request.url !== 'string' || !isHttpUrl(request.url.trim())) {
       throw new AppError('invalid_url', 'Enter a full link starting with https://')
     }
@@ -121,25 +156,41 @@ export class JobManager {
           : null
       if (!name) throw new AppError('invalid_name', "The file name can't be empty or only dots.")
     }
+    return { url: request.url.trim(), customName: request.customName }
+  }
+
+  #add(requests: CreateJobRequest[], playlistTitle: string | null): Job[] {
     const now = new Date().toISOString()
-    const job: Job = {
-      id: randomUUID(),
-      url: request.url.trim(),
-      customName: request.customName ?? null,
-      videoId: null,
-      name: null,
-      fileName: null,
-      sourceUrl: null,
-      state: 'queued',
-      progress: null,
-      error: null,
-      createdAt: now,
-      updatedAt: now,
-      finishedAt: null,
+    const jobs = requests.map(
+      (request): Job => ({
+        id: randomUUID(),
+        url: request.url,
+        customName: request.customName ?? null,
+        playlistTitle,
+        videoId: null,
+        name: null,
+        fileName: null,
+        sourceUrl: null,
+        state: 'queued',
+        progress: null,
+        error: null,
+        createdAt: now,
+        updatedAt: now,
+        finishedAt: null,
+      }),
+    )
+    // One transaction: all rows or none, and one commit instead of one per job.
+    const { db } = this.#options
+    db.exec('BEGIN')
+    try {
+      for (const job of jobs) this.#persist(job)
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
     }
-    this.#jobs.set(job.id, this.#track(job))
-    this.#persist(job)
-    const created = structuredClone(job)
+    for (const job of jobs) this.#jobs.set(job.id, this.#track(job))
+    const created = jobs.map((job) => structuredClone(job))
     this.#pump()
     return created
   }
@@ -269,6 +320,10 @@ export class JobManager {
       tracked.probeAbort = null
     }
 
+    if (tracked.cancelRequested || this.#stopping) return this.#settleCancel(tracked)
+    if (info.kind === 'playlist') {
+      return this.#fail(tracked, 'This is a playlist — pick its videos in the form.')
+    }
     const target: DownloadTarget = {
       videoId: sanitiseId(info.videoId),
       baseName:
@@ -283,6 +338,13 @@ export class JobManager {
       sourceUrl: info.webpageUrl,
     })
 
+    // One copy per video (ADR 0007): finalise checks again, in case another job got there first.
+    const existing = (await this.#options.library.existingByVideoId()).get(target.videoId)
+    if (existing) {
+      if (tracked.cancelRequested || this.#stopping) return this.#settleCancel(tracked)
+      return this.#finish(tracked, existing, true)
+    }
+
     let outcome: Outcome
     try {
       outcome = await this.#download(tracked, target)
@@ -295,10 +357,16 @@ export class JobManager {
     if (outcome.kind === 'stopped') return
     if (outcome.kind === 'cancelled') return this.#settleCancel(tracked)
     if (outcome.kind === 'failed') return this.#fail(tracked, outcome.message)
-    job.fileName = outcome.fileName
+    this.#finish(tracked, outcome.fileName, outcome.skipped)
+  }
+
+  /** `done`, or `skipped` when the video was already in the library; both clear after a while. */
+  #finish(tracked: Tracked, fileName: string, skipped: boolean) {
+    const { job } = tracked
+    job.fileName = fileName
     job.progress = null
     job.finishedAt = new Date().toISOString()
-    this.#setState(tracked, 'done')
+    this.#setState(tracked, skipped ? 'skipped' : 'done')
     tracked.removal = setTimeout(() => this.#remove(job.id), this.#options.doneVisibleMs ?? 10_000)
   }
 
@@ -348,14 +416,14 @@ export class JobManager {
 
     tracked.finalising = true
     try {
-      const fileName = await this.#options.library.finalise({
+      const { fileName, skipped } = await this.#options.library.finalise({
         sourcePath: finalPath,
         baseName: target.baseName,
         videoId: target.videoId,
         sourceUrl: target.info.webpageUrl,
         durationSec: target.info.durationSec,
       })
-      return { kind: 'done', fileName }
+      return { kind: 'done', fileName, skipped }
     } catch (error) {
       return {
         kind: 'failed',
