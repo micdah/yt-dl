@@ -11,6 +11,7 @@ const baseJob: Job = {
   id: 'job-1',
   url: 'https://www.youtube.com/watch?v=eRsGyueVLvQ',
   customName: null,
+  playlistTitle: null,
   videoId: 'eRsGyueVLvQ',
   name: 'Blender - Sintel [eRsGyueVLvQ]',
   fileName: null,
@@ -110,6 +111,19 @@ describe('JobCard', () => {
     )
     expect(screen.getByText(/saved with a number/)).toBeInTheDocument()
     expect(buttonNames()).toEqual([])
+  })
+
+  it('skipped: says the video was already in the library', () => {
+    renderJob({ state: 'skipped', fileName: 'My Sintel [eRsGyueVLvQ].mp4' })
+    expect(screen.getByText('Already in library')).toBeInTheDocument()
+    expect(screen.getByText(/Not downloaded again/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Show in Library' })).toBeInTheDocument()
+    expect(buttonNames()).toEqual([])
+  })
+
+  it('names the playlist a job came from', () => {
+    renderJob({ playlistTitle: 'Blender Open Movies' })
+    expect(screen.getByText('From playlist “Blender Open Movies”')).toBeInTheDocument()
   })
 
   it('failed and interrupted: show the reason with Retry and Dismiss', () => {

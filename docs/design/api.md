@@ -4,7 +4,7 @@ JSON over HTTP, all under `/api`. The UI addresses everything relative to its ow
 
 ## Conventions
 
-- Request and response bodies are JSON unless noted. **Request** bodies are capped at 16 KiB: they only ever carry a URL or a name (ADR 0011). Responses are not capped.
+- Request and response bodies are JSON unless noted. **Request** bodies are capped at 16 KiB: they only ever carry a URL or a name (ADR 0011). The exception is `POST /api/jobs/batch`, capped at 512 KiB. Responses are not capped.
 - JSON responses are gzip-compressed when the client accepts it. The library listing is about 1 kB per file before compression (most of it media details, which compress well), so even tens of thousands of files fit in one response; there is no pagination.
 - Timestamps are ISO 8601 strings in UTC. Sizes are bytes, durations are seconds.
 - Errors use a non-2xx status and `{ "error": { "code": ErrorCode, "message": string } }`. `message` is human-readable and shown as is.
@@ -17,7 +17,7 @@ JSON over HTTP, all under `/api`. The UI addresses everything relative to its ow
 | `not_found`       | 404    | Job or file doesn't exist                                    |
 | `conflict`        | 409    | State doesn't allow the action, or the name is taken         |
 | `probe_failed`    | 422    | yt-dlp couldn't read the URL; `message` is its `ERROR:` line |
-| `unsupported`     | 422    | Playlist or live stream (ADR 0008)                           |
+| `unsupported`     | 422    | Live stream, multi-part video, or playlist without videos    |
 | `internal`        | 500    | Unexpected server error                                      |
 
 ## Jobs
@@ -32,6 +32,7 @@ type JobState =
   | 'processing'
   | 'cancelling'
   | 'done'
+  | 'skipped' // already in the library; nothing downloaded or kept (ADR 0007)
   | 'failed'
   | 'interrupted'
 
@@ -39,16 +40,17 @@ interface Job {
   id: string // UUID
   url: string // as submitted
   customName: string | null // as submitted, unsanitised
+  playlistTitle: string | null // set for jobs created from a playlist (POST /api/jobs/batch)
   videoId: string | null // after probe
   name: string | null // intended name without extension, e.g. "Blender - Sintel [eRsGyueVLvQ]"; after probe
-  fileName: string | null // final name in /downloads, after finalise; may carry " (n)" (ADR 0007)
+  fileName: string | null // final name in /downloads, after finalise; may carry " (n)" (ADR 0007). When skipped: the existing file
   sourceUrl: string | null // probe's webpage_url
   state: JobState
   progress: JobProgress | null // downloading / processing only
   error: string | null // failed / interrupted only
   createdAt: string
   updatedAt: string
-  finishedAt: string | null // done / failed
+  finishedAt: string | null // done / skipped / failed
 }
 
 interface JobProgress {
@@ -77,9 +79,14 @@ interface JobProgress {
             └─ retry ──┤       restart: probing/downloading/processing ─► interrupted
                        └─ dismiss ─► (removed)          interrupted ── retry ─► queued
                                                         interrupted ── dismiss ─► (removed)
+
+ probing ───── video already in library ──► skipped ──10 s──► (removed)
+ processing ── finalise finds a copy ─────► skipped
 ```
 
-Rules (ADR 0009): at most `maxConcurrent` jobs hold a slot (`probing`, `downloading`, `processing`, `cancelling`). `done` jobs are removed 10 s after finishing; `cancelled` jobs immediately after cleanup, so `cancelled` is a server-internal state and never appears in responses.
+A job whose video is already in the library (ADR 0007) ends as `skipped` instead of downloading or keeping a second copy: checked after the probe, and again at finalise.
+
+Rules (ADR 0009): at most `maxConcurrent` jobs hold a slot (`probing`, `downloading`, `processing`, `cancelling`). `done` and `skipped` jobs are removed 10 s after finishing; `cancelled` jobs immediately after cleanup, so `cancelled` is a server-internal state and never appears in responses.
 
 ### `GET /api/jobs`
 
@@ -104,6 +111,23 @@ interface CreateJobRequest {
 
 `201` with the new `Job` in state `queued`. `400 invalid_url` if the URL isn't `http(s)`; `400 invalid_name` if `customName` is empty after sanitising (ADR 0007), checked at once. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.
 
+### `POST /api/jobs/batch`
+
+Queues a playlist's picked videos (ADR 0008).
+
+```ts
+interface CreateJobsRequest {
+  playlistTitle?: string // stored on every job as `playlistTitle`, trimmed and cut to 300 characters
+  jobs: CreateJobRequest[] // 1–1000 items, in the order they should queue
+}
+
+interface CreateJobsResponse {
+  jobs: Job[] // in request order, all `queued`
+}
+```
+
+`201` with the new jobs. Every item is validated as for `POST /api/jobs` before any job is created, so the batch is all or none; an error message names the item (e.g. "Video 3: …"). `400 invalid_request` for an empty or too long list or a body over 512 KiB.
+
 ### `POST /api/jobs/:id/cancel`
 
 - `queued`: the job is removed. `204`.
@@ -118,7 +142,7 @@ Only for `failed` and `interrupted`. The job goes back to `queued` with `videoId
 
 Dismiss. Only for `failed` and `interrupted`. `204`; otherwise `409 conflict`.
 
-## Probe (name preview)
+## Probe (preview)
 
 ### `POST /api/probe`
 
@@ -127,7 +151,10 @@ interface ProbeRequest {
   url: string
 }
 
-interface ProbeResponse {
+type ProbeResponse = VideoProbe | PlaylistProbe
+
+interface VideoProbe {
+  kind: 'video'
   videoId: string
   title: string | null
   uploader: string | null // uploader, else channel
@@ -135,10 +162,32 @@ interface ProbeResponse {
   thumbnailUrl: string | null // the site's own thumbnail URL (yt-dlp `thumbnail`), loaded by the browser directly
   suggestedName: string // inferred base name without " [id]" and extension (ADR 0007)
   suffix: string // " [<id>].mp4" as displayed next to the name field
+  existingFile: string | null // the library file that already holds this video (ADR 0007)
+}
+
+interface PlaylistProbe {
+  kind: 'playlist'
+  playlistId: string
+  title: string | null
+  uploader: string | null // uploader, else channel
+  entries: PlaylistEntry[] // in playlist order, without duplicates or nested lists
+}
+
+interface PlaylistEntry {
+  videoId: string
+  url: string // the video's own URL, used to create its job
+  title: string | null
+  uploader: string | null // the entry's uploader or channel, else the playlist's
+  durationSec: number | null
+  thumbnailUrl: string | null // the site's own thumbnail URL
+  suggestedName: string
+  suffix: string
+  existingFile: string | null
+  unavailable: string | null // why it can't be downloaded, e.g. "Private"; null when it can
 }
 ```
 
-`200` on success. `400 invalid_url`, `422 unsupported` (playlist or live) or `422 probe_failed` otherwise. Not persisted, takes no job slot (ADR 0008). The client debounces requests, aborts superseded ones, and ignores responses for a URL that is no longer in the field.
+`200` on success. `400 invalid_url`, `422 unsupported` (live stream, multi-part video, or a playlist without video entries) or `422 probe_failed` otherwise. Not persisted, takes no job slot (ADR 0008). The client debounces requests, aborts superseded ones, and ignores responses for a URL that is no longer in the field.
 
 ## Library
 

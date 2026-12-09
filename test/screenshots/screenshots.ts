@@ -44,11 +44,11 @@ async function captureDownloads(page: Page, url: string): Promise<void> {
   // Timed against the mock's simulated durations so the shot shows a done, a processing
   // and a downloading job, plus the name preview for a pasted link.
   await page.clock.runFor(6_000)
-  await submitDownload(page, 'https://www.youtube.com/watch?v=SkVqJ1SGeL0')
+  await submitDownload(page, 'https://www.youtube.com/watch?v=TLkA0RELQ1g')
   await page.clock.runFor(6_500)
-  await page.getByLabel('Video URL').fill('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+  await page.getByLabel('Video or playlist URL').fill('https://www.youtube.com/watch?v=UXqq0ZvbOnk')
   await page.clock.runFor(1_500)
-  await page.getByText('Blender · 10:35').waitFor()
+  await page.getByText('Blender Studio · 3:54').waitFor()
   await waitForImages(page)
 
   await page.screenshot({
@@ -59,10 +59,35 @@ async function captureDownloads(page: Page, url: string): Promise<void> {
 }
 
 async function submitDownload(page: Page, url: string): Promise<void> {
-  await page.getByLabel('Video URL').fill(url)
+  await page.getByLabel('Video or playlist URL').fill(url)
   await page.clock.runFor(1_500)
   await page.getByRole('button', { name: 'Download', exact: true }).click()
   await page.clock.runFor(500)
+}
+
+async function capturePlaylist(page: Page, url: string): Promise<void> {
+  // Taller than the other shots, so the summary, the scrolling list and the button all fit.
+  await page.setViewportSize({ width: VIEWPORT.width, height: 1000 })
+  await openApp(page, url)
+  await page
+    .getByLabel('Video or playlist URL')
+    .fill('https://www.youtube.com/playlist?list=PLblenderOpenMovies')
+  await page.clock.runFor(1_500)
+  await page.getByRole('list', { name: 'Videos' }).waitFor()
+  // One row with its name being edited, to show the inline rename.
+  await page.getByRole('button', { name: 'Edit file name for Elephants Dream' }).click()
+  await page
+    .getByRole('textbox', { name: 'File name for Elephants Dream' })
+    .fill('Elephants Dream (2006)')
+  await page.clock.runFor(500)
+  await waitForImages(page)
+
+  // JPEG, because the photo thumbnails make a PNG ten times larger.
+  await page.screenshot({
+    path: `${outputDir}playlist.jpg`,
+    quality: 85,
+    animations: 'disabled',
+  })
 }
 
 async function captureLibrary(page: Page, url: string): Promise<void> {
@@ -130,6 +155,7 @@ async function main(): Promise<void> {
       reducedMotion: 'reduce',
     })
     await captureDownloads(await context.newPage(), url)
+    await capturePlaylist(await context.newPage(), url)
     await captureLibrary(await context.newPage(), url)
     await capturePlayer(await context.newPage(), url)
   } finally {

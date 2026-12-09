@@ -5,7 +5,7 @@ import { readdir, rename, rm, stat, unlink } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { LibraryFile, LibraryResponse } from '../../shared/api.ts'
-import { splitProtectedSuffix } from '../../shared/names.ts'
+import { splitIdSuffix, splitProtectedSuffix } from '../../shared/names.ts'
 import { AppError } from '../errors.ts'
 import { AUDIO_EXTENSIONS, MEDIA_EXTENSIONS, pickFreeName, sanitiseBaseName } from '../naming.ts'
 import { resolveLibraryFile } from '../paths.ts'
@@ -33,6 +33,12 @@ export interface FinaliseRequest {
   videoId: string
   sourceUrl: string | null
   durationSec: number | null
+}
+
+export interface FinaliseResult {
+  fileName: string
+  /** True when a file for the same video was already there; the new download was discarded. */
+  skipped: boolean
 }
 
 export interface LibraryOptions {
@@ -121,9 +127,34 @@ export class Library {
     return scan.promise
   }
 
-  /** Moves a finished download into the directory under a free name (ADR 0001, 0007). */
-  finalise(request: FinaliseRequest): Promise<string> {
+  /** Maps each sanitised video id found in a file name to that file (ADR 0007), read from disk. */
+  async existingByVideoId(): Promise<Map<string, string>> {
+    const byId = new Map<string, string>()
+    const entries = await readdir(this.#dir, { withFileTypes: true })
+    for (const name of entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort()) {
+      if (!isMediaFile(name)) continue
+      const { idSuffix } = splitIdSuffix(name.slice(0, -extname(name).length))
+      // Ids are case-sensitive: YouTube ids that differ only by case are different videos.
+      const id = idSuffix.slice(2, -1)
+      if (id && !byId.has(id)) byId.set(id, name)
+    }
+    return byId
+  }
+
+  /**
+   * Moves a finished download into the directory under a free name (ADR 0001, 0007), unless a
+   * file for the same video is already there: then the download is discarded (one copy per id).
+   */
+  finalise(request: FinaliseRequest): Promise<FinaliseResult> {
     return this.#mutate(async () => {
+      const existing = (await this.existingByVideoId()).get(request.videoId)
+      if (existing) {
+        await rm(request.sourcePath, { force: true })
+        return { fileName: existing, skipped: true }
+      }
       const ext = extname(request.sourcePath)
       const fileName = pickFreeName(
         request.baseName,
@@ -147,7 +178,7 @@ export class Library {
       })
       this.#rev += 1
       this.#probePending()
-      return fileName
+      return { fileName, skipped: false }
     })
   }
 

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import {
   ACTIVE_JOB_STATES,
   type CreateJobRequest,
+  type CreateJobsRequest,
   type JobsResponse,
   type LibraryResponse,
 } from '../../shared/api.ts'
@@ -79,6 +80,11 @@ function useInvalidating<TArgs>(
 export function useCreateJob() {
   const api = useApi()
   return useInvalidating((request: CreateJobRequest) => api.createJob(request), [queryKeys.jobs])
+}
+
+export function useCreateJobs() {
+  const api = useApi()
+  return useInvalidating((request: CreateJobsRequest) => api.createJobs(request), [queryKeys.jobs])
 }
 
 export function useJobAction(action: 'cancel' | 'retry' | 'dismiss') {

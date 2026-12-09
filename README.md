@@ -3,13 +3,25 @@
 A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste a video link, get the best available video and audio as an MP4 in a folder you choose, and browse that folder as a gallery.
 
 - **Downloads run on the server.** Close or reload the tab; nothing is lost. Several can run at once, and each can be cancelled, which also removes its temporary files.
-- **Good file names.** Names are suggested as `Uploader - Title [video-id].mp4` and can be edited before downloading. Names that already exist get a ` (2)` before the id.
+- **Playlists.** Paste a playlist link to see its videos, pick which to download and rename any of them.
+- **Good file names.** Names are suggested as `Uploader - Title [video-id].mp4` and can be edited before downloading.
+- **No duplicates.** A video that is already in the download folder, under any name, is skipped instead of downloaded again.
 - **Library.** A gallery of every media file in the download folder, including files put there by other apps. It has thumbnails, search, sorting, playback in the browser, download to the device, rename and delete.
 - **yt-dlp stays current.** It updates itself on every start, and the UI offers an update when a newer release is out.
 
+**Paste a link, press Download.** You see what you're getting before you start, and the file name is filled in for you, ready to tweak. Downloads run on the server with live progress, several at a time, and keep going after you close the tab.
+
 ![Downloads: a pasted link shows the video's title and a suggested file name, above downloads in progress](docs/screenshots/downloads.png)
 
+**Whole playlists, your pick.** Paste a playlist and tick the videos you want. The ones you already have are greyed out and skipped, so filling in a series never leaves duplicates. Rename any video before it downloads.
+
+![Playlist: a pasted playlist lists its videos to pick from, with one being renamed and those already downloaded or private greyed out](docs/screenshots/playlist.jpg)
+
+**Your folder as a gallery.** Every video in the download folder shows up with a thumbnail, including ones that didn't come from the app. Search, sort, rename and delete from the browser.
+
 ![Library: a gallery of the download folder with thumbnails, durations, search and sorting](docs/screenshots/library.jpg)
+
+**Watch it right there.** Play any file in the browser or save it to your device. The video's codec, resolution and file details are one click away.
 
 ![Player: a library video opened in the player, with its codec, resolution and file details expanded](docs/screenshots/player.jpg)
 

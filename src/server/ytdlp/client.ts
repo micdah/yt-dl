@@ -5,25 +5,9 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type RunningProcess, runToCompletion, startProcess } from '../process.ts'
 import { lastErrorLine, parseStderrLine, parseStdoutLine, type YtdlpEvent } from './output.ts'
+import { ProbeError, type ProbeInfo, parseProbe } from './probe.ts'
 
-export interface ProbeInfo {
-  videoId: string
-  title: string | null
-  uploader: string | null
-  channel: string | null
-  durationSec: number | null
-  thumbnailUrl: string | null
-  webpageUrl: string
-}
-
-export class ProbeError extends Error {
-  readonly code: 'unsupported' | 'probe_failed'
-
-  constructor(code: 'unsupported' | 'probe_failed', message: string) {
-    super(message)
-    this.code = code
-  }
-}
+export { ProbeError, type ProbeInfo } from './probe.ts'
 
 export interface DownloadRequest {
   url: string
@@ -65,8 +49,6 @@ const DOWNLOAD_ARGS = [
   '--no-simulate',
 ]
 
-const stringOrNull = (value: unknown) => (typeof value === 'string' && value ? value : null)
-
 export function createYtdlp(options: YtdlpOptions): Ytdlp {
   function baseArgs(cookieCopy: string | null): string[] {
     return [
@@ -101,33 +83,7 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
               : (lastErrorLine(run.stderr) ?? "yt-dlp couldn't read this URL."),
           )
         }
-        const info = JSON.parse(run.stdout) as Record<string, unknown>
-        if (info._type === 'playlist' || info._type === 'multi_video') {
-          throw new ProbeError(
-            'unsupported',
-            "Playlists aren't supported — paste a single video link.",
-          )
-        }
-        if (info.live_status === 'is_live' || info.live_status === 'is_upcoming') {
-          throw new ProbeError('unsupported', "Live streams aren't supported.")
-        }
-        if (typeof info.id !== 'string' || !info.id) {
-          throw new ProbeError('probe_failed', "yt-dlp didn't report an id for this video.")
-        }
-        return {
-          videoId: info.id,
-          title: stringOrNull(info.title),
-          uploader: stringOrNull(info.uploader),
-          channel: stringOrNull(info.channel),
-          durationSec: typeof info.duration === 'number' ? info.duration : null,
-          thumbnailUrl: stringOrNull(info.thumbnail),
-          webpageUrl: stringOrNull(info.webpage_url) ?? url,
-        }
-      } catch (error) {
-        if (error instanceof SyntaxError) {
-          throw new ProbeError('probe_failed', "yt-dlp's answer couldn't be read.")
-        }
-        throw error
+        return parseProbe(run.stdout, url)
       } finally {
         if (cookieCopy) await rm(cookieCopy, { force: true })
       }

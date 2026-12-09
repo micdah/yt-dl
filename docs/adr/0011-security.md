@@ -20,7 +20,7 @@ A single-user app on a trusted LAN that spawns processes with user input and ren
   - has a resolved path whose parent isn't `/downloads`.
 - `/downloads` is never exposed via generic static serving, which follows symlinks and serves dotfiles such as `.incomplete/*`. Only the validated media route serves it.
 - `/config` contents (DB, cookies, thumbnails dir) are never served except through the thumbnail endpoint, which uses derived keys.
-- JSON bodies are capped at a small size limit.
+- JSON bodies are capped at a small size limit (16 KiB). The one exception is the batch endpoint that queues a playlist's picked videos: up to 1000 URLs with names, capped at 512 KiB. Its playlist title, copied onto every job, is cut to 300 characters.
 
 ## Consequences
 

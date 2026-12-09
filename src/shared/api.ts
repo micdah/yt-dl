@@ -21,6 +21,7 @@ export type JobState =
   | 'processing'
   | 'cancelling'
   | 'done'
+  | 'skipped'
   | 'failed'
   | 'interrupted'
 
@@ -38,6 +39,7 @@ export interface Job {
   id: string
   url: string
   customName: string | null
+  playlistTitle: string | null
   videoId: string | null
   name: string | null
   fileName: string | null
@@ -61,11 +63,24 @@ export interface CreateJobRequest {
   customName?: string
 }
 
+export interface CreateJobsRequest {
+  playlistTitle?: string
+  jobs: CreateJobRequest[]
+}
+
+export interface CreateJobsResponse {
+  jobs: Job[]
+}
+
+/** Upper bound on `CreateJobsRequest.jobs` (ADR 0011). */
+export const MAX_BATCH_JOBS = 1000
+
 export interface ProbeRequest {
   url: string
 }
 
-export interface ProbeResponse {
+export interface VideoProbe {
+  kind: 'video'
   videoId: string
   title: string | null
   uploader: string | null
@@ -73,7 +88,31 @@ export interface ProbeResponse {
   thumbnailUrl: string | null
   suggestedName: string
   suffix: string
+  existingFile: string | null
 }
+
+export interface PlaylistEntry {
+  videoId: string
+  url: string
+  title: string | null
+  uploader: string | null
+  durationSec: number | null
+  thumbnailUrl: string | null
+  suggestedName: string
+  suffix: string
+  existingFile: string | null
+  unavailable: string | null
+}
+
+export interface PlaylistProbe {
+  kind: 'playlist'
+  playlistId: string
+  title: string | null
+  uploader: string | null
+  entries: PlaylistEntry[]
+}
+
+export type ProbeResponse = VideoProbe | PlaylistProbe
 
 export interface LibraryFile {
   name: string

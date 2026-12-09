@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Stand-in for the yt-dlp CLI in tests. Behaviour is chosen by markers in the URL:
-//   list=… (no v=) → playlist   live → live stream   probefail → probe error
+//   list=… (no v=) → playlist   …/videos → channel tab   /@… → channel (lists of lists)
+//   live → live stream   probefail → probe error
 //   dlfail → download error      single → one format  slow → slow download (for cancel tests)
 //   slowprobe → slow probe       escape → reports a file outside the -P directory
 // `-U` rewrites VERSION in this file to FAKE_YTDLP_UPDATE_TO, like the real binary replacing itself.
@@ -15,6 +16,37 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 if (process.env.FAKE_YTDLP_ARGS_LOG) {
   appendFileSync(process.env.FAKE_YTDLP_ARGS_LOG, `${JSON.stringify(args)}\n`)
+}
+
+// Entries <list>a, <list>b (listed twice) and a private video; channel tabs list no uploaders.
+function printPlaylist(id, withUploaders) {
+  const entry = (videoId, title) => ({
+    _type: 'url',
+    ie_key: 'Youtube',
+    id: videoId,
+    url: `https://www.youtube.com/watch?v=${videoId}`,
+    title,
+    duration: title.startsWith('[') ? null : 60,
+    thumbnails: [{ url: `https://img.example/${videoId}.jpg` }],
+    ...(withUploaders ? { uploader: 'Entry Uploader', channel: 'Entry Channel' } : {}),
+  })
+  const entries = [
+    entry(`${id}a`, `First of ${id}`),
+    entry(`${id}b`, `Second of ${id}`),
+    entry(`${id}b`, `Second of ${id}`),
+    entry(`${id}p`, '[Private video]'),
+  ]
+  console.log(
+    JSON.stringify({
+      _type: 'playlist',
+      id,
+      title: `Playlist ${id}`,
+      uploader: 'List Owner',
+      channel: 'List Channel',
+      webpage_url: url,
+      entries,
+    }),
+  )
 }
 
 function videoId() {
@@ -55,7 +87,16 @@ if (args.includes('-J')) {
   }
   const parsed = new URL(url)
   if (parsed.searchParams.has('list') && !parsed.searchParams.has('v')) {
-    console.log(JSON.stringify({ _type: 'playlist', id: 'PL1', entries: [] }))
+    printPlaylist(parsed.searchParams.get('list'), true)
+    process.exit(0)
+  }
+  if (parsed.pathname.endsWith('/videos')) {
+    printPlaylist('UCfake', false)
+    process.exit(0)
+  }
+  if (parsed.pathname.startsWith('/@')) {
+    const tab = (name) => ({ _type: 'url', ie_key: 'YoutubeTab', id: name, url: `${url}/${name}` })
+    console.log(JSON.stringify({ _type: 'playlist', id: 'UCfake', entries: [tab('videos')] }))
     process.exit(0)
   }
   const id = videoId()

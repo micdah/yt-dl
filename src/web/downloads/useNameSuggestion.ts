@@ -11,8 +11,9 @@ export type PreviewState =
   | { status: 'error'; message: string; mayStillWork: boolean }
 
 /**
- * Name field state for the download form (ADR 0007, 0008): every URL change clears the name,
- * then fills it with the new suggestion; responses for a superseded URL are dropped.
+ * Preview and name field state for the download form (ADR 0007, 0008): every URL change clears
+ * the name, then fills it with the new video's suggestion (playlists have no single name);
+ * responses for a superseded URL are dropped.
  */
 export function useNameSuggestion(url: string, debounceMs = 400) {
   const api = useApi()
@@ -32,14 +33,14 @@ export function useNameSuggestion(url: string, debounceMs = 400) {
         (result) => {
           if (controller.signal.aborted) return
           setPreview({ status: 'ready', preview: result })
-          setName(result.suggestedName)
+          if (result.kind === 'video') setName(result.suggestedName)
         },
         (error: unknown) => {
           if (controller.signal.aborted) return
           setPreview({
             status: 'error',
             message: (error as Error).message,
-            // A playlist or live stream fails as a job too; other probe errors may be transient.
+            // A live stream fails as a job too; other probe errors may be transient.
             mayStillWork: !(error instanceof ApiError && error.code === 'unsupported'),
           })
         },
@@ -51,7 +52,10 @@ export function useNameSuggestion(url: string, debounceMs = 400) {
     }
   }, [url, api, debounceMs])
 
-  const suggested = preview.status === 'ready' ? preview.preview.suggestedName : null
+  const suggested =
+    preview.status === 'ready' && preview.preview.kind === 'video'
+      ? preview.preview.suggestedName
+      : null
   const trimmed = name.trim()
 
   return {

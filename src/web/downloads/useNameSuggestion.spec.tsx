@@ -30,6 +30,7 @@ function deferred<T>() {
 }
 
 const probeResult = (videoId: string, suggestedName: string): ProbeResponse => ({
+  kind: 'video',
   videoId,
   title: null,
   uploader: null,
@@ -37,6 +38,7 @@ const probeResult = (videoId: string, suggestedName: string): ProbeResponse => (
   thumbnailUrl: null,
   suggestedName,
   suffix: ` [${videoId}].mp4`,
+  existingFile: null,
 })
 
 describe('useNameSuggestion', () => {

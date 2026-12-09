@@ -3,7 +3,9 @@ import type { ReactNode } from 'react'
 
 interface SuffixInputProps {
   id: string
-  label: ReactNode
+  label?: ReactNode
+  /** Accessible name when there is no visible label. */
+  ariaLabel?: string
   value: string
   onChange: (value: string) => void
   suffix: string
@@ -23,6 +25,7 @@ export function SuffixInput(props: SuffixInputProps) {
       <Group gap={0} wrap="nowrap" align="stretch">
         <Input
           id={id}
+          aria-label={props.ariaLabel}
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
           placeholder={placeholder}
