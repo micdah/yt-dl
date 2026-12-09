@@ -1,0 +1,27 @@
+# 0002 — Tech stack and project layout
+
+## Context
+Simple, easy to maintain, one toolchain. Versions current as of 2026-12-09.
+
+## Decision
+- **Single npm package**, no monorepo:
+  - `src/server/` Node 26 + TypeScript.
+  - `src/web/` React 19 + Mantine 9, built by Vite 8.
+  - `src/shared/` API types used by both sides.
+- **Server runtime:** Node runs the `.ts` files directly via built-in type stripping, so there is no server build step. Requirements:
+  - `"type": "module"`;
+  - tsconfig with `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions` and `noEmit`, and no `paths` aliases;
+  - Biome `useImportType`, because a type imported without `import type` crashes at runtime.
+
+  `tsc --noEmit` (TypeScript 7) type-checks everything.
+- **HTTP:** Hono 5 + `@hono/node-server`. `serveStatic` is used for the built SPA only. Media is served by a dedicated route (ADR 0010, 0011).
+- **Configurable paths:** env vars `DOWNLOADS_DIR`, `CONFIG_DIR` and `YTDLP_PATH`, defaulting to the container paths (ADR 0004). This lets tests and dev use temp dirs and a fake yt-dlp.
+- **Storage:** built-in `node:sqlite` (`DatabaseSync`), one DB file `/config/yt-dl.db` for jobs and the library index. No ORM; plain SQL with a tiny migration list.
+- **Client data fetching:** TanStack Query (adaptive `refetchInterval`, focus refetch, mutation invalidation). This replaces hand-written polling and cache code.
+- **Tooling:** Biome 2 (lint + format), Vitest 5 (+ React Testing Library, jsdom).
+- **npm scripts:** `dev` (Vite dev server proxying `/api` to `node --watch src/server/main.ts`), `build` (Vite), `start`, `test`, `check` (Biome + tsc).
+
+## Consequences
+- One language everywhere, and the server needs no build step.
+- Type stripping forbids enums, namespaces and parameter properties. Biome/tsc config enforces this.
+- `node:sqlite` is synchronous. That's fine at this scale (single user, small tables).
