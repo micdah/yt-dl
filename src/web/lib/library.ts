@@ -28,3 +28,7 @@ export function filterFiles(files: readonly LibraryFile[], query: string): Libra
   if (!needle) return [...files]
   return files.filter((file) => file.name.toLocaleLowerCase().includes(needle))
 }
+
+export function totalSize(files: readonly LibraryFile[]): number {
+  return files.reduce((sum, file) => sum + file.size, 0)
+}
