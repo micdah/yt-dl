@@ -127,7 +127,7 @@ export function createApp(deps: AppDependencies): Hono {
     return c.body(null, 204)
   })
 
-  app.get('/api/ytdlp', (c) => c.json(deps.ytdlpBinary.status()))
+  app.get('/api/ytdlp', async (c) => c.json(await deps.ytdlpBinary.freshStatus()))
   app.post('/api/ytdlp/update', async (c) => c.json(await deps.ytdlpBinary.update()))
 
   app.all('/api/*', () => {

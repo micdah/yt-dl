@@ -98,6 +98,10 @@ export interface RenameRequest {
 
 export interface YtdlpStatus {
   version: string
+  /** Newest release on GitHub; null until checked or when the check failed. */
+  latestVersion: string | null
+  /** Null when `latestVersion` is unknown. */
+  updateAvailable: boolean | null
   updating: boolean
   lastUpdate: {
     at: string

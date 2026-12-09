@@ -5,7 +5,7 @@ A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): p
 - **Downloads run on the server.** Close or reload the tab; nothing is lost. Several can run at once, and each can be cancelled, which also removes its temporary files.
 - **Good file names.** Names are suggested as `Uploader - Title [video-id].mp4` and can be edited before downloading. Names that already exist get a ` (2)` before the id.
 - **Library.** A gallery of every media file in the download folder, including files put there by other apps. It has thumbnails, search, sorting, playback in the browser, download to the device, rename and delete.
-- **yt-dlp stays current.** It updates itself on every start, and there's an update button in the UI.
+- **yt-dlp stays current.** It updates itself on every start, and the UI offers an update when a newer release is out.
 
 > **LAN only.** There is no login. Don't expose it to the internet; put it behind a reverse proxy with authentication if you need remote access.
 

@@ -9,6 +9,7 @@ import { Library } from './library/library.ts'
 import { createFfmpegMediaTool } from './library/media.ts'
 import { YtdlpBinary } from './ytdlp/binary.ts'
 import { createYtdlp } from './ytdlp/client.ts'
+import { fetchLatestYtdlpVersion } from './ytdlp/latest.ts'
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`)
 
@@ -40,6 +41,7 @@ const ytdlpBinary = new YtdlpBinary({
   bundled: config.ytdlpBundled,
   working: config.ytdlpWorking,
   db,
+  fetchLatestVersion: fetchLatestYtdlpVersion,
   log,
 })
 await ytdlpBinary.install()

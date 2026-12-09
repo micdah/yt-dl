@@ -24,7 +24,7 @@ Tests should be fast, just enough to validate the important parts, and need no n
 - **Unit tests:**
   - name sanitiser, `%` escaping for `-o`, and collision suffixing;
   - path-safety helper;
-  - yt-dlp version comparison and the working-copy install decision (ADR 0005);
+  - yt-dlp version comparison, the working-copy install decision, and the latest-release check with its caching (ADR 0005);
   - yt-dlp output parser (progress, FORMATS including empty or size-less lists, FINAL, PP, ERROR lines);
   - job manager state machine, using a **fake yt-dlp** (a small Node script emitting recorded lines, honouring SIGTERM);
   - library reconcile against temp dirs (added, removed, changed and renamed-outside files; pruning), using a **fake media prober and thumbnailer** adapter;
@@ -35,7 +35,8 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - submit form;
   - name prefill: a new URL replaces an edited name with the new suggestion, and a stale preview response is ignored;
   - job card states;
-  - rename/delete flow.
+  - rename/delete flow;
+  - yt-dlp update button: shown only when a newer release exists or the check failed.
 - **Smoke:** `test/smoke/smoke.sh` builds the image and does a real download in a container; `--skip-download` stops after checking that the server starts and serves relative asset URLs. It is not part of `npm test`. It runs by hand and on every PR, where only the `--skip-download` run blocks (ADR 0013).
 - **Dev environment:** a dev container (compose service with the repo mounted) for running the real server with yt-dlp and ffmpeg. `npm test` and `npm run check` also run on the host.
 

@@ -132,7 +132,13 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
   let files: LibraryFile[] = []
   let libraryRev = 1
   let nextId = 1
-  const ytdlp: YtdlpStatus = { version: '2026.12.06', updating: false, lastUpdate: null }
+  const ytdlp: YtdlpStatus = {
+    version: '2026.12.06',
+    latestVersion: '2027.01.15',
+    updateAvailable: true,
+    updating: false,
+    lastUpdate: null,
+  }
 
   const iso = (time: number) => new Date(time).toISOString()
   const delay = <T>(value: () => T, ms = latencyMs) =>
@@ -462,12 +468,10 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     ytdlpStatus: () => delay(() => structuredClone(ytdlp)),
     updateYtdlp: () =>
       delay(() => {
-        ytdlp.lastUpdate = {
-          at: iso(now()),
-          fromVersion: ytdlp.version,
-          toVersion: ytdlp.version,
-          error: null,
-        }
+        const toVersion = ytdlp.latestVersion ?? ytdlp.version
+        ytdlp.lastUpdate = { at: iso(now()), fromVersion: ytdlp.version, toVersion, error: null }
+        ytdlp.version = toVersion
+        ytdlp.updateAvailable = false
         return structuredClone(ytdlp)
       }, 1_500),
   }
