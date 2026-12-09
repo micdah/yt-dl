@@ -19,14 +19,17 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-# Pinned, checksum-verified yt-dlp one-file binary for musl (ADR 0005).
+# Pinned yt-dlp one-file binary for musl, checked against the release's SHA2-256SUMS (ADR 0005).
+# Renovate bumps the version (ADR 0014).
 FROM ${NODE_IMAGE} AS ytdlp
 ARG YTDLP_VERSION=2026.12.06
-ARG YTDLP_SHA256=de21a46c4d117fcf3f5385772a25e906923718a0d9540a5826abb8c77eeead80
 RUN apk add --no-cache curl
-RUN curl -fsSL -o /yt-dlp \
-      "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/yt-dlp_musllinux" \
- && echo "${YTDLP_SHA256}  /yt-dlp" | sha256sum -c - \
+WORKDIR /ytdlp
+RUN release="https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}" \
+ && curl -fsSL -o yt-dlp_musllinux "${release}/yt-dlp_musllinux" \
+ && curl -fsSL -o SHA2-256SUMS "${release}/SHA2-256SUMS" \
+ && grep '  yt-dlp_musllinux$' SHA2-256SUMS | sha256sum -c - \
+ && mv yt-dlp_musllinux /yt-dlp \
  && chmod 755 /yt-dlp
 
 FROM ${NODE_IMAGE} AS runtime
