@@ -13,7 +13,14 @@ import { IconRefresh, IconSearch } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import type { LibraryFile } from '../../shared/api.ts'
 import { useLibrary } from '../data/queries.ts'
-import { filterFiles, type LibrarySort, SORT_OPTIONS, sortFiles } from '../lib/library.ts'
+import { formatBytes } from '../lib/format.ts'
+import {
+  filterFiles,
+  type LibrarySort,
+  SORT_OPTIONS,
+  sortFiles,
+  totalSize,
+} from '../lib/library.ts'
 import { DeleteModal, PlayerModal, RenameModal } from './FileModals.tsx'
 import { Tile, type TileAction } from './Tile.tsx'
 
@@ -69,7 +76,7 @@ export function LibraryPage() {
         <Box style={{ flex: 1 }} />
         {data && (
           <Text fz="sm" c="gray.7">
-            {query ? `${files.length} of ${allFiles.length} files` : `${allFiles.length} files`}
+            {`${query ? `${files.length} of ${allFiles.length}` : allFiles.length} files · ${formatBytes(totalSize(files))}`}
           </Text>
         )}
       </Group>

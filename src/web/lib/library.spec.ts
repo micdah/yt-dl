@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LibraryFile } from '../../shared/api.ts'
-import { filterFiles, sortFiles } from './library.ts'
+import { filterFiles, sortFiles, totalSize } from './library.ts'
 
 const file = (name: string, createdAt: string): LibraryFile => ({
   name,
@@ -58,5 +58,16 @@ describe('filterFiles', () => {
 
   it('returns everything for an empty query', () => {
     expect(filterFiles(files, '')).toHaveLength(files.length)
+  })
+})
+
+describe('totalSize', () => {
+  it('sums the file sizes', () => {
+    const sized = [
+      { ...file('a.mp4', '2026-12-09T10:00:00Z'), size: 1_500 },
+      { ...file('b.mp4', '2026-12-09T10:00:00Z'), size: 2_000_000 },
+    ]
+    expect(totalSize(sized)).toBe(2_001_500)
+    expect(totalSize([])).toBe(0)
   })
 })
