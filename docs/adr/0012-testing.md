@@ -13,7 +13,7 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - `test/integration/`: the API integration test(s), also named `*.spec.ts`;
   - `test/fakes/`: executable stand-ins: the fake yt-dlp script and a process-tree script for kill tests;
   - `test/support/`: shared helpers (temp dirs, the fake media prober/thumbnailer, the mock API for UI tests, the fake yt-dlp's path) and the Vitest setup file;
-  - `test/smoke/`: the manual smoke script.
+  - `test/smoke/`: the smoke script.
 - `src/` contains only production code plus `*.spec.ts(x)` files. Production code never imports from `test/` or from a `*.spec.*` file.
 - Vitest includes `src/**/*.spec.{ts,tsx}` and `test/**/*.spec.ts`. `vitest.config.ts` stays at the root next to the other tool configs.
 - The container image excludes `test/` and `**/*.spec.*` via `.dockerignore` (ADR 0004). Vite's bundle only contains imported files, so spec files never reach the web build.
@@ -36,9 +36,9 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - name prefill: a new URL replaces an edited name with the new suggestion, and a stale preview response is ignored;
   - job card states;
   - rename/delete flow.
-- **Manual smoke:** `test/smoke/smoke.sh` builds the image and does a real download in a container. It is not part of `npm test`.
+- **Smoke:** `test/smoke/smoke.sh` builds the image and does a real download in a container; `--skip-download` stops after checking that the server starts and serves relative asset URLs. It is not part of `npm test`. It runs by hand and on every PR, where only the `--skip-download` run blocks (ADR 0013).
 - **Dev environment:** a dev container (compose service with the repo mounted) for running the real server with yt-dlp and ffmpeg. `npm test` and `npm run check` also run on the host.
 
 ## Consequences
 
-- The suite runs in seconds with no network. Real yt-dlp behaviour is covered by the research notes, the fake yt-dlp (which mirrors the output format the research recorded) and the smoke script.
+- The suite runs in seconds with no network. Real yt-dlp behaviour is covered by the research notes, the fake yt-dlp (which mirrors the output format the research recorded) and the smoke script's download, which CI runs but can't require.

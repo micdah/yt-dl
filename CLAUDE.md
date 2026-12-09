@@ -1,0 +1,19 @@
+# yt-dl
+
+## Docs
+
+- `docs/adr/` is the source of truth for how and why things work. Read the relevant ADR before changing behaviour, and follow the coherence rule in `docs/adr/README.md`.
+- HTTP API contract: `docs/design/api.md`. Keep it in sync with `src/shared/api.ts`, the server routes, `src/web/data/client.ts` and its in-memory mock `test/support/mockClient.ts`.
+- UI decisions: `docs/design/README.md`. yt-dlp findings behind the ADRs: `docs/research/`.
+
+## Code
+
+- Node runs the server's `.ts` files directly via type stripping (ADR 0002): no enums, namespaces or parameter properties, and type-only imports must use `import type`.
+- Unit tests sit beside their source as `*.spec.ts(x)`; all other test code lives in `test/` (ADR 0012). Production code never imports from `test/` or a spec file.
+
+## Commands
+
+- `npm run check`: Biome + tsc. `npm run format` applies Biome fixes.
+- `npm test`: the whole suite, no network, yt-dlp or ffmpeg needed.
+- `npm run dev:mock`: UI against the in-memory mock API, no server.
+- The real server needs yt-dlp and ffmpeg, so it runs only in the container (`compose.dev.yaml`; see README "Development").

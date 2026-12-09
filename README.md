@@ -14,7 +14,7 @@ A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): p
 ```yaml
 services:
   yt-dl:
-    build: https://github.com/<you>/yt-dl.git # or a locally built image
+    image: ghcr.io/micdah/yt-dl:latest # or build: . for a local build
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -32,10 +32,11 @@ volumes:
 Or with plain Docker:
 
 ```sh
-docker build -t yt-dl .
 docker run -d -p 8080:8080 -e PUID=1000 -e PGID=1000 \
-  -v /path/to/media:/downloads -v yt-dl-config:/config yt-dl
+  -v /path/to/media:/downloads -v yt-dl-config:/config ghcr.io/micdah/yt-dl:latest
 ```
+
+Images are `linux/amd64`, published by builds of `master`, and tagged `latest` and `<version>` (e.g. `0.1.42`). To build your own, run `docker build -t yt-dl .` in a checkout.
 
 ### Volumes
 
@@ -88,7 +89,9 @@ PUID=$(id -u) PGID=$(id -g) docker compose -f compose.dev.yaml up --build   # /a
 npm run dev                                                                  # UI on :5173
 ```
 
-`test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube.
+`test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube. `--skip-download` stops after checking that the server starts and serves relative asset URLs.
+
+Pull requests run `npm run check`, `npm test` and the smoke script; see [ADR 0013](docs/adr/0013-ci-and-releases.md).
 
 ## License
 
