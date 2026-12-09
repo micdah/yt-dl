@@ -41,7 +41,13 @@ beforeEach(async () => {
     doneVisibleMs: 60_000,
   })
   await jobs.start(Promise.resolve())
-  const ytdlpBinary = new YtdlpBinary({ bundled: FAKE_YTDLP, working: FAKE_YTDLP, db })
+  const ytdlpBinary = new YtdlpBinary({
+    bundled: FAKE_YTDLP,
+    working: FAKE_YTDLP,
+    db,
+    fetchLatestVersion: async () => '2027.01.15',
+  })
+  await ytdlpBinary.install()
   dependencies = () => ({ jobs, library, ytdlp, ytdlpBinary })
   app = createApp(dependencies())
 })
@@ -246,9 +252,15 @@ describe('library over HTTP', () => {
 })
 
 describe('yt-dlp status over HTTP', () => {
-  it('reports the version', async () => {
+  it('reports the version and whether a newer release exists', async () => {
     const response = await app.request('/api/ytdlp')
-    expect(await response.json()).toMatchObject({ updating: false, lastUpdate: null })
+    expect(await response.json()).toEqual({
+      version: '2026.12.06',
+      latestVersion: '2027.01.15',
+      updateAvailable: true,
+      updating: false,
+      lastUpdate: null,
+    })
   })
 })
 

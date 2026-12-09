@@ -200,6 +200,8 @@ Outside `/api`, the server serves the built UI: `/` (and `/index.html`) with `Ca
 ```ts
 interface YtdlpStatus {
   version: string // `yt-dlp --version` of the working copy in /config/bin (ADR 0005)
+  latestVersion: string | null // newest release on GitHub; null until checked, or if the check failed
+  updateAvailable: boolean | null // latestVersion is newer than version; null if latestVersion is null
   updating: boolean
   lastUpdate: {
     at: string
@@ -212,7 +214,7 @@ interface YtdlpStatus {
 
 ### `GET /api/ytdlp`
 
-`200` with `YtdlpStatus`.
+`200` with `YtdlpStatus`. When the cached latest release is stale (ADR 0005), the server checks GitHub first (10 s timeout); a failed check still returns `200`, with `latestVersion: null`.
 
 ### `POST /api/ytdlp/update`
 

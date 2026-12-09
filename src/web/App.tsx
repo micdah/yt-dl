@@ -96,6 +96,7 @@ function YtdlpUpdateButton({ compact = false }: { compact?: boolean }) {
   const update = useUpdateYtdlp()
   const last = status.data?.lastUpdate
 
+  if (!status.data) return null
   if (update.isSuccess && last && !last.error) {
     return (
       <Text fz="sm" c="green.9" fw={600}>
@@ -107,16 +108,26 @@ function YtdlpUpdateButton({ compact = false }: { compact?: boolean }) {
   const error = alreadyRunning
     ? null
     : (update.error?.message ?? (update.isSuccess ? last?.error : null))
+  const updating = update.isPending || status.data?.updating
+  if (!error && !updating && status.data?.updateAvailable === false) {
+    return (
+      <Text fz="sm" c="dimmed">
+        Up to date
+      </Text>
+    )
+  }
+  const latest = status.data?.latestVersion
+  const label = compact ? 'Update' : latest ? `Update to ${latest}` : 'Update yt-dlp'
   return (
     <Tooltip label={error} disabled={!error} multiline w={280}>
       <Button
         variant="light"
         size="xs"
         color={error ? 'red' : undefined}
-        loading={update.isPending || status.data?.updating}
+        loading={updating}
         onClick={() => update.mutate()}
       >
-        {error ? 'Update failed — retry' : compact ? 'Update' : 'Update yt-dlp'}
+        {error ? 'Update failed — retry' : label}
       </Button>
     </Tooltip>
   )
