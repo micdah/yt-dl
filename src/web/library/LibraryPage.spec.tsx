@@ -36,13 +36,15 @@ describe('LibraryPage', () => {
 
   it('filters by name and clears the filter', async () => {
     const { user } = await setup()
+    expect(screen.getByText('10 files · 9.8 GB')).toBeInTheDocument()
 
     await user.type(screen.getByLabelText('Filter by file name'), 'zoo')
     expect(tileNames()).toEqual(['jawed - Me at the zoo [jNQXAC9IVRw].mp4'])
-    expect(screen.getByText('1 of 10 files')).toBeInTheDocument()
+    expect(screen.getByText('1 of 10 files · 953 MB')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Clear filter' }))
     expect(tileNames()).toHaveLength(10)
+    expect(screen.getByText('10 files · 9.8 GB')).toBeInTheDocument()
   })
 
   it('renames a file, keeping the protected suffix', async () => {

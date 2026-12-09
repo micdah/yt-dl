@@ -8,6 +8,7 @@ YouTube changes break older yt-dlp versions; releases ship every 2–4 weeks. `y
 
 - **Two copies:**
   - The image ships a **pinned** one-file binary at `/opt/yt-dlp/yt-dlp` as a read-only baseline (ADR 0004).
+  - Renovate bumps the pinned version (ADR 0014). The build checks the binary against the release's `SHA2-256SUMS`.
   - The app always runs the **working copy** at `/config/bin/yt-dlp`, which lives on the persistent `/config` volume.
 - **On server start:**
   1. If the working copy is missing, or reports an older version than the bundled one, copy the bundled binary over it. yt-dlp versions are dates (`2026.12.06`, optionally `.N`), compared numerically per component. A newer image therefore still brings a newer baseline, while updates applied in the app survive restarts and recreation.
