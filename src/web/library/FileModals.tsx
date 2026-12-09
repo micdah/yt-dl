@@ -1,12 +1,19 @@
-import { Button, Group, Modal, Stack, Text } from '@mantine/core'
-import { IconDownload, IconExternalLink } from '@tabler/icons-react'
-import { type FormEvent, useState } from 'react'
+import { Anchor, Button, Collapse, Group, Modal, Stack, Text } from '@mantine/core'
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconDownload,
+  IconExternalLink,
+} from '@tabler/icons-react'
+import { type FormEvent, useId, useState } from 'react'
 import type { LibraryFile } from '../../shared/api.ts'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useApi } from '../data/context.tsx'
 import { useDeleteFile, useRenameFile } from '../data/queries.ts'
-import { formatBytes } from '../lib/format.ts'
-import { fileMeta, hasSourceLink } from './Tile.tsx'
+import { formatBytes, formatDate } from '../lib/format.ts'
+import classes from './FileModals.module.css'
+import { MediaChips, MediaDetailsGrid } from './MediaDetails.tsx'
+import { fileExtension, hasSourceLink } from './Tile.tsx'
 
 interface ModalProps {
   file: LibraryFile
@@ -16,6 +23,15 @@ interface ModalProps {
 export function PlayerModal({ file, onClose }: ModalProps) {
   const api = useApi()
   const src = api.fileUrl(file.name)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const detailsId = useId()
+  const extension = fileExtension(file)
+  const meta = (
+    <Text fz="sm" c="gray.7">
+      {[extension, formatBytes(file.size), formatDate(file.createdAt)].join(' · ')}
+    </Text>
+  )
+
   return (
     <Modal
       opened
@@ -37,18 +53,16 @@ export function PlayerModal({ file, onClose }: ModalProps) {
           <video
             src={src}
             controls
-            autoPlay
+            preload="metadata"
             style={{ width: '100%', borderRadius: 4, background: '#000' }}
           />
         ) : (
           // biome-ignore lint/a11y/useMediaCaption: audio files have no caption tracks
-          <audio src={src} controls autoPlay style={{ width: '100%' }} />
+          <audio src={src} controls preload="metadata" style={{ width: '100%' }} />
         )}
         <Group justify="space-between" gap="sm">
-          <Text fz="sm" c="gray.7">
-            {fileMeta(file)}
-          </Text>
-          <Group gap="xs">
+          {file.media ? <MediaChips file={file} media={file.media} /> : meta}
+          <Group gap="xs" className={classes.actions}>
             {hasSourceLink(file) && (
               <Button
                 component="a"
@@ -71,6 +85,31 @@ export function PlayerModal({ file, onClose }: ModalProps) {
             </Button>
           </Group>
         </Group>
+        {file.media && (
+          <>
+            <Group gap={8}>
+              {meta}
+              <Text fz="sm" c="gray.7" aria-hidden>
+                ·
+              </Text>
+              <Anchor
+                component="button"
+                type="button"
+                fz="sm"
+                aria-expanded={detailsOpen}
+                aria-controls={detailsId}
+                onClick={() => setDetailsOpen((open) => !open)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+              >
+                {detailsOpen ? 'Hide details' : 'Show all details'}
+                {detailsOpen ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+              </Anchor>
+            </Group>
+            <Collapse expanded={detailsOpen} id={detailsId}>
+              <MediaDetailsGrid file={file} media={file.media} extension={extension} />
+            </Collapse>
+          </>
+        )}
       </Stack>
     </Modal>
   )

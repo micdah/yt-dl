@@ -1,0 +1,14 @@
+.actions {
+  margin-left: auto;
+}
+
+/* On phones the buttons share a full-width row of their own. */
+@media (max-width: 36em) {
+  .actions {
+    flex: 1 1 100%;
+  }
+
+  .actions > * {
+    flex: 1;
+  }
+}

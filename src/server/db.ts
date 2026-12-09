@@ -23,6 +23,10 @@ const MIGRATIONS = [
     value TEXT NOT NULL
   );
   `,
+  `
+  ALTER TABLE files ADD COLUMN media TEXT;
+  UPDATE files SET meta_done = 0;
+  `,
 ]
 
 export function openDatabase(path: string): DatabaseSync {

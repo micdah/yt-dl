@@ -1,7 +1,7 @@
 import { mkdir, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createFakeMedia } from '../../../test/support/fakeMedia.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFakeMedia, UNREADABLE } from '../../../test/support/fakeMedia.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
 import { openDatabase } from '../db.ts'
 import { Library } from './library.ts'
@@ -110,6 +110,87 @@ describe('Library thumbnails', () => {
   })
 })
 
+describe('Library media details', () => {
+  const fileNamed = async (name: string) =>
+    (await library.list()).files.find((file) => file.name === name)
+
+  it('probes new files in the background and bumps libraryRev when done', async () => {
+    await put(SINTEL)
+    const first = await library.list()
+    expect(first.files[0]?.media).toBeNull()
+
+    await vi.waitFor(async () => {
+      const second = await library.list()
+      expect(second.files[0]?.media?.video?.codec).toBe('av1')
+      expect(second.libraryRev).toBeGreaterThan(first.libraryRev)
+    })
+    expect(media.probes).toHaveLength(1)
+    expect((await fileNamed(SINTEL))?.durationSec).toBe(42)
+  })
+
+  it('reuses the stored probe for the thumbnail', async () => {
+    await put(SINTEL)
+    await library.list()
+    await vi.waitFor(async () => expect((await fileNamed(SINTEL))?.media).not.toBeNull())
+    expect(await library.thumbnail(SINTEL)).toMatch(/\.jpg$/)
+    expect(media.probes).toHaveLength(1)
+  })
+
+  it('remembers an unreadable file instead of probing it again', async () => {
+    await put('broken.mp4', UNREADABLE)
+    const { libraryRev } = await library.list()
+    await vi.waitFor(async () =>
+      expect((await library.list()).libraryRev).toBeGreaterThan(libraryRev),
+    )
+    expect(await library.thumbnail('broken.mp4')).toBeNull()
+    await library.list()
+    expect((await fileNamed('broken.mp4'))?.media).toBeNull()
+    expect(media.probes).toHaveLength(1)
+  })
+
+  it('keeps the details across a rename and probes again when the file changes', async () => {
+    await put(SINTEL)
+    await library.list()
+    await vi.waitFor(async () => expect((await fileNamed(SINTEL))?.media).not.toBeNull())
+
+    const renamed = await library.rename(SINTEL, 'Sintel')
+    expect(renamed.media?.video?.codec).toBe('av1')
+
+    await put(renamed.name, 'changed')
+    expect((await fileNamed(renamed.name))?.media).toBeNull()
+    await vi.waitFor(async () => expect((await fileNamed(renamed.name))?.media).not.toBeNull())
+    expect(media.probes).toHaveLength(2)
+  })
+
+  it('probes the new version of a file that changes while it is being probed', async () => {
+    const release = media.hold()
+    await put(SINTEL, UNREADABLE)
+    await library.list()
+    await vi.waitFor(() => expect(media.probes).toHaveLength(1))
+
+    await put(SINTEL, 'the complete download')
+    await library.list()
+    const thumbnail = library.thumbnail(SINTEL)
+    release()
+
+    expect(await thumbnail).toMatch(/\.jpg$/)
+    await vi.waitFor(async () => expect((await fileNamed(SINTEL))?.media).not.toBeNull())
+  })
+
+  it('serves a thumbnail without waiting for the background backlog', async () => {
+    const release = media.hold()
+    for (const name of ['a.mp4', 'b.mp4', 'c.mp4']) await put(name)
+    await library.list()
+    await vi.waitFor(() => expect(media.probes).toHaveLength(2))
+
+    const thumbnail = library.thumbnail('c.mp4')
+    await vi.waitFor(() => expect(media.probes).toContain(join(dirs.downloads, 'c.mp4')))
+    release()
+    expect(await thumbnail).toMatch(/\.jpg$/)
+    expect(media.probes).toHaveLength(3)
+  })
+})
+
 describe('Library mutations', () => {
   async function finalise(baseName: string, videoId = 'eRsGyueVLvQ') {
     const source = join(dirs.incomplete, `${videoId}.mp4`)
@@ -132,6 +213,11 @@ describe('Library mutations', () => {
       durationSec: 888,
       sourceUrl: 'https://www.youtube.com/watch?v=eRsGyueVLvQ',
     })
+  })
+
+  it('probes a finalised download without waiting for a rescan', async () => {
+    const name = await finalise('Blender - Sintel')
+    await vi.waitFor(() => expect(media.probes).toContain(join(dirs.downloads, name)))
   })
 
   it('renames, keeping the protected suffix and the cached metadata', async () => {

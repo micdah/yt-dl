@@ -12,6 +12,7 @@ const file = (name: string, createdAt: string): LibraryFile => ({
   durationSec: null,
   sourceUrl: null,
   thumbnailUrl: '',
+  media: null,
 })
 
 const files = [

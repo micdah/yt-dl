@@ -13,6 +13,7 @@ import { useState } from 'react'
 import type { LibraryFile } from '../../shared/api.ts'
 import { useApi } from '../data/context.tsx'
 import { formatBytes, formatDate, formatDuration, isHttpUrl } from '../lib/format.ts'
+import { codecLabel, resolutionLabel, summaryVideo } from '../lib/media.ts'
 import classes from './Tile.module.css'
 
 export type TileAction = 'play' | 'rename' | 'delete'
@@ -22,9 +23,17 @@ export function hasSourceLink(file: LibraryFile): boolean {
   return file.sourceUrl !== null && isHttpUrl(file.sourceUrl)
 }
 
-export function fileMeta(file: LibraryFile): string {
-  const ext = file.name.slice(file.name.lastIndexOf('.') + 1).toUpperCase()
-  return [ext, formatBytes(file.size), formatDate(file.createdAt)].join(' · ')
+export function fileExtension(file: LibraryFile): string {
+  return file.name.slice(file.name.lastIndexOf('.') + 1).toUpperCase()
+}
+
+/** Codecs lead, so a narrow tile's ellipsis cuts the date rather than them. */
+function fileMeta(file: LibraryFile): string {
+  const codecs = [summaryVideo(file)?.codec, file.media?.audio?.codec].filter(
+    (codec) => codec !== undefined,
+  )
+  const lead = codecs.length > 0 ? codecs.map(codecLabel) : [fileExtension(file)]
+  return [...lead, formatBytes(file.size), formatDate(file.createdAt)].join(' · ')
 }
 
 export function Tile({
@@ -37,6 +46,7 @@ export function Tile({
   const api = useApi()
   const [thumbnailFailed, setThumbnailFailed] = useState(false)
   const PlaceholderIcon = file.kind === 'audio' ? IconMusic : IconPhotoOff
+  const video = summaryVideo(file)
 
   return (
     <article className={classes.tile} aria-label={file.name}>
@@ -65,9 +75,16 @@ export function Tile({
         <div className={classes.title}>{file.baseName}</div>
         <div className={classes.details}>
           <span className={classes.meta}>{fileMeta(file)}</span>
-          {file.durationSec !== null && (
-            <span className={classes.duration}>{formatDuration(file.durationSec)}</span>
-          )}
+          <span className={classes.badges}>
+            {video && (
+              <span className={classes.resolution}>
+                {resolutionLabel(video.width, video.height)}
+              </span>
+            )}
+            {file.durationSec !== null && (
+              <span className={classes.duration}>{formatDuration(file.durationSec)}</span>
+            )}
+          </span>
         </div>
         <div className={classes.menu}>
           <Menu position="bottom-end" width={230} withinPortal>

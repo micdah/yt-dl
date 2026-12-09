@@ -20,6 +20,8 @@ interface FileRow {
   duration_sec: number | null
   source_url: string | null
   meta_done: number
+  /** JSON of the probe's MediaInfo; null with meta_done = 1 means the probe failed. */
+  media: string | null
   /** null: not generated yet; '': none possible; otherwise the JPEG's file name in the thumbs dir. */
   thumb: string | null
 }
@@ -40,6 +42,19 @@ export interface LibraryOptions {
   media: MediaTool
 }
 
+interface FileVersion {
+  path: string
+  size: number
+  mtimeMs: number
+}
+
+interface Probed extends FileVersion {
+  info: MediaInfo | null
+}
+
+const BACKGROUND_PROBES = 2
+const PROBE_ANNOUNCE_INTERVAL_MS = 2_000
+
 const isMediaFile = (name: string) =>
   !name.startsWith('.') && MEDIA_EXTENSIONS.has(extname(name).toLowerCase())
 
@@ -57,6 +72,13 @@ export class Library {
   readonly #media: MediaTool
   readonly #queue = new SerialQueue()
   readonly #thumbnailLimiter = new Limiter(2)
+  /** Keyed by file version, so a changed file never shares an older version's probe. */
+  readonly #probesInFlight = new Map<string, Promise<Probed>>()
+  /** Names waiting for a background probe slot, in arrival order. */
+  readonly #probeBacklog = new Set<string>()
+  #backgroundProbes = 0
+  #unannouncedProbes = false
+  #lastProbeAnnouncement = 0
   readonly #thumbnailsInFlight = new Map<string, Promise<string | null>>()
   readonly #thumbnailTemps = new Set<string>()
   // Time-seeded so a client never mistakes a restarted server's revision for the one it holds.
@@ -120,9 +142,11 @@ export class Library {
         duration_sec: request.durationSec,
         source_url: request.sourceUrl,
         meta_done: 0,
+        media: null,
         thumb: null,
       })
       this.#rev += 1
+      this.#probePending()
       return fileName
     })
   }
@@ -206,19 +230,22 @@ export class Library {
     }
     let pending = this.#thumbnailsInFlight.get(name)
     if (!pending) {
-      pending = this.#thumbnailLimiter
-        .run(() => this.#generateThumbnail(name, path))
-        .finally(() => this.#thumbnailsInFlight.delete(name))
+      pending = this.#makeThumbnail(name).finally(() => this.#thumbnailsInFlight.delete(name))
       this.#thumbnailsInFlight.set(name, pending)
     }
     return pending
   }
 
-  async #generateThumbnail(name: string, path: string): Promise<string | null> {
-    const stats = await stat(path)
-    const mtimeMs = Math.trunc(stats.mtimeMs)
-    const info: MediaInfo | null = await this.#media.probe(path).catch(() => null)
-    const fileName = thumbFileName(name, stats.size, mtimeMs)
+  // Probes outside the thumbnail slots, so waiting for ffprobe never holds one.
+  async #makeThumbnail(name: string): Promise<string | null> {
+    const probed = await this.#currentProbe(name)
+    if (!probed) return null
+    return this.#thumbnailLimiter.run(() => this.#generateThumbnail(name, probed))
+  }
+
+  async #generateThumbnail(name: string, probed: Probed): Promise<string | null> {
+    const { path, size, mtimeMs, info } = probed
+    const fileName = thumbFileName(name, size, mtimeMs)
     const target = join(this.#thumbsDir, fileName)
     const temporary = `${target}.tmp`
     this.#thumbnailTemps.add(temporary)
@@ -229,21 +256,117 @@ export class Library {
       // Moved into place inside the queue, so a concurrent rescan never sees it as an orphan.
       return await this.#queue.run(async () => {
         const current = this.#row(name)
-        if (!current || current.size !== stats.size || current.mtime_ms !== mtimeMs) return null
+        if (!current || current.size !== size || current.mtime_ms !== mtimeMs) return null
         if (made) await rename(temporary, target)
-        this.#upsert({
-          ...current,
-          duration_sec: current.duration_sec ?? info?.durationSec ?? null,
-          source_url: current.source_url ?? info?.sourceUrl ?? null,
-          meta_done: 1,
-          thumb: made ? fileName : '',
-        })
+        this.#upsert({ ...current, thumb: made ? fileName : '' })
         return made ? target : null
       })
     } finally {
       this.#thumbnailTemps.delete(temporary)
       await rm(temporary, { force: true })
     }
+  }
+
+  /** The file as it is on disk now, through the path-safety helper (ADR 0011). */
+  async #version(name: string): Promise<FileVersion | null> {
+    const path = await resolveLibraryFile(this.#dir, name)
+    const stats = path ? await stat(path).catch(() => null) : null
+    if (!path || !stats) return null
+    return { path, size: stats.size, mtimeMs: Math.trunc(stats.mtimeMs) }
+  }
+
+  /** The stored probe when it matches the file on disk, otherwise a probe started now. */
+  async #currentProbe(name: string): Promise<Probed | null> {
+    const version = await this.#version(name)
+    if (!version) return null
+    const row = this.#row(name)
+    if (row?.meta_done && row.size === version.size && row.mtime_ms === version.mtimeMs) {
+      return { ...version, info: storedInfo(row) }
+    }
+    return this.#probe(name, version)
+  }
+
+  /** Probes one file version; concurrent callers share the run. `info` is null when unreadable. */
+  #probe(name: string, version: FileVersion): Promise<Probed> {
+    this.#probeBacklog.delete(name)
+    const key = `${name}\0${version.size}\0${version.mtimeMs}`
+    let pending = this.#probesInFlight.get(key)
+    if (!pending) {
+      pending = this.#probeAndStore(name, version).finally(() => {
+        this.#probesInFlight.delete(key)
+        this.#announceProbesIfIdle()
+      })
+      this.#probesInFlight.set(key, pending)
+    }
+    return pending
+  }
+
+  async #probeAndStore(name: string, version: FileVersion): Promise<Probed> {
+    const info = await this.#media.probe(version.path).catch(() => null)
+    // Stored inside the queue, so it never overwrites a rename, delete or rescan.
+    await this.#queue.run(() => {
+      const current = this.#row(name)
+      if (!current || current.size !== version.size || current.mtime_ms !== version.mtimeMs) {
+        return
+      }
+      this.#upsert({
+        ...current,
+        duration_sec: current.duration_sec ?? info?.durationSec ?? null,
+        source_url: current.source_url ?? info?.sourceUrl ?? null,
+        meta_done: 1,
+        media: info ? JSON.stringify(info) : null,
+      })
+      this.#unannouncedProbes = true
+      if (Date.now() - this.#lastProbeAnnouncement >= PROBE_ANNOUNCE_INTERVAL_MS) {
+        this.#announceProbes()
+      }
+    })
+    return { ...version, info }
+  }
+
+  /** Queues every file not probed yet for a background probe. */
+  #probePending() {
+    const rows = this.#db.prepare('SELECT name FROM files WHERE meta_done = 0').all() as {
+      name: string
+    }[]
+    for (const { name } of rows) this.#probeBacklog.add(name)
+    this.#pumpProbes()
+  }
+
+  // Never awaited by its callers: probes store through the queue, which may be running them.
+  #pumpProbes() {
+    while (this.#backgroundProbes < BACKGROUND_PROBES) {
+      const [name] = this.#probeBacklog
+      if (name === undefined) return
+      this.#probeBacklog.delete(name)
+      this.#backgroundProbes += 1
+      this.#probeInBackground(name)
+        .catch(() => {})
+        .finally(() => {
+          this.#backgroundProbes -= 1
+          this.#pumpProbes()
+          this.#announceProbesIfIdle()
+        })
+    }
+  }
+
+  async #probeInBackground(name: string) {
+    const version = await this.#version(name)
+    const row = this.#row(name)
+    if (!version || !row || row.meta_done) return
+    await this.#probe(name, version)
+  }
+
+  /** Probe results bump libraryRev at most every few seconds, and once probing is done. */
+  #announceProbes() {
+    if (!this.#unannouncedProbes) return
+    this.#unannouncedProbes = false
+    this.#lastProbeAnnouncement = Date.now()
+    this.#rev += 1
+  }
+
+  #announceProbesIfIdle() {
+    if (this.#probesInFlight.size === 0 && this.#probeBacklog.size === 0) this.#announceProbes()
   }
 
   #mutate<T>(task: () => Promise<T>): Promise<T> {
@@ -281,6 +404,7 @@ export class Library {
     }
     if (changed) this.#rev += 1
     await this.#removeOrphanThumbs()
+    this.#probePending()
   }
 
   async #removeOrphanThumbs() {
@@ -322,11 +446,12 @@ export class Library {
   #upsert(row: FileRow) {
     this.#db
       .prepare(
-        `INSERT INTO files (name, size, mtime_ms, created_ms, duration_sec, source_url, meta_done, thumb)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO files (name, size, mtime_ms, created_ms, duration_sec, source_url, meta_done, media, thumb)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (name) DO UPDATE SET size = excluded.size, mtime_ms = excluded.mtime_ms,
            created_ms = excluded.created_ms, duration_sec = excluded.duration_sec,
-           source_url = excluded.source_url, meta_done = excluded.meta_done, thumb = excluded.thumb`,
+           source_url = excluded.source_url, meta_done = excluded.meta_done,
+           media = excluded.media, thumb = excluded.thumb`,
       )
       .run(
         row.name,
@@ -336,6 +461,7 @@ export class Library {
         row.duration_sec,
         row.source_url,
         row.meta_done,
+        row.media,
         row.thumb,
       )
   }
@@ -359,8 +485,13 @@ function newRow(name: string, stats: Stats): FileRow {
     duration_sec: null,
     source_url: null,
     meta_done: 0,
+    media: null,
     thumb: null,
   }
+}
+
+function storedInfo(row: FileRow): MediaInfo | null {
+  return row.media ? (JSON.parse(row.media) as MediaInfo) : null
 }
 
 function toLibraryFile(row: FileRow): LibraryFile {
@@ -377,5 +508,6 @@ function toLibraryFile(row: FileRow): LibraryFile {
     sourceUrl: row.source_url,
     // Relative to the app's base URL, like every URL the UI uses (ADR 0004).
     thumbnailUrl: `api/library/${encodeURIComponent(row.name)}/thumbnail?v=${version}`,
+    media: storedInfo(row)?.details ?? null,
   }
 }

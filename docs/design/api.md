@@ -5,7 +5,7 @@ JSON over HTTP, all under `/api`. The UI addresses everything relative to its ow
 ## Conventions
 
 - Request and response bodies are JSON unless noted. **Request** bodies are capped at 16 KiB: they only ever carry a URL or a name (ADR 0011). Responses are not capped.
-- JSON responses are gzip-compressed when the client accepts it. The library listing is a few hundred bytes per file before compression, so even tens of thousands of files fit in one response; there is no pagination.
+- JSON responses are gzip-compressed when the client accepts it. The library listing is about 1 kB per file before compression (most of it media details, which compress well), so even tens of thousands of files fit in one response; there is no pagination.
 - Timestamps are ISO 8601 strings in UTC. Sizes are bytes, durations are seconds.
 - Errors use a non-2xx status and `{ "error": { "code": ErrorCode, "message": string } }`. `message` is human-readable and shown as is.
 
@@ -155,6 +155,42 @@ interface LibraryFile {
   durationSec: number | null // null until metadata is read
   sourceUrl: string | null
   thumbnailUrl: string // relative: `api/library/<name>/thumbnail?v=<key>` on this app, never another site; the key changes with size + mtime
+  media: MediaDetails | null // null until probed in the background, or when the file couldn't be read (ADR 0010)
+}
+
+// From ffprobe. Bitrates are bits/s; fields ffprobe doesn't report are null.
+interface MediaDetails {
+  formatName: string | null // format_long_name, e.g. "QuickTime / MOV"
+  bitRate: number | null // overall
+  title: string | null // embedded tags (yt-dlp --embed-metadata)
+  artist: string | null
+  date: string | null // "YYYY-MM-DD" when the tag is a full date, else as tagged
+  chapters: number
+  video: VideoDetails | null // first video stream that isn't an attached cover
+  audio: AudioDetails | null // default audio stream, else the first
+}
+
+interface VideoDetails {
+  codec: string // ffprobe codec_name: "av1", "vp9", "h264", "hevc"…
+  profile: string | null
+  width: number
+  height: number
+  aspectRatio: string | null // display aspect ratio, e.g. "16:9"
+  frameRate: number | null // average, e.g. 29.97
+  bitRate: number | null // often missing in mkv/webm
+  bitDepth: number | null
+  chroma: string | null // e.g. "4:2:0"
+  hdr: 'HDR10' | 'HLG' | null
+}
+
+interface AudioDetails {
+  codec: string // "opus", "aac", "mp3"…
+  profile: string | null
+  channels: number | null
+  channelLayout: string | null // e.g. "stereo", "5.1(side)"
+  sampleRate: number | null // Hz
+  bitRate: number | null
+  language: string | null // ISO 639 tag; null when untagged
 }
 
 interface LibraryResponse {
@@ -167,7 +203,7 @@ In paths, `:name` is the full file name, URL-encoded with `encodeURIComponent`. 
 
 ### `GET /api/library`
 
-Rescans the download directory (joining a rescan that started after the latest mutation, ADR 0010) and returns `LibraryResponse`. The client compares its `libraryRev` with the one polled from `GET /api/jobs` to know when to refetch, so a rescan that changes nothing must not bump it.
+Rescans the download directory (joining a rescan that started after the latest mutation, ADR 0010) and returns `LibraryResponse`. The rescan also queues background probes for files without media details; their results bump `libraryRev` at most every 2 s while probing runs, and once more when it finishes. The client compares its `libraryRev` with the one polled from `GET /api/jobs` to know when to refetch, so a rescan that changes nothing must not bump it.
 
 ### `GET /api/library/:name/thumbnail`
 

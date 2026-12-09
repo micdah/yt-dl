@@ -1,10 +1,13 @@
 // In-memory ApiClient that simulates the server's job lifecycle on a clock.
 // Used by UI tests and by `npm run dev:mock` (swapped in by a Vite plugin).
 import type {
+  AudioDetails,
   Job,
   JobsResponse,
   LibraryFile,
+  MediaDetails,
   ProbeResponse,
+  VideoDetails,
   YtdlpStatus,
 } from '../../src/shared/api.ts'
 import { CANCELLABLE_JOB_STATES } from '../../src/shared/api.ts'
@@ -23,6 +26,7 @@ interface VideoInfo {
   uploader: string
   durationSec: number
   scene: string
+  video?: Partial<VideoDetails>
 }
 
 const KNOWN_VIDEOS: Record<string, VideoInfo> = {
@@ -31,6 +35,7 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
     uploader: 'Blender',
     durationSec: 635,
     scene: '#a5d8ff,#69db7c,#2f9e44',
+    video: { width: 3840, height: 2160, frameRate: 60, bitRate: 12_400_000 },
   },
   eRsGyueVLvQ: {
     title: 'Sintel',
@@ -61,6 +66,7 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
     uploader: 'jawed',
     durationSec: 19,
     scene: '#ced4da,#a9e34b,#5c940d',
+    video: { codec: 'h264', profile: 'Main', width: 320, height: 240, aspectRatio: '4:3' },
   },
   SkVqJ1SGeL0: {
     title: 'Caminandes 3 – Llamigos',
@@ -102,6 +108,42 @@ function infoFor(id: string): VideoInfo {
       scene: '#74c0fc,#1c7ed6,#ffe8cc',
     }
   )
+}
+
+const OPUS_STEREO: AudioDetails = {
+  codec: 'opus',
+  profile: null,
+  channels: 2,
+  channelLayout: 'stereo',
+  sampleRate: 48_000,
+  bitRate: 128_000,
+  language: 'en',
+}
+
+/** What ffprobe reports for a typical YouTube download: AV1 + Opus in mp4. */
+function youtubeMedia(info: VideoInfo): MediaDetails {
+  return {
+    formatName: 'QuickTime / MOV',
+    bitRate: null,
+    title: info.title,
+    artist: info.uploader,
+    date: '2014-11-10',
+    chapters: 0,
+    video: {
+      codec: 'av1',
+      profile: 'Main',
+      width: 1920,
+      height: 1080,
+      aspectRatio: '16:9',
+      frameRate: 24,
+      bitRate: 2_100_000,
+      bitDepth: 8,
+      chroma: '4:2:0',
+      hdr: null,
+      ...info.video,
+    },
+    audio: OPUS_STEREO,
+  }
 }
 
 function suggestedName(info: VideoInfo): string {
@@ -154,7 +196,12 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
 
   function addFile(
     name: string,
-    info: Partial<VideoInfo> & { size: number; createdAt: number; sourceUrl?: string },
+    info: Partial<VideoInfo> & {
+      size: number
+      createdAt: number
+      sourceUrl?: string
+      media?: MediaDetails | null
+    },
   ) {
     const ext = name.slice(name.lastIndexOf('.'))
     files.push({
@@ -166,6 +213,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       durationSec: info.durationSec ?? null,
       sourceUrl: info.sourceUrl ?? null,
       thumbnailUrl: info.scene ? sceneThumbnail(info.scene) : 'mock-missing-thumbnail.jpg',
+      media: info.media ?? null,
     })
   }
 
@@ -191,6 +239,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       size: sizeFor(job.videoId ?? ''),
       createdAt: at,
       sourceUrl: job.sourceUrl ?? undefined,
+      media: youtubeMedia(info),
     })
     libraryRev += 1
     setState(job, 'done', at)
@@ -320,6 +369,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         size: sizeFor(id),
         createdAt: start - daysAgo * day,
         sourceUrl: `https://www.youtube.com/watch?v=${id}`,
+        media: youtubeMedia(info),
       })
     }
     addFile('Holiday 2025.mkv', {
@@ -327,11 +377,50 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       createdAt: Date.parse('2025-08-02T12:00:00Z'),
       durationSec: 1442,
       scene: '#74c0fc,#1c7ed6,#ffe8cc',
+      media: {
+        formatName: 'Matroska / WebM',
+        bitRate: 18_900_000,
+        title: null,
+        artist: null,
+        date: null,
+        chapters: 0,
+        video: {
+          codec: 'hevc',
+          profile: 'Main 10',
+          width: 3840,
+          height: 2160,
+          aspectRatio: '16:9',
+          frameRate: 30000 / 1001,
+          bitRate: null,
+          bitDepth: 10,
+          chroma: '4:2:0',
+          hdr: 'HLG',
+        },
+        audio: { ...OPUS_STEREO, codec: 'aac', profile: 'LC', bitRate: 256_000, language: null },
+      },
     })
     addFile('Interview recording.mp3', {
       size: 39_000_000,
       createdAt: Date.parse('2025-03-14T12:00:00Z'),
       durationSec: 2477,
+      media: {
+        formatName: 'MP2/3 (MPEG audio layer 2/3)',
+        bitRate: 126_000,
+        title: null,
+        artist: null,
+        date: null,
+        chapters: 0,
+        video: null,
+        audio: {
+          codec: 'mp3',
+          profile: null,
+          channels: 1,
+          channelLayout: 'mono',
+          sampleRate: 44_100,
+          bitRate: 126_000,
+          language: null,
+        },
+      },
     })
     addFile('Old clip.avi', { size: 210_000_000, createdAt: Date.parse('2019-01-03T12:00:00Z') })
 
