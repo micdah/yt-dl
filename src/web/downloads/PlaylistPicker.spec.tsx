@@ -7,6 +7,12 @@ import { MAX_BATCH_JOBS, type PlaylistEntry, type PlaylistProbe } from '../../sh
 import { ApiError } from '../data/client.ts'
 import { PlaylistPicker } from './PlaylistPicker.tsx'
 
+// A small batch limit, so the over-the-limit test renders a handful of rows rather than a thousand.
+vi.mock('../../shared/api.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../shared/api.ts')>()),
+  MAX_BATCH_JOBS: 3,
+}))
+
 const entry = (videoId: string, extra: Partial<PlaylistEntry> = {}): PlaylistEntry => ({
   videoId,
   url: `https://www.youtube.com/watch?v=${videoId}`,
