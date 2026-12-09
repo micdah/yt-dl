@@ -13,6 +13,7 @@ The app is deployed in a LAN compose setup. Files must be written as a configura
   3. `exec setpriv --reuid=$PUID --regid=$PGID --clear-groups --inh-caps=-all node src/server/main.ts`. `setpriv` drops to any numeric uid/gid without creating users, so no gosu or su-exec is needed.
 - **Why Alpine:** Debian's `ffmpeg` package pulls in about 450 MB of desktop dependencies (LLVM, Mesa, speech synthesis), while Alpine's adds about 140 MB and still decodes AV1 (dav1d), VP9, H.264, HEVC and the cover image formats. The image is about 0.5 GB instead of 1.1 GB. A working yt-dlp copy left in `/config` by a glibc-based image can't run on musl; it reports no version, so the bundled one replaces it on start (ADR 0005).
 - tini is PID 1, so orphaned yt-dlp/ffmpeg children are reaped.
+- **Reverse proxy under a path prefix** (e.g. `/yt-dl/`): supported without configuration. The built UI loads its assets with relative URLs (Vite `base: './'`), the client calls `api/…` relative to the page, and the server hands out relative thumbnail URLs. The proxy must strip the prefix, and the page must be opened with its trailing slash (`/yt-dl/`) so relative URLs resolve under it.
 - Arguments to the container replace the default command (`node src/server/main.ts`) and run with the same identity; `compose.dev.yaml` uses this for `node --watch`.
 - `HEALTHCHECK` calls `GET /api/jobs` with Node's `fetch`, since the image has no curl.
 - Only the server's own runtime dependencies (Hono) are installed in the image; everything the web build bundles is a dev dependency.

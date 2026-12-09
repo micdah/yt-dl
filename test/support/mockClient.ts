@@ -159,7 +159,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       createdAt: iso(info.createdAt),
       durationSec: info.durationSec ?? null,
       sourceUrl: info.sourceUrl ?? null,
-      thumbnailUrl: info.scene ? sceneThumbnail(info.scene) : '/mock-missing-thumbnail.jpg',
+      thumbnailUrl: info.scene ? sceneThumbnail(info.scene) : 'mock-missing-thumbnail.jpg',
     })
   }
 
@@ -458,7 +458,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         libraryRev += 1
       }),
     fileUrl: (name, fileOptions) =>
-      `/mock-media/${encodeURIComponent(name)}${fileOptions?.download ? '?download=1' : ''}`,
+      `mock-media/${encodeURIComponent(name)}${fileOptions?.download ? '?download=1' : ''}`,
     ytdlpStatus: () => delay(() => structuredClone(ytdlp)),
     updateYtdlp: () =>
       delay(() => {

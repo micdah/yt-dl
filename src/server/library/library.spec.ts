@@ -53,7 +53,7 @@ describe('Library listing', () => {
       sourceUrl: null,
     })
     expect(file?.thumbnailUrl).toMatch(
-      /^\/api\/library\/Blender%20-%20Sintel%20%5BeRsGyueVLvQ%5D\.mp4\/thumbnail\?v=/,
+      /^api\/library\/Blender%20-%20Sintel%20%5BeRsGyueVLvQ%5D\.mp4\/thumbnail\?v=/,
     )
   })
 

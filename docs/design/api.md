@@ -1,6 +1,6 @@
 # HTTP API
 
-JSON over HTTP, all under `/api`. No authentication (ADR 0011). Types live in `src/shared/api.ts` and are used by both server and client.
+JSON over HTTP, all under `/api`. The UI addresses everything relative to its own URL (`api/…`, `./assets/…`), so the app can run behind a reverse proxy under a path prefix (ADR 0004). No authentication (ADR 0011). Types live in `src/shared/api.ts` and are used by both server and client.
 
 ## Conventions
 
@@ -154,7 +154,7 @@ interface LibraryFile {
   createdAt: string // birthtime, falling back to mtime (ADR 0010)
   durationSec: number | null // null until metadata is read
   sourceUrl: string | null
-  thumbnailUrl: string // always this app's own `/api/library/<name>/thumbnail?v=<key>`; the key changes with size + mtime
+  thumbnailUrl: string // relative: `api/library/<name>/thumbnail?v=<key>` on this app, never another site; the key changes with size + mtime
 }
 
 interface LibraryResponse {

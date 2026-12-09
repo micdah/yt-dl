@@ -20,6 +20,8 @@ function mockApi(): Plugin {
 
 export default defineConfig(({ mode }) => ({
   root: fromRoot('./src/web'),
+  // Relative asset URLs, so the built app works under any path prefix (ADR 0004).
+  base: './',
   plugins: [react(), ...(mode === 'mock' ? [mockApi()] : [])],
   build: {
     outDir: fromRoot('./dist/web'),

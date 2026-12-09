@@ -36,7 +36,8 @@ export class ApiError extends Error {
   }
 }
 
-export function createHttpClient(baseUrl = '/api'): ApiClient {
+// Relative, so the app works under any path prefix behind a reverse proxy (ADR 0004).
+export function createHttpClient(baseUrl = 'api'): ApiClient {
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(`${baseUrl}${path}`, {
       ...init,

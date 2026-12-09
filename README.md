@@ -55,6 +55,17 @@ To download age-restricted or members-only videos, put a Netscape-format `cookie
 | `PORT`           | `8080`  | HTTP port inside the container.                                                                  |
 | `MAX_CONCURRENT` | `3`     | Downloads running at once; more wait in a queue.                                                 |
 
+### Behind a reverse proxy
+
+The app works under a path prefix. The proxy must strip the prefix, and the page needs its trailing slash, because all URLs are relative to it. For nginx:
+
+```nginx
+location = /yt-dl { return 301 /yt-dl/; }
+location /yt-dl/ {
+  proxy_pass http://yt-dl:8080/;   # the trailing slash strips /yt-dl/
+}
+```
+
 ### Network shares
 
 `/downloads` may be an SMB/CIFS mount. Ownership and modes are then set by the mount options (`uid`, `gid`, `file_mode`), but the container still has to run as a user the mount lets write, so set `PUID`/`PGID` to match. Changes made by other machines on the share show up the next time the Library is opened or refreshed.

@@ -375,6 +375,7 @@ function toLibraryFile(row: FileRow): LibraryFile {
     createdAt: new Date(row.created_ms).toISOString(),
     durationSec: row.duration_sec,
     sourceUrl: row.source_url,
-    thumbnailUrl: `/api/library/${encodeURIComponent(row.name)}/thumbnail?v=${version}`,
+    // Relative to the app's base URL, like every URL the UI uses (ADR 0004).
+    thumbnailUrl: `api/library/${encodeURIComponent(row.name)}/thumbnail?v=${version}`,
   }
 }

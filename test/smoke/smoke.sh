@@ -36,6 +36,16 @@ wait_for_server() {
   exit 1
 }
 
+# The UI must only use relative URLs, or it breaks behind a reverse-proxy path prefix (ADR 0004).
+require_relative_asset_urls() {
+  local page
+  page="$(curl --silent "http://localhost:${PORT}/")"
+  if [[ "$page" == *'="/'* ]]; then
+    echo "smoke: index.html references an absolute path" >&2
+    exit 1
+  fi
+}
+
 # Polls the job list until the download is done, failing on error or timeout.
 wait_for_download() {
   for _ in $(seq 1 120); do
@@ -71,6 +81,7 @@ main() {
     --volume "${DOWNLOADS_DIR}:/downloads" \
     "$IMAGE" >/dev/null
   wait_for_server
+  require_relative_asset_urls
 
   curl \
     --silent \
