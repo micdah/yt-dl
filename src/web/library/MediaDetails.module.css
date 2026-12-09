@@ -1,0 +1,30 @@
+.heading {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--mantine-color-gray-7);
+}
+
+.list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  font-size: var(--mantine-font-size-sm);
+}
+
+/* Rows wrap dt/dd pairs, so the pairs join the list's grid directly. */
+.row {
+  display: contents;
+}
+
+.row dt {
+  color: var(--mantine-color-gray-7);
+}
+
+.row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

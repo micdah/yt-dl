@@ -109,7 +109,13 @@ export function LibraryPage() {
         ))}
       </div>
 
-      {open?.action === 'play' && <PlayerModal file={open.file} onClose={close} />}
+      {open?.action === 'play' && (
+        // The latest copy, so details probed while the modal is open show up.
+        <PlayerModal
+          file={allFiles.find((file) => file.name === open.file.name) ?? open.file}
+          onClose={close}
+        />
+      )}
       {open?.action === 'rename' && <RenameModal file={open.file} onClose={close} />}
       {open?.action === 'delete' && <DeleteModal file={open.file} onClose={close} />}
     </Stack>

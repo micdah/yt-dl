@@ -1,5 +1,6 @@
 // Media metadata and thumbnails via ffprobe/ffmpeg (ADR 0010).
 import { stat } from 'node:fs/promises'
+import type { AudioDetails, MediaDetails, VideoDetails } from '../../shared/api.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { runToCompletion } from '../process.ts'
 
@@ -10,6 +11,7 @@ export interface MediaInfo {
   /** Stream index of an embedded cover image. */
   coverStream: number | null
   hasVideo: boolean
+  details: MediaDetails
 }
 
 export interface MediaTool {
@@ -20,9 +22,33 @@ export interface MediaTool {
 
 const THUMBNAIL_WIDTH = 480
 
-interface FfprobeOutput {
-  format?: { duration?: string; tags?: Record<string, string> }
-  streams?: { index: number; codec_type?: string; disposition?: { attached_pic?: number } }[]
+type Tags = Record<string, string>
+
+interface FfprobeStream {
+  index: number
+  codec_name?: string
+  codec_type?: string
+  profile?: string
+  width?: number
+  height?: number
+  display_aspect_ratio?: string
+  avg_frame_rate?: string
+  r_frame_rate?: string
+  bit_rate?: string
+  bits_per_raw_sample?: string
+  pix_fmt?: string
+  color_transfer?: string
+  sample_rate?: string
+  channels?: number
+  channel_layout?: string
+  disposition?: { default?: number; attached_pic?: number }
+  tags?: Tags
+}
+
+export interface FfprobeOutput {
+  format?: { format_long_name?: string; duration?: string; bit_rate?: string; tags?: Tags }
+  streams?: FfprobeStream[]
+  chapters?: unknown[]
 }
 
 export function createFfmpegMediaTool(): MediaTool {
@@ -30,25 +56,21 @@ export function createFfmpegMediaTool(): MediaTool {
     async probe(file) {
       const run = await runToCompletion(
         'ffprobe',
-        ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '--', file],
+        [
+          '-v',
+          'error',
+          '-print_format',
+          'json',
+          '-show_format',
+          '-show_streams',
+          '-show_chapters',
+          '--',
+          file,
+        ],
         { timeoutMs: 30_000 },
       )
       if (run.code !== 0) throw new Error(`ffprobe failed: ${run.stderr}`)
-      const output = JSON.parse(run.stdout) as FfprobeOutput
-      const tags = Object.fromEntries(
-        Object.entries(output.format?.tags ?? {}).map(([key, value]) => [key.toLowerCase(), value]),
-      )
-      const duration = Number(output.format?.duration)
-      const streams = output.streams ?? []
-      const cover = streams.find((stream) => stream.disposition?.attached_pic === 1)
-      return {
-        durationSec: Number.isFinite(duration) ? duration : null,
-        sourceUrl: [tags.purl, tags.comment].find((value) => value && isHttpUrl(value)) ?? null,
-        coverStream: cover?.index ?? null,
-        hasVideo: streams.some(
-          (stream) => stream.codec_type === 'video' && stream.disposition?.attached_pic !== 1,
-        ),
-      }
+      return parseFfprobe(JSON.parse(run.stdout) as FfprobeOutput)
     },
 
     async thumbnail(file, out, info) {
@@ -69,4 +91,120 @@ export function createFfmpegMediaTool(): MediaTool {
       return ((await stat(out).catch(() => null))?.size ?? 0) > 0
     },
   }
+}
+
+export function parseFfprobe(output: FfprobeOutput): MediaInfo {
+  const tags = lowerCaseKeys(output.format?.tags)
+  const streams = output.streams ?? []
+  const cover = streams.find((stream) => stream.disposition?.attached_pic === 1)
+  const video = streams.find(
+    (stream) => stream.codec_type === 'video' && stream.disposition?.attached_pic !== 1,
+  )
+  const audioStreams = streams.filter((stream) => stream.codec_type === 'audio')
+  const audio = audioStreams.find((stream) => stream.disposition?.default === 1) ?? audioStreams[0]
+  return {
+    durationSec: positive(output.format?.duration),
+    sourceUrl: [tags.purl, tags.comment].find((value) => value && isHttpUrl(value)) ?? null,
+    coverStream: cover?.index ?? null,
+    hasVideo: video !== undefined,
+    details: {
+      formatName: text(output.format?.format_long_name),
+      bitRate: positive(output.format?.bit_rate),
+      title: text(tags.title),
+      artist: text(tags.artist),
+      date: tagDate(tags.date),
+      chapters: output.chapters?.length ?? 0,
+      video: video ? videoDetails(video) : null,
+      audio: audio ? audioDetails(audio) : null,
+    },
+  }
+}
+
+function videoDetails(stream: FfprobeStream): VideoDetails | null {
+  if (!stream.codec_name || !stream.width || !stream.height) return null
+  const pixelFormat = stream.pix_fmt ?? ''
+  return {
+    codec: stream.codec_name,
+    profile: text(stream.profile),
+    width: stream.width,
+    height: stream.height,
+    aspectRatio: /^[1-9]\d*:[1-9]\d*$/.test(stream.display_aspect_ratio ?? '')
+      ? (stream.display_aspect_ratio ?? null)
+      : null,
+    frameRate: fraction(stream.avg_frame_rate) ?? fraction(stream.r_frame_rate),
+    bitRate: positive(stream.bit_rate),
+    bitDepth: positive(stream.bits_per_raw_sample) ?? bitDepthOf(pixelFormat),
+    chroma: chromaOf(pixelFormat),
+    hdr: HDR_TRANSFERS[stream.color_transfer ?? ''] ?? null,
+  }
+}
+
+function audioDetails(stream: FfprobeStream): AudioDetails | null {
+  if (!stream.codec_name) return null
+  const language = text(lowerCaseKeys(stream.tags).language)
+  return {
+    codec: stream.codec_name,
+    profile: text(stream.profile),
+    channels: stream.channels && stream.channels > 0 ? stream.channels : null,
+    channelLayout: text(stream.channel_layout),
+    sampleRate: positive(stream.sample_rate),
+    bitRate: positive(stream.bit_rate),
+    language: language === 'und' ? null : language,
+  }
+}
+
+const HDR_TRANSFERS: Record<string, 'HDR10' | 'HLG'> = {
+  smpte2084: 'HDR10',
+  'arib-std-b67': 'HLG',
+}
+
+function lowerCaseKeys(tags: Tags | undefined): Tags {
+  return Object.fromEntries(
+    Object.entries(tags ?? {}).map(([key, value]) => [key.toLowerCase(), value]),
+  )
+}
+
+function text(value: string | undefined): string | null {
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : null
+}
+
+function positive(value: string | undefined): number | null {
+  const number = Number(value)
+  return value !== undefined && Number.isFinite(number) && number > 0 ? number : null
+}
+
+/** "30000/1001" → 29.97…; null for "0/0". */
+function fraction(value: string | undefined): number | null {
+  const [numerator, denominator] = (value ?? '').split('/').map(Number)
+  if (!numerator || !denominator || !Number.isFinite(numerator / denominator)) return null
+  return numerator / denominator
+}
+
+/** yt-dlp writes upload dates as "YYYYMMDD". */
+function tagDate(value: string | undefined): string | null {
+  const date = text(value)
+  const compact = date?.match(/^(\d{4})(\d{2})(\d{2})$/)
+  return compact ? `${compact[1]}-${compact[2]}-${compact[3]}` : date
+}
+
+/**
+ * yuv420p10le, gray10le, p010le → 10. Formats without an endianness suffix are 8-bit or less;
+ * other endian formats (rgb48le…) count bits per pixel, so their depth is unknown here.
+ */
+function bitDepthOf(pixelFormat: string): number | null {
+  if (!pixelFormat) return null
+  const depth = pixelFormat.match(/(?:^p0|p|gray)(\d{1,2})(?:le|be)$/)
+  if (depth) return Number(depth[1])
+  return /(?:le|be)$/.test(pixelFormat) ? null : 8
+}
+
+const SEMI_PLANAR_420 = /^(?:nv12|nv21|p010|p016)/
+
+/** yuv420p / yuvj420p / yuva420p10le / nv12 → "4:2:0". */
+function chromaOf(pixelFormat: string): string | null {
+  if (SEMI_PLANAR_420.test(pixelFormat)) return '4:2:0'
+  const subsampling = pixelFormat.match(/^yuv[aj]?(4[0-4]{2})/)
+  if (!subsampling?.[1]) return null
+  return subsampling[1].split('').join(':')
 }

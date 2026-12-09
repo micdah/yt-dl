@@ -85,6 +85,52 @@ export interface LibraryFile {
   durationSec: number | null
   sourceUrl: string | null
   thumbnailUrl: string
+  /** null until the file has been probed, or when it couldn't be read. */
+  media: MediaDetails | null
+}
+
+/** Technical details read from the file with ffprobe (ADR 0010). */
+export interface MediaDetails {
+  /** ffprobe's `format_long_name`, e.g. "QuickTime / MOV". */
+  formatName: string | null
+  /** Overall bitrate, bits/s. */
+  bitRate: number | null
+  /** Tags written by `--embed-metadata`. */
+  title: string | null
+  artist: string | null
+  /** "YYYY-MM-DD" when the tag is a date, otherwise the raw tag. */
+  date: string | null
+  chapters: number
+  /** First video stream that isn't an attached cover. */
+  video: VideoDetails | null
+  /** Default audio stream, else the first. */
+  audio: AudioDetails | null
+}
+
+export interface VideoDetails {
+  /** ffprobe's `codec_name`: av1, vp9, h264, hevc… */
+  codec: string
+  profile: string | null
+  width: number
+  height: number
+  aspectRatio: string | null
+  frameRate: number | null
+  bitRate: number | null
+  bitDepth: number | null
+  /** Chroma subsampling, e.g. "4:2:0". */
+  chroma: string | null
+  hdr: 'HDR10' | 'HLG' | null
+}
+
+export interface AudioDetails {
+  codec: string
+  profile: string | null
+  channels: number | null
+  channelLayout: string | null
+  sampleRate: number | null
+  bitRate: number | null
+  /** ISO 639 tag; null when untagged ("und"). */
+  language: string | null
 }
 
 export interface LibraryResponse {

@@ -46,9 +46,15 @@
   cursor: pointer;
 }
 
-.duration {
+.badges {
   flex: none;
   margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.duration,
+.resolution {
   padding: 0 6px;
   border-radius: 4px;
   background: rgb(0 0 0 / 0.65);

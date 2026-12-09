@@ -92,4 +92,45 @@ describe('LibraryPage', () => {
     )
     expect(tileNames()).toHaveLength(9)
   })
+
+  it('shows resolution and codecs on tiles, and the extension when a file has no details', async () => {
+    await setup()
+    const bunny = screen.getByRole('article', { name: /Big Buck Bunny/ })
+    expect(within(bunny).getByText('4K')).toBeInTheDocument()
+    expect(within(bunny).getByText(/^AV1 · Opus · /)).toBeInTheDocument()
+
+    const old = screen.getByRole('article', { name: 'Old clip.avi' })
+    expect(within(old).getByText(/^AVI · /)).toBeInTheDocument()
+  })
+
+  it('opens the player paused, with summary chips and collapsed details', async () => {
+    const { user } = await setup()
+
+    await openAction(user, SINTEL, 'Play')
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.querySelector('video')).not.toHaveAttribute('autoplay')
+    expect(within(dialog).getByText('1080p')).toBeInTheDocument()
+    expect(within(dialog).getByText('Opus · Stereo')).toBeInTheDocument()
+
+    const toggle = within(dialog).getByRole('button', { name: 'Show all details' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle)
+    expect(within(dialog).getByRole('button', { name: 'Hide details' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    const video = within(dialog).getByRole('region', { name: 'Video' })
+    expect(within(video).getByText('1920 × 1080')).toBeInTheDocument()
+    expect(within(dialog).getByRole('region', { name: 'Audio' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('region', { name: 'File' })).toBeInTheDocument()
+  })
+
+  it('shows no chips or details toggle for a file without details', async () => {
+    const { user } = await setup()
+
+    await openAction(user, 'Old clip.avi', 'Play')
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/^AVI · /)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Show all details' })).toBeNull()
+  })
 })
