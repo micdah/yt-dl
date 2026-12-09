@@ -13,7 +13,8 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - `test/integration/`: the API integration test(s), also named `*.spec.ts`;
   - `test/fakes/`: executable stand-ins: the fake yt-dlp script and a process-tree script for kill tests;
   - `test/support/`: shared helpers (temp dirs, the fake media prober/thumbnailer, the mock API for UI tests, the fake yt-dlp's path) and the Vitest setup file;
-  - `test/smoke/`: the smoke script.
+  - `test/smoke/`: the smoke script;
+  - `test/screenshots/`: the script that renders the README screenshots.
 - `src/` contains only production code plus `*.spec.ts(x)` files. Production code never imports from `test/` or from a `*.spec.*` file.
 - Vitest includes `src/**/*.spec.{ts,tsx}` and `test/**/*.spec.ts`. `vitest.config.ts` stays at the root next to the other tool configs.
 - The container image excludes `test/` and `**/*.spec.*` via `.dockerignore` (ADR 0004). Vite's bundle only contains imported files, so spec files never reach the web build.
@@ -30,7 +31,7 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - library reconcile against temp dirs (added, removed, changed and renamed-outside files; pruning), using a **fake media prober and thumbnailer** adapter;
   - the serial mutation queue: a rename or finalise during a rescan is never pruned.
 - **One API integration test:** Hono app + fake yt-dlp + temp dirs (create → progress → done → file appears in library; cancel removes temp).
-- **Mock API:** `test/support/mockClient.ts` implements the client interface in memory and simulates the job lifecycle on a clock. UI tests use it, and `npm run dev:mock` swaps it in through a Vite plugin so the UI runs without a server. Production code never imports it.
+- **Mock API:** `test/support/mockClient.ts` implements the client interface in memory and simulates the job lifecycle on a clock. UI tests use it, and `npm run dev:mock` swaps it in through a Vite plugin so the UI runs without a server. Its thumbnails are fixed photos from picsum.photos, so `dev:mock` needs network access to show them; jsdom doesn't load images, so tests stay offline. Production code never imports it.
 - **UI tests:** a few RTL tests with a mocked API:
   - submit form;
   - name prefill: a new URL replaces an edited name with the new suggestion, and a stale preview response is ignored;
@@ -38,6 +39,7 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - rename/delete flow;
   - yt-dlp update button: shown only when a newer release exists or the check failed.
 - **Smoke:** `test/smoke/smoke.sh` builds the image and does a real download in a container; `--skip-download` stops after checking that the server starts and serves relative asset URLs. It is not part of `npm test`. It runs by hand and on every PR, where only the `--skip-download` run blocks (ADR 0013).
+- **Screenshots:** `npm run screenshots` serves the UI with the mock API (as `dev:mock` does), drives it with Playwright on a fixed fake clock, waits for the thumbnails to load, and writes the README images to `docs/screenshots/`. It is not a test and not part of `npm test`. CI runs it on every PR and links the images from the job summary for review (ADR 0013). The committed images are regenerated with any change that alters what they show.
 - **Dev environment:** a dev container (compose service with the repo mounted) for running the real server with yt-dlp and ffmpeg. `npm test` and `npm run check` also run on the host.
 
 ## Consequences
