@@ -1,0 +1,215 @@
+# HTTP API
+
+JSON over HTTP, all under `/api`. No authentication (ADR 0011). Types live in `src/shared/api.ts` and are used by both server and client.
+
+## Conventions
+
+- Request and response bodies are JSON unless noted. **Request** bodies are capped at 16 KiB: they only ever carry a URL or a name (ADR 0011). Responses are not capped.
+- JSON responses are gzip-compressed when the client accepts it. The library listing is a few hundred bytes per file before compression, so even tens of thousands of files fit in one response; there is no pagination.
+- Timestamps are ISO 8601 strings in UTC. Sizes are bytes, durations are seconds.
+- Errors use a non-2xx status and `{ "error": { "code": ErrorCode, "message": string } }`. `message` is human-readable and shown as is.
+
+| `code`            | Status | Meaning                                                      |
+| ----------------- | ------ | ------------------------------------------------------------ |
+| `invalid_request` | 400    | Body or parameter missing or malformed                       |
+| `invalid_url`     | 400    | Not an `http:`/`https:` URL                                  |
+| `invalid_name`    | 400    | Name empty after sanitising (ADR 0007)                       |
+| `not_found`       | 404    | Job or file doesn't exist                                    |
+| `conflict`        | 409    | State doesn't allow the action, or the name is taken         |
+| `probe_failed`    | 422    | yt-dlp couldn't read the URL; `message` is its `ERROR:` line |
+| `unsupported`     | 422    | Playlist or live stream (ADR 0008)                           |
+| `internal`        | 500    | Unexpected server error                                      |
+
+## Jobs
+
+### Types
+
+```ts
+type JobState =
+  | 'queued'
+  | 'probing'
+  | 'downloading'
+  | 'processing'
+  | 'cancelling'
+  | 'done'
+  | 'failed'
+  | 'interrupted'
+
+interface Job {
+  id: string // UUID
+  url: string // as submitted
+  customName: string | null // as submitted, unsanitised
+  videoId: string | null // after probe
+  name: string | null // intended name without extension, e.g. "Blender - Sintel [eRsGyueVLvQ]"; after probe
+  fileName: string | null // final name in /downloads, after finalise; may carry " (n)" (ADR 0007)
+  sourceUrl: string | null // probe's webpage_url
+  state: JobState
+  progress: JobProgress | null // downloading / processing only
+  error: string | null // failed / interrupted only
+  createdAt: string
+  updatedAt: string
+  finishedAt: string | null // done / failed
+}
+
+interface JobProgress {
+  percent: number | null // 0–100 overall; null = unknown size (indeterminate bar)
+  downloadedBytes: number
+  totalBytes: number | null
+  speedBps: number | null // current part
+  etaSec: number | null // current part
+  part: { index: number; count: number } | null // 1-based; null for single-format downloads
+  postprocessor: string | null // e.g. "Merger", "EmbedThumbnail"; set while processing
+}
+```
+
+### State machine
+
+```
+            ┌──────────── cancel ───────────► (removed)
+            │
+ create ─► queued ─► probing ─► downloading ─► processing ─► done ──10 s──► (removed)
+            ▲          │  │          │  │          │  │
+            │          │  └── cancel ┴──┴── cancel ┘  └─► (finalise: cancel refused)
+            │          ▼                  ▼
+            │       failed ◄── error in any active state, or finalise failure
+            │          │       cancelling ──close──► cancelled ─► (removed)
+            │          │
+            └─ retry ──┤       restart: probing/downloading/processing/cancelling ─► interrupted
+                       └─ dismiss ─► (removed)          interrupted ── retry ─► queued
+                                                        interrupted ── dismiss ─► (removed)
+```
+
+Rules (ADR 0009): at most `maxConcurrent` jobs hold a slot (`probing`, `downloading`, `processing`, `cancelling`). `done` jobs are removed 10 s after finishing; `cancelled` jobs immediately after cleanup, so `cancelled` is a server-internal state and never appears in responses.
+
+### `GET /api/jobs`
+
+Polled by the client (ADR 0003). Returns all jobs, oldest first.
+
+```ts
+interface JobsResponse {
+  jobs: Job[]
+  slots: { used: number; max: number }
+  libraryRev: number // bumped whenever the library index changes (ADR 0010)
+}
+```
+
+### `POST /api/jobs`
+
+```ts
+interface CreateJobRequest {
+  url: string
+  customName?: string // sent only when the user changed the suggestion (ADR 0007)
+}
+```
+
+`201` with the new `Job` in state `queued`. `400 invalid_url` if the URL isn't `http(s)`; `400 invalid_name` if `customName` is empty after sanitising (ADR 0007), checked at once. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.
+
+### `POST /api/jobs/:id/cancel`
+
+- `queued`: the job is removed. `204`.
+- `probing`, `downloading`, `processing`: the job moves to `cancelling`. `202` with the `Job`.
+- Finalise in progress, or any other state: `409 conflict`.
+
+### `POST /api/jobs/:id/retry`
+
+Only for `failed` and `interrupted`. The job goes back to `queued` with `videoId`, `name`, `fileName`, `sourceUrl`, `progress`, `error` and `finishedAt` cleared. `200` with the `Job`; otherwise `409 conflict`.
+
+### `DELETE /api/jobs/:id`
+
+Dismiss. Only for `failed` and `interrupted`. `204`; otherwise `409 conflict`.
+
+## Probe (name preview)
+
+### `POST /api/probe`
+
+```ts
+interface ProbeRequest {
+  url: string
+}
+
+interface ProbeResponse {
+  videoId: string
+  title: string | null
+  uploader: string | null // uploader, else channel
+  durationSec: number | null
+  thumbnailUrl: string | null // the site's own thumbnail URL (yt-dlp `thumbnail`), loaded by the browser directly
+  suggestedName: string // inferred base name without " [id]" and extension (ADR 0007)
+  suffix: string // " [<id>].mp4" as displayed next to the name field
+}
+```
+
+`200` on success. `400 invalid_url`, `422 unsupported` (playlist or live) or `422 probe_failed` otherwise. Not persisted, takes no job slot (ADR 0008). The client debounces requests, aborts superseded ones, and ignores responses for a URL that is no longer in the field.
+
+## Library
+
+### Types
+
+```ts
+interface LibraryFile {
+  name: string // full file name, the identifier
+  baseName: string // editable part: name minus a trailing " [<id>]" and the extension
+  suffix: string // protected part, e.g. " [aqz-KE-bpKQ].mp4" or ".mkv"
+  kind: 'video' | 'audio' // from the extension
+  size: number
+  createdAt: string // birthtime, falling back to mtime (ADR 0010)
+  durationSec: number | null // null until metadata is read
+  sourceUrl: string | null
+  thumbnailUrl: string // always this app's own `/api/library/<name>/thumbnail?v=<key>`; the key changes with size + mtime
+}
+
+interface LibraryResponse {
+  files: LibraryFile[] // unsorted; the client sorts and filters
+  libraryRev: number
+}
+```
+
+In paths, `:name` is the full file name, URL-encoded with `encodeURIComponent`. File names may contain any character the filesystem allows except `/` (spaces, `#`, `?`, `%`, full-width look-alikes), so encoding is required. The server decodes the segment and runs the ADR 0011 path checks before touching any file; a name that fails them is `404 not_found`.
+
+### `GET /api/library`
+
+Rescans the download directory (joining a rescan that started after the latest mutation, ADR 0010) and returns `LibraryResponse`. The client compares its `libraryRev` with the one polled from `GET /api/jobs` to know when to refetch, so a rescan that changes nothing must not bump it.
+
+### `GET /api/library/:name/thumbnail`
+
+`200 image/jpeg`. Thumbnails always come from the media file itself (embedded cover, else a video frame), never from an outside site. One is generated on the first request, stored as a JPEG in `/config/thumbs/` and recorded in the index, so later requests serve that JPEG without reading the media file. The browser may cache it indefinitely (`Cache-Control: private, max-age=31536000, immutable`); the URL changes when the file changes. `404 not_found` when the file is missing or no thumbnail can be made (audio without cover, unreadable file); the client then shows a placeholder.
+
+### `GET /api/library/:name/file`
+
+Streams the file with `Accept-Ranges: bytes`, honouring `Range` (`206`). The `Content-Type` comes from the extension. `?download=1` adds `Content-Disposition: attachment; filename*=UTF-8''<name>`.
+
+### `PATCH /api/library/:name`
+
+```ts
+interface RenameRequest {
+  baseName: string
+}
+```
+
+Renames to `sanitise(baseName) + suffix` (suffix protected, ADR 0010). `200` with the updated `LibraryFile`. `400 invalid_name`, `404 not_found`, or `409 conflict` when another file has that name (case-insensitive).
+
+### `DELETE /api/library/:name`
+
+Deletes the file, its index row and its thumbnail. `204`, or `404 not_found`.
+
+## yt-dlp
+
+```ts
+interface YtdlpStatus {
+  version: string // `yt-dlp --version` of the working copy in /config/bin (ADR 0005)
+  updating: boolean
+  lastUpdate: {
+    at: string
+    fromVersion: string
+    toVersion: string | null // null if the update failed
+    error: string | null
+  } | null // stored in SQLite, so it survives restarts; null until the first attempt
+}
+```
+
+### `GET /api/ytdlp`
+
+`200` with `YtdlpStatus`.
+
+### `POST /api/ytdlp/update`
+
+Runs `yt-dlp -U` (ADR 0005) and responds when it finishes (60 s timeout): `200` with the new `YtdlpStatus`. `409 conflict` if an update is already running.

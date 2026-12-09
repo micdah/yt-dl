@@ -1,9 +1,11 @@
 # 0011 — Security posture
 
 ## Context
+
 A single-user app on a trusted LAN that spawns processes with user input and renames or deletes files on a share holding real data.
 
 ## Decision
+
 - **No authentication.** LAN only. The README warns against exposing it to the internet; put it behind a reverse proxy with auth if needed.
 - **Process spawning:**
   - `spawn` with an argument array, never a shell;
@@ -21,4 +23,5 @@ A single-user app on a trusted LAN that spawns processes with user input and ren
 - JSON bodies are capped at a small size limit.
 
 ## Consequences
+
 - The path checks live in one helper used by every file endpoint and are unit-tested with traversal and symlink cases.

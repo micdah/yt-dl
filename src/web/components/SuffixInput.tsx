@@ -1,0 +1,55 @@
+import { Box, Group, Input } from '@mantine/core'
+import type { ReactNode } from 'react'
+
+interface SuffixInputProps {
+  id: string
+  label: ReactNode
+  value: string
+  onChange: (value: string) => void
+  suffix: string
+  placeholder?: string
+  description?: ReactNode
+  error?: ReactNode
+  rightSection?: ReactNode
+  autoFocus?: boolean
+}
+
+/** Text input with a fixed, non-editable suffix such as " [id].mp4". */
+export function SuffixInput(props: SuffixInputProps) {
+  const { id, label, value, onChange, suffix, placeholder, description, error, rightSection } =
+    props
+  return (
+    <Input.Wrapper id={id} label={label} description={description} error={error}>
+      <Group gap={0} wrap="nowrap" align="stretch">
+        <Input
+          id={id}
+          value={value}
+          onChange={(event) => onChange(event.currentTarget.value)}
+          placeholder={placeholder}
+          error={Boolean(error)}
+          rightSection={rightSection}
+          rightSectionPointerEvents="all"
+          autoFocus={props.autoFocus}
+          style={{ flex: 1, minWidth: 0 }}
+          styles={{ input: { borderTopRightRadius: 0, borderBottomRightRadius: 0 } }}
+        />
+        <Box
+          px="sm"
+          bg="gray.1"
+          c="gray.7"
+          fz="sm"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            whiteSpace: 'nowrap',
+            border: '1px solid var(--mantine-color-gray-4)',
+            borderLeft: 0,
+            borderRadius: '0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0',
+          }}
+        >
+          {suffix.trim()}
+        </Box>
+      </Group>
+    </Input.Wrapper>
+  )
+}

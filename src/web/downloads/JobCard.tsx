@@ -1,0 +1,242 @@
+import {
+  ActionIcon,
+  Anchor,
+  Badge,
+  Button,
+  Group,
+  Paper,
+  Progress,
+  Stack,
+  Text,
+} from '@mantine/core'
+import { IconRefresh, IconX } from '@tabler/icons-react'
+import type { ReactNode } from 'react'
+import type { Job, JobState } from '../../shared/api.ts'
+import { useJobAction } from '../data/queries.ts'
+import { formatBytes, formatDuration, shortUrl, splitIdSuffix } from '../lib/format.ts'
+import { routeHref } from '../useRoute.ts'
+
+const STATE_BADGE: Record<JobState, { label: string; color: string }> = {
+  queued: { label: 'Queued', color: 'gray' },
+  probing: { label: 'Fetching info', color: 'gray' },
+  downloading: { label: 'Downloading', color: 'blue' },
+  processing: { label: 'Processing', color: 'violet' },
+  cancelling: { label: 'Cancelling', color: 'gray' },
+  done: { label: 'Done', color: 'green' },
+  failed: { label: 'Failed', color: 'red' },
+  interrupted: { label: 'Interrupted', color: 'orange' },
+}
+
+const BORDER: Partial<Record<JobState, string>> = {
+  done: 'var(--mantine-color-green-3)',
+  failed: 'var(--mantine-color-red-3)',
+  interrupted: 'var(--mantine-color-orange-3)',
+}
+
+const POSTPROCESSOR_LABEL: Record<string, string> = {
+  Merger: 'Merging video and audio…',
+  EmbedThumbnail: 'Embedding thumbnail…',
+  Metadata: 'Writing metadata…',
+  MoveFiles: 'Finishing…',
+}
+
+export function JobCard({ job }: { job: Job }) {
+  const cancel = useJobAction('cancel')
+  const retry = useJobAction('retry')
+  const dismiss = useJobAction('dismiss')
+  const badge = STATE_BADGE[job.state]
+  const cancellable = ['queued', 'probing', 'downloading', 'processing'].includes(job.state)
+  const actionError = cancel.error ?? retry.error ?? dismiss.error
+
+  return (
+    <Paper
+      component="article"
+      withBorder
+      radius="md"
+      p="md"
+      aria-label={displayTitle(job)}
+      style={{
+        borderColor: BORDER[job.state],
+        opacity: job.state === 'cancelling' ? 0.75 : undefined,
+      }}
+    >
+      <Group align="flex-start" wrap="nowrap" gap="md">
+        <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
+          <Group gap="xs" wrap="nowrap">
+            <JobTitle job={job} />
+            <Badge color={badge.color} variant="light" style={{ flex: 'none' }}>
+              {badge.label}
+            </Badge>
+          </Group>
+          <JobBody job={job} />
+          {actionError && (
+            <Text fz="sm" c="red.9" role="alert">
+              {actionError.message}
+            </Text>
+          )}
+        </Stack>
+        {cancellable && (
+          <ActionIcon
+            variant="default"
+            size="lg"
+            aria-label={job.state === 'queued' ? 'Remove from queue' : 'Cancel download'}
+            onClick={() => cancel.mutate(job.id)}
+            loading={cancel.isPending}
+          >
+            <IconX size={18} />
+          </ActionIcon>
+        )}
+        {(job.state === 'failed' || job.state === 'interrupted') && (
+          <Group gap="xs" wrap="nowrap" style={{ flex: 'none' }}>
+            <Button
+              variant="default"
+              leftSection={<IconRefresh size={16} />}
+              onClick={() => retry.mutate(job.id)}
+              loading={retry.isPending}
+            >
+              Retry
+            </Button>
+            <Button
+              variant="subtle"
+              color="gray"
+              onClick={() => dismiss.mutate(job.id)}
+              loading={dismiss.isPending}
+            >
+              Dismiss
+            </Button>
+          </Group>
+        )}
+      </Group>
+    </Paper>
+  )
+}
+
+function displayTitle(job: Job): string {
+  return job.fileName ?? job.name ?? shortUrl(job.url)
+}
+
+function JobTitle({ job }: { job: Job }) {
+  const full = job.fileName ?? job.name
+  if (!full) {
+    return (
+      <Text fw={600} c="gray.7" truncate style={{ flex: 1 }}>
+        {shortUrl(job.url)}
+      </Text>
+    )
+  }
+  const extIndex = job.fileName ? job.fileName.lastIndexOf('.') : -1
+  const withoutExt = extIndex > 0 ? full.slice(0, extIndex) : full
+  const ext = extIndex > 0 ? full.slice(extIndex) : ''
+  const { base, idSuffix } = splitIdSuffix(withoutExt)
+  return (
+    <Text fw={600} truncate style={{ flex: 1 }}>
+      {base}
+      <Text span c="gray.7" fw={400}>
+        {idSuffix}
+        {ext}
+      </Text>
+    </Text>
+  )
+}
+
+function Meta({ children }: { children: ReactNode }) {
+  return (
+    <Group gap="md" fz="sm" c="gray.7" style={{ rowGap: 2 }}>
+      {children}
+    </Group>
+  )
+}
+
+function JobBody({ job }: { job: Job }) {
+  const progress = job.progress
+  switch (job.state) {
+    case 'queued':
+      return (
+        <Text fz="sm" c="gray.7">
+          {job.customName ? `Custom name “${job.customName}” · ` : ''}Starts when a slot frees up
+        </Text>
+      )
+    case 'probing':
+      return (
+        <>
+          <Progress value={100} striped animated color="gray.5" aria-hidden />
+          <Text fz="sm" c="gray.7">
+            Looking up title and formats…
+          </Text>
+        </>
+      )
+    case 'downloading': {
+      const percent = progress?.percent ?? null
+      return (
+        <>
+          <Progress
+            value={percent ?? 100}
+            striped={percent === null}
+            animated={percent === null}
+            color={percent === null ? 'blue.3' : undefined}
+            aria-label="Download progress"
+            aria-hidden={percent === null}
+          />
+          <Meta>
+            {percent !== null && (
+              <Text span fw={600} c="dark" fz="sm">
+                {Math.floor(percent)}%
+              </Text>
+            )}
+            {progress && (
+              <span>
+                {formatBytes(progress.downloadedBytes)}
+                {progress.totalBytes ? ` of ${formatBytes(progress.totalBytes)}` : ' so far'}
+              </span>
+            )}
+            {progress?.speedBps != null && <span>{formatBytes(progress.speedBps)}/s</span>}
+            {progress?.etaSec != null && <span>{formatDuration(progress.etaSec)} left</span>}
+            {progress?.part && (
+              <span>
+                Part {progress.part.index} of {progress.part.count}
+              </span>
+            )}
+          </Meta>
+        </>
+      )
+    }
+    case 'processing':
+      return (
+        <>
+          <Progress value={100} striped animated color="violet" aria-hidden />
+          <Text fz="sm" c="gray.7">
+            {POSTPROCESSOR_LABEL[progress?.postprocessor ?? ''] ?? 'Processing…'}
+          </Text>
+        </>
+      )
+    case 'cancelling':
+      return (
+        <Text fz="sm" c="gray.7">
+          Stopping download and removing temporary files…
+        </Text>
+      )
+    case 'done': {
+      const renamed =
+        job.fileName && job.name && !job.fileName.startsWith(`${job.name}.`)
+          ? ' · name already existed, saved with a number'
+          : ''
+      return (
+        <Text fz="sm" c="gray.7">
+          Saved{renamed} · <Anchor href={routeHref('library')}>Show in Library</Anchor>
+        </Text>
+      )
+    }
+    case 'failed':
+      return (
+        <Text fz="sm" c="red.9">
+          {job.error ?? 'The download failed.'}
+        </Text>
+      )
+    case 'interrupted':
+      return (
+        <Text fz="sm" c="gray.7">
+          The server restarted during this download. Retry starts it from scratch.
+        </Text>
+      )
+  }
+}

@@ -1,9 +1,11 @@
 # 0009 — Job lifecycle, concurrency and persistence
 
 ## Context
+
 Downloads run server-side, independent of the browser. They run in parallel up to a limit, are cancellable, survive restarts sensibly, and don't clutter the list.
 
 ## Decision
+
 **States:** `queued → probing → downloading → processing → done`, plus `cancelling → cancelled`, `failed` and `interrupted`.
 
 **Job fields:** id, url, customName?, videoId and name (after probe), fileName (after finalise), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt.
@@ -33,5 +35,6 @@ Downloads run server-side, independent of the browser. They run in parallel up t
 - **On `done`:** the finalise step upserts the file into the library index with its source URL and bumps `libraryRev` (ADR 0003, 0010).
 
 ## Consequences
+
 - The job list shows only what's in flight or needs attention.
 - No resume of partial downloads after a restart. Retry restarts from scratch.

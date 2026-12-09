@@ -1,9 +1,11 @@
 # 0010 — Library
 
 ## Context
+
 The Library browses what's actually in `/downloads`, including files added, renamed or deleted outside the app (Plex, other SMB clients, the server itself). inotify can't see server-side SMB changes. A rescan of 1,000 files on the share takes ~140 ms (`docs/research/library.md`). The UI has no push channel (ADR 0003).
 
 ## Decision
+
 - **Source of truth:** the filesystem. SQLite in `/config` is a **cache** only.
 - **Scope:** regular files directly in `/downloads` (no recursion) with media extensions `mp4 m4v mkv webm mov avi m4a mp3 opus ogg flac wav aac`. Skip hidden entries (leading `.`, which includes `.incomplete`) and symlinks.
 - **Index (`files` table):** name (PK, **exact** name, since local volumes may be case-sensitive), size, mtimeMs, createdMs, durationSec?, sourceUrl?, hasCover?, thumbKey?, metaFailed?, firstSeen.
@@ -13,7 +15,7 @@ The Library browses what's actually in `/downloads`, including files added, rena
   - delete;
   - job finalise (ADR 0001).
 
-  Every mutation bumps `libraryRev`. A `GET /api/library` joins a queued or running rescan only if that rescan started after the latest mutation; otherwise it enqueues a new one.
+  Every mutation that changes the index bumps `libraryRev`; a rescan that finds nothing new leaves it unchanged, so polling clients don't refetch in a loop (ADR 0003). A `GET /api/library` joins a queued or running rescan only if that rescan started after the latest mutation; otherwise it enqueues a new one.
 - **Rescan:** runs on startup and on each `GET /api/library`. It does a readdir and stat, then reconciles:
   - new files are inserted;
   - a size or mtime change resets metadata and the thumbnail;
@@ -29,7 +31,7 @@ The Library browses what's actually in `/downloads`, including files added, rena
   - Concurrent requests for the same file share one generation.
   - A failure sets `metaFailed`, so the UI shows a placeholder and there are no retries until the file changes.
   - Audio without a cover also gets a placeholder.
-  - Our own downloads get their source URL from the job at finalise time.
+  - Our own downloads get their source URL and duration from the job's probe at finalise time, so both show before the first thumbnail request.
 - **Operations** (all through the path-safety helper, ADR 0011):
   - **Rename:** the extension and a trailing ` [<id>]` suffix (ADR 0007 parse rule) are protected. Only the part before them is editable, and files without a suffix are edited freely. This also protects tags like ` [1080p]` on external files, which is acceptable. Uses the ADR 0007 sanitiser and byte budget. **Rejected** if another file has that name (case-insensitive, excluding the file itself, so case-only renames work). Moves the index row and thumbnail.
   - **Delete:** after confirmation in the UI; removes the file, the index row and the thumbnail.
@@ -39,6 +41,7 @@ The Library browses what's actually in `/downloads`, including files added, rena
 - **Sorting** (name or created date, asc/desc; **default name ascending**, case-insensitive) and **search** (name substring, with an inline clear button) are done client-side.
 
 ## Consequences
+
 - External changes appear the next time the Library is opened or refreshed. That is accepted (ADR 0003).
 - The first view of a large existing directory fills in thumbnails progressively (lazy `<img>`).
 - Files are identified by name, which is unique because the library is top-level only.

@@ -2,6 +2,8 @@
 
 Static mockup sources are in `mockups/project/*.dc.html`, in the design-canvas format; they need the canvas runtime to render.
 
+The HTTP API contract is in [`api.md`](api.md).
+
 ## Design decisions
 
 - **Name preview:** pasting a URL shows title, uploader and duration, with a fixed `[<id>].mp4` suffix next to the file name (ADR 0008, `POST /api/probe`).
@@ -10,4 +12,4 @@ Static mockup sources are in `mockups/project/*.dc.html`, in the design-canvas f
 - **Library gallery:** the thumbnail fills the whole tile. Title and duration overlay it; details and the `⋯` menu show on hover/focus, and always on touch. Tight 8 px grid, 16:9 tiles. The `[id].ext` suffix shows in rename and player, not on tiles.
 - **Library defaults:** sort by name ascending; the search field has an inline clear button (ADR 0010).
 - **Light theme only.** Dark mode can be added with Mantine's `defaultColorScheme="auto"`.
-- **Colour contrast:** primary filled buttons use Mantine blue shade 8 (`theme.primaryShade = { light: 8 }`), because shade 6 fails 4.5:1 with white text.
+- **Colour contrast:** primary filled buttons use Mantine blue shade 8 (`primaryShade: 8` in `src/web/theme.ts`), because shade 6 fails 4.5:1 with white text.

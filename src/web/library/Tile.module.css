@@ -1,0 +1,96 @@
+.tile {
+  position: relative;
+}
+
+.frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--mantine-color-dark-6);
+}
+
+.tile:hover .frame,
+.tile:focus-within .frame {
+  box-shadow: 0 0 0 2px var(--mantine-color-blue-8);
+}
+
+.image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgb(255 255 255 / 0.7);
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.8) 0%, rgb(0 0 0 / 0.4) 40%, transparent 65%);
+  pointer-events: none;
+}
+
+.play {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+.duration {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.menu {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+
+.caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px 12px 10px;
+  pointer-events: none;
+  color: #fff;
+}
+
+.title {
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.meta {
+  font-size: 12px;
+  color: rgb(255 255 255 / 0.9);
+}
+
+/* Details and actions appear on hover/focus; touch screens have no hover, so they always show. */
+@media (hover: hover) {
+  .tile:not(:hover, :focus-within) .menu,
+  .tile:not(:hover, :focus-within) .meta {
+    opacity: 0;
+  }
+}

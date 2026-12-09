@@ -1,3 +1,5 @@
 # Claude Code local state (worktrees, session data)
 .claude/*
 !.claude/skills/
+node_modules/
+dist/

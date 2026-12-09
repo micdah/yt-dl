@@ -1,0 +1,102 @@
+import { AppShell, Badge, Button, Group, Tabs, Text, Tooltip } from '@mantine/core'
+import { IconDownload } from '@tabler/icons-react'
+import classes from './App.module.css'
+import { ApiError } from './data/client.ts'
+import { useJobs, useLibrarySync, useUpdateYtdlp, useYtdlpStatus } from './data/queries.ts'
+import { DownloadsPage } from './downloads/DownloadsPage.tsx'
+import { LibraryPage } from './library/LibraryPage.tsx'
+import { type Route, useRoute } from './useRoute.ts'
+
+export function App() {
+  const [route, navigate] = useRoute()
+  const { data } = useJobs()
+  useLibrarySync()
+  const jobCount = data?.jobs.length ?? 0
+
+  return (
+    <AppShell header={{ height: { base: 96, sm: 60 } }} padding="md" bg="gray.0">
+      <AppShell.Header>
+        <Tabs
+          value={route}
+          onChange={(value) => value && navigate(value as Route)}
+          h="100%"
+          classNames={{ list: classes.tabs, tab: classes.tab }}
+        >
+          <div className={classes.bar}>
+            <div className={classes.brand}>
+              <IconDownload size={24} color="var(--mantine-color-blue-8)" aria-hidden />
+              <Text fw={700} fz="lg">
+                yt-dl
+              </Text>
+              <Group gap="xs" ml="auto" className={classes.mobileVersion}>
+                <YtdlpVersion />
+                <YtdlpUpdateButton compact />
+              </Group>
+            </div>
+            <Tabs.List aria-label="Sections">
+              <Tabs.Tab
+                value="downloads"
+                rightSection={
+                  jobCount > 0 && (
+                    <Badge size="sm" variant="light" circle={jobCount < 10}>
+                      {jobCount}
+                    </Badge>
+                  )
+                }
+              >
+                Downloads
+              </Tabs.Tab>
+              <Tabs.Tab value="library">Library</Tabs.Tab>
+            </Tabs.List>
+            <div className={classes.tools}>
+              <YtdlpVersion />
+              <YtdlpUpdateButton />
+            </div>
+          </div>
+        </Tabs>
+      </AppShell.Header>
+      <AppShell.Main>{route === 'library' ? <LibraryPage /> : <DownloadsPage />}</AppShell.Main>
+    </AppShell>
+  )
+}
+
+function YtdlpVersion() {
+  const { data } = useYtdlpStatus()
+  if (!data) return null
+  return (
+    <Text fz="sm" c="gray.7">
+      yt-dlp {data.version}
+    </Text>
+  )
+}
+
+function YtdlpUpdateButton({ compact = false }: { compact?: boolean }) {
+  const status = useYtdlpStatus()
+  const update = useUpdateYtdlp()
+  const last = status.data?.lastUpdate
+
+  if (update.isSuccess && last && !last.error) {
+    return (
+      <Text fz="sm" c="green.9" fw={600}>
+        {last.toVersion === last.fromVersion ? 'Up to date' : `Updated to ${last.toVersion}`}
+      </Text>
+    )
+  }
+  const alreadyRunning = update.error instanceof ApiError && update.error.code === 'conflict'
+  const error = alreadyRunning
+    ? null
+    : (update.error?.message ?? (update.isSuccess ? last?.error : null))
+  return (
+    <Tooltip label={error} disabled={!error} multiline w={280}>
+      <Button
+        variant="light"
+        size="xs"
+        color={error ? 'red' : undefined}
+        loading={update.isPending || status.data?.updating}
+        onClick={() => update.mutate()}
+      >
+        {error ? 'Update failed — retry' : compact ? 'Update' : 'Update yt-dlp'}
+      </Button>
+    </Tooltip>
+  )
+}

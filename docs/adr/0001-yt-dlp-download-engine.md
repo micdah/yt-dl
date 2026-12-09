@@ -1,18 +1,22 @@
 # 0001 — yt-dlp as the download engine
 
 ## Context
+
 We need a tool that downloads a YouTube video with machine-readable progress, supports cancellation and custom output paths, and runs headless in a container. Research (`docs/research/yt-dlp.md`) verified every goal with yt-dlp 2026.12.06.
 
 yt-dlp's own final move into the output dir is unsafe for us. It silently skips when the target exists, and replaces a file that appeared mid-download.
 
 ## Decision
+
 Wrap the yt-dlp CLI, spawned as a child process per job (no shell).
 
 **Shared base args** (one function, used by both the probe (ADR 0008) and the download):
+
 - `--js-runtimes node --no-playlist --no-colors`.
 - `--cookies <per-job copy>` if `/config/cookies.txt` exists. yt-dlp writes the cookie jar back on exit, so each process gets its own copy in its job dir, and the original is never written.
 
 **Download args:**
+
 - `--newline --progress`. `--progress` is needed because `--print` implies `--quiet`.
 - `--progress-template 'download:P %(info.format_id)s %(progress)j'`: JSON progress on stdout, tagged per format.
 - `--progress-template 'postprocess:PP %(progress.status)s %(progress.postprocessor)s'`: postprocessor events on stderr.
@@ -25,11 +29,13 @@ Wrap the yt-dlp CLI, spawned as a child process per job (no shell).
 **Finalise (app-owned):** on exit 0, take the extension from `FINAL` and pick the final name in `/downloads`, applying collision suffixing (ADR 0007). Then `rename` from the job dir to `/downloads` (same volume). This step runs inside the library's serial mutation queue (ADR 0010), so the existence check and the rename can't race with library rename, delete or rescan. Then `rm -rf` the job dir.
 
 **Cancel:**
+
 - Start the process with `detached: true`, then `SIGTERM` the process group (the PyInstaller binary forks a child).
 - After 10 s, escalate to `SIGKILL`, ignoring `ESRCH`.
 - Clean up (`rm -rf` the job dir) on the child's `close` event, once all stdio has closed, not on `exit`.
 
 ## Consequences
+
 - yt-dlp sits behind a thin adapter (`spawn` plus a line parser), so tests can use a fake process.
 - No name reservation is needed, because the final name is chosen at move time.
 - SIGKILL leaks a `/tmp/_MEI*` dir from the one-file binary. That only happens on escalation, and `/tmp` is container-ephemeral.

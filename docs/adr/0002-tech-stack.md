@@ -1,9 +1,11 @@
 # 0002 — Tech stack and project layout
 
 ## Context
+
 Simple, easy to maintain, one toolchain. Versions current as of 2026-12-09.
 
 ## Decision
+
 - **Single npm package**, no monorepo:
   - `src/server/` Node 26 + TypeScript.
   - `src/web/` React 19 + Mantine 9, built by Vite 8.
@@ -16,13 +18,15 @@ Simple, easy to maintain, one toolchain. Versions current as of 2026-12-09.
 
   `tsc --noEmit` (TypeScript 7) type-checks everything.
 - **HTTP:** Hono 5 + `@hono/node-server`. `serveStatic` is used for the built SPA only. Media is served by a dedicated route (ADR 0010, 0011).
-- **Configurable paths:** env vars `DOWNLOADS_DIR`, `CONFIG_DIR` and `YTDLP_PATH`, defaulting to the container paths (ADR 0004). This lets tests and dev use temp dirs and a fake yt-dlp.
+- **Configurable paths:** env vars `DOWNLOADS_DIR`, `CONFIG_DIR` and `YTDLP_BUNDLED`, defaulting to the container paths (ADR 0004). The working yt-dlp copy is always `<CONFIG_DIR>/bin/yt-dlp` (ADR 0005). This lets tests and dev use temp dirs and a fake yt-dlp.
 - **Storage:** built-in `node:sqlite` (`DatabaseSync`), one DB file `/config/yt-dl.db` for jobs and the library index. No ORM; plain SQL with a tiny migration list.
+- **Icons:** `@tabler/icons-react` (the set Mantine's docs use).
 - **Client data fetching:** TanStack Query (adaptive `refetchInterval`, focus refetch, mutation invalidation). This replaces hand-written polling and cache code.
 - **Tooling:** Biome 2 (lint + format), Vitest 5 (+ React Testing Library, jsdom).
-- **npm scripts:** `dev` (Vite dev server proxying `/api` to `node --watch src/server/main.ts`), `build` (Vite), `start`, `test`, `check` (Biome + tsc).
+- **npm scripts:** `dev` (Vite dev server, proxying `/api` to the server on port 8080), `dev:server` (`node --watch src/server/main.ts`), `dev:mock` (UI only, against the in-memory mock API, ADR 0012), `build` (Vite), `start`, `test`, `test:watch`, `check` (Biome + tsc), `format`.
 
 ## Consequences
+
 - One language everywhere, and the server needs no build step.
 - Type stripping forbids enums, namespaces and parameter properties. Biome/tsc config enforces this.
 - `node:sqlite` is synchronous. That's fine at this scale (single user, small tables).
