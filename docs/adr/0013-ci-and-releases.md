@@ -16,7 +16,7 @@ Every change should pass the same checks before it reaches `master`, and every m
 - **Image:** `ghcr.io/micdah/yt-dl`, tagged `<version>` and `latest`, with OCI labels from `docker/metadata-action` (source, revision, version, license). The source label links the package to the repository.
 - **Platform:** `linux/amd64` only, since the Dockerfile pins the x86_64 `yt-dlp_musllinux` binary (ADR 0004, 0005).
 - `build.yml` runs one at a time (`concurrency`), so versions and tags are created in order. A newer run cancels one still waiting, so a merge followed quickly by another may get no image or tag of its own; `latest` still ends up on the newest commit.
-- Third-party actions are pinned to a release's commit SHA with the version in a trailing comment.
+- Third-party actions are pinned to a release's commit SHA with the version in a trailing comment; Renovate keeps them current (ADR 0014).
 
 ## Consequences
 
