@@ -25,7 +25,8 @@ interface VideoInfo {
   title: string
   uploader: string
   durationSec: number
-  scene: string
+  /** Photo id on picsum.photos, standing in for the video thumbnail. */
+  picsumId: number
   video?: Partial<VideoDetails>
 }
 
@@ -34,45 +35,45 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
     title: 'Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film',
     uploader: 'Blender',
     durationSec: 635,
-    scene: '#a5d8ff,#69db7c,#2f9e44',
+    picsumId: 17,
     video: { width: 3840, height: 2160, frameRate: 60, bitRate: 12_400_000 },
   },
   eRsGyueVLvQ: {
     title: 'Sintel',
     uploader: 'Blender',
     durationSec: 888,
-    scene: '#f1f3f5,#adb5bd,#495057',
+    picsumId: 29,
   },
   _cMxraX_5RE: {
     title: 'Sprite Fright',
     uploader: 'Blender Studio',
     durationSec: 629,
-    scene: '#2b8a3e,#087f5b,#12372a',
+    picsumId: 81,
   },
   R6MlUcmOul8: {
     title: 'Tears of Steel',
     uploader: 'Blender',
     durationSec: 734,
-    scene: '#343a40,#1864ab,#0b3d6b',
+    picsumId: 43,
   },
   'Y-rmzh0PI3c': {
     title: 'Cosmos Laundromat',
     uploader: 'Blender',
     durationSec: 730,
-    scene: '#5f3dc4,#9775fa,#212529',
+    picsumId: 184,
   },
   jNQXAC9IVRw: {
     title: 'Me at the zoo',
     uploader: 'jawed',
     durationSec: 19,
-    scene: '#ced4da,#a9e34b,#5c940d',
+    picsumId: 169,
     video: { codec: 'h264', profile: 'Main', width: 320, height: 240, aspectRatio: '4:3' },
   },
   SkVqJ1SGeL0: {
     title: 'Caminandes 3 – Llamigos',
     uploader: 'Blender',
     durationSec: 150,
-    scene: '#ffd8a8,#f08c00,#a63c06',
+    picsumId: 46,
   },
 }
 
@@ -82,10 +83,8 @@ const PROCESS_MS = 2_500
 const CANCEL_MS = 1_000
 const DONE_VISIBLE_MS = 10_000
 
-function sceneThumbnail(scene: string): string {
-  const [sky, land, ground] = scene.split(',')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="${sky}"/><rect y="4" width="16" height="2.5" fill="${land}"/><rect y="6.5" width="16" height="2.5" fill="${ground}"/></svg>`
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+function picsumThumbnail(id: number): string {
+  return `https://picsum.photos/id/${id}/1280/720`
 }
 
 function videoIdFrom(url: string): string {
@@ -105,7 +104,7 @@ function infoFor(id: string): VideoInfo {
       title: `Video ${id}`,
       uploader: 'Some Channel',
       durationSec: 300,
-      scene: '#74c0fc,#1c7ed6,#ffe8cc',
+      picsumId: 10,
     }
   )
 }
@@ -212,7 +211,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       createdAt: iso(info.createdAt),
       durationSec: info.durationSec ?? null,
       sourceUrl: info.sourceUrl ?? null,
-      thumbnailUrl: info.scene ? sceneThumbnail(info.scene) : 'mock-missing-thumbnail.jpg',
+      thumbnailUrl: info.picsumId ? picsumThumbnail(info.picsumId) : 'mock-missing-thumbnail.jpg',
       media: info.media ?? null,
     })
   }
@@ -376,7 +375,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       size: 3_400_000_000,
       createdAt: Date.parse('2025-08-02T12:00:00Z'),
       durationSec: 1442,
-      scene: '#74c0fc,#1c7ed6,#ffe8cc',
+      picsumId: 77,
       media: {
         formatName: 'Matroska / WebM',
         bitRate: 18_900_000,
@@ -521,7 +520,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
           title: info.title,
           uploader: info.uploader,
           durationSec: info.durationSec,
-          thumbnailUrl: sceneThumbnail(info.scene),
+          thumbnailUrl: picsumThumbnail(info.picsumId),
           suggestedName: suggestedName(info),
           suffix: ` [${id}].mp4`,
         }
