@@ -62,12 +62,12 @@ export function Tile({
           onClick={() => onAction('play', file)}
           style={{ background: 'none', border: 0, padding: 0 }}
         />
-        {file.durationSec !== null && (
-          <span className={classes.duration}>{formatDuration(file.durationSec)}</span>
-        )}
-        <div className={classes.caption}>
-          <div className={classes.title}>{file.baseName}</div>
-          <div className={classes.meta}>{fileMeta(file)}</div>
+        <div className={classes.title}>{file.baseName}</div>
+        <div className={classes.details}>
+          <span className={classes.meta}>{fileMeta(file)}</span>
+          {file.durationSec !== null && (
+            <span className={classes.duration}>{formatDuration(file.durationSec)}</span>
+          )}
         </div>
         <div className={classes.menu}>
           <Menu position="bottom-end" width={230} withinPortal>

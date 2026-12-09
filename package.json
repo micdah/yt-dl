@@ -14,7 +14,7 @@
   "scripts": {
     "dev": "vite",
     "dev:server": "node --watch src/server/main.ts",
-    "dev:mock": "vite --mode mock",
+    "dev:mock": "vite --mode mock --host",
     "build": "vite build",
     "start": "node src/server/main.ts",
     "test": "vitest run",
