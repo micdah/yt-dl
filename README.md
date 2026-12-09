@@ -90,6 +90,22 @@ npm run dev                                                                  # U
 
 `test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube.
 
+## License
+
+Copyright (C) 2026 Michael Dahl
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [`LICENSE`](LICENSE).
+
+If you run a modified version as a network service, the AGPL requires you to offer its source to its users. The **Source code** link in the app's header does that, as long as `repository.url` in `package.json` points at your version.
+
+### Third-party software
+
+The container image bundles [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and Alpine Linux packages, including [FFmpeg](https://ffmpeg.org) (GPL). Their sources are available from those projects.
+
+### Responsible use
+
+This tool downloads whatever a link points to. Only download content you have the right to, and respect the terms of the sites you download from.
+
 ## Documentation
 
 - [`docs/adr/`](docs/adr/): architecture decision records, the source of truth for how and why things work.

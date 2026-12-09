@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
+/** The repository URL from package.json: the UI's source link (AGPL-3.0 section 13). */
+const sourceUrl: string = JSON.parse(readFileSync(fromRoot('./package.json'), 'utf8')).repository
+  .url
 
 /** In `--mode mock`, swaps the HTTP client for the in-memory simulation so the UI runs without a server. */
 function mockApi(): Plugin {
@@ -23,6 +28,7 @@ export default defineConfig(({ mode }) => ({
   // Relative asset URLs, so the built app works under any path prefix (ADR 0004).
   base: './',
   plugins: [react(), ...(mode === 'mock' ? [mockApi()] : [])],
+  define: { __SOURCE_URL__: JSON.stringify(sourceUrl) },
   build: {
     outDir: fromRoot('./dist/web'),
     emptyOutDir: true,

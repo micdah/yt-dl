@@ -1,5 +1,5 @@
-import { AppShell, Badge, Button, Group, Tabs, Text, Tooltip } from '@mantine/core'
-import { IconDownload } from '@tabler/icons-react'
+import { ActionIcon, AppShell, Badge, Button, Group, Tabs, Text, Tooltip } from '@mantine/core'
+import { IconBrandGithub, IconDownload } from '@tabler/icons-react'
 import classes from './App.module.css'
 import { ApiError } from './data/client.ts'
 import { useJobs, useLibrarySync, useUpdateYtdlp, useYtdlpStatus } from './data/queries.ts'
@@ -31,6 +31,7 @@ export function App() {
               <Group gap="xs" ml="auto" className={classes.mobileVersion}>
                 <YtdlpVersion />
                 <YtdlpUpdateButton compact />
+                <SourceLink />
               </Group>
             </div>
             <Tabs.List aria-label="Sections">
@@ -51,12 +52,32 @@ export function App() {
             <div className={classes.tools}>
               <YtdlpVersion />
               <YtdlpUpdateButton />
+              <SourceLink />
             </div>
           </div>
         </Tabs>
       </AppShell.Header>
       <AppShell.Main>{route === 'library' ? <LibraryPage /> : <DownloadsPage />}</AppShell.Main>
     </AppShell>
+  )
+}
+
+/** Offers this app's source to its users, as AGPL-3.0 section 13 requires of hosted versions. */
+function SourceLink() {
+  return (
+    <Tooltip label="Source code">
+      <ActionIcon
+        component="a"
+        href={__SOURCE_URL__}
+        target="_blank"
+        rel="noreferrer"
+        variant="subtle"
+        color="gray"
+        aria-label="Source code"
+      >
+        <IconBrandGithub size={18} />
+      </ActionIcon>
+    </Tooltip>
   )
 }
 
