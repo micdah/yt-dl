@@ -1,6 +1,7 @@
 #!/bin/bash
-# Manual end-to-end check: builds the image, downloads a short public video through the API in a
+# End-to-end check: builds the image, downloads a short public video through the API in a
 # throwaway container, and verifies it lands in the library. Needs Docker and internet access.
+# --skip-download stops after the server checks; CI runs it that way as a blocking step (ADR 0013).
 set -euo pipefail
 
 readonly IMAGE="yt-dl:smoke"
@@ -9,6 +10,22 @@ readonly PORT="18080"
 readonly VIDEO_URL="https://www.youtube.com/watch?v=jNQXAC9IVRw"
 readonly API="http://localhost:${PORT}/api"
 DOWNLOADS_DIR=""
+SKIP_DOWNLOAD=false
+
+# Reads the optional --skip-download flag; anything else is a usage error.
+parse_args() {
+  for arg in "$@"; do
+    case "$arg" in
+      --skip-download)
+        SKIP_DOWNLOAD=true
+        ;;
+      *)
+        echo "usage: $0 [--skip-download]" >&2
+        exit 2
+        ;;
+    esac
+  done
+}
 
 # Removes the container, its volumes and the downloaded files, whatever happened.
 cleanup() {
@@ -64,8 +81,27 @@ wait_for_download() {
   exit 1
 }
 
+# Downloads the video through the API and checks it shows up in the library.
+check_download() {
+  curl \
+    --silent \
+    --fail \
+    --header 'content-type: application/json' \
+    --data "{\"url\":\"${VIDEO_URL}\"}" \
+    "${API}/jobs" >/dev/null
+  wait_for_download
+
+  local library
+  library="$(curl --silent "${API}/library")"
+  if [[ "$library" != *'[jNQXAC9IVRw].mp4'* ]]; then
+    echo "smoke: file missing from library: $library" >&2
+    exit 1
+  fi
+}
+
 # Runs the whole check; cleanup runs on any exit, so no container or files are left behind.
 main() {
+  parse_args "$@"
   trap cleanup EXIT
   cd "$(dirname "$0")/../.."
 
@@ -83,20 +119,11 @@ main() {
   wait_for_server
   require_relative_asset_urls
 
-  curl \
-    --silent \
-    --fail \
-    --header 'content-type: application/json' \
-    --data "{\"url\":\"${VIDEO_URL}\"}" \
-    "${API}/jobs" >/dev/null
-  wait_for_download
-
-  local library
-  library="$(curl --silent "${API}/library")"
-  if [[ "$library" != *'[jNQXAC9IVRw].mp4'* ]]; then
-    echo "smoke: file missing from library: $library" >&2
-    exit 1
+  if [[ "$SKIP_DOWNLOAD" == true ]]; then
+    echo "smoke: ok (download skipped)"
+    return 0
   fi
+  check_download
   echo "smoke: ok"
 }
 
