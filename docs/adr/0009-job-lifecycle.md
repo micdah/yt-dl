@@ -8,7 +8,7 @@ Downloads run server-side, independent of the browser. They run in parallel up t
 
 **States:** `queued → probing → downloading → processing → done`, plus `cancelling → cancelled`, `failed` and `interrupted`.
 
-**Job fields:** id, url, customName?, videoId and name (after probe), fileName (after finalise), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt.
+**Job fields:** id, url, customName?, videoId and name (after probe), fileName (after finalise), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt, finishedAt (done/failed).
 
 - **Concurrency:** at most `MAX_CONCURRENT` (default 3) jobs hold a slot, meaning `probing`, `downloading`, `processing` or `cancelling`. A slot is released only after the process `close` event. The rest wait FIFO as `queued`.
 - **Progress:**
@@ -27,11 +27,11 @@ Downloads run server-side, independent of the browser. They run in parallel up t
   - `failed` and `interrupted` jobs stay until **Retry** (back to `queued`, re-probed) or **Dismiss**.
 - **Persistence:** jobs live in SQLite (`/config/yt-dl.db`). Rows are written on state changes, not on progress ticks.
 - **Startup:**
-  1. Purge `done` and `cancelled` rows.
-  2. `probing`, `downloading`, `processing` and `cancelling` become `interrupted`.
+  1. Purge `done` and `cancelling` rows (`cancelled` jobs are never stored).
+  2. `probing`, `downloading` and `processing` become `interrupted`.
   3. Remove all of `/downloads/.incomplete/*`.
   4. `queued` jobs stay queued. The queue starts once the start-up yt-dlp update (ADR 0005) has finished or timed out.
-- **Shutdown:** on SIGTERM/SIGINT the server kills all job process groups (SIGTERM, short grace, SIGKILL), marks them `interrupted`, then exits, so detached yt-dlp processes don't outlive the server.
+- **Shutdown:** on SIGTERM/SIGINT the server kills all job process groups (SIGTERM, short grace, SIGKILL), marks them `interrupted` (or removes them, if a cancel was already under way), then exits, so detached yt-dlp processes don't outlive the server.
 - **On `done`:** the finalise step upserts the file into the library index with its source URL and bumps `libraryRev` (ADR 0003, 0010).
 
 ## Consequences

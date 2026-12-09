@@ -29,26 +29,9 @@ export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso))
 }
 
-export function isHttpUrl(value: string): boolean {
-  try {
-    const { protocol } = new URL(value)
-    return protocol === 'http:' || protocol === 'https:'
-  } catch {
-    return false
-  }
-}
+export { isHttpUrl } from '../../shared/url.ts'
 
 /** "https://www.youtube.com/watch?v=x" → "youtube.com/watch?v=x" */
 export function shortUrl(url: string): string {
   return url.replace(/^https?:\/\/(www\.)?/, '')
-}
-
-const ID_SUFFIX = / \[[^[\]]+\]$/
-
-/** Splits "Uploader - Title [id]" into the readable part and the dimmed " [id]" part. */
-export function splitIdSuffix(name: string): { base: string; idSuffix: string } {
-  const match = ID_SUFFIX.exec(name)
-  return match
-    ? { base: name.slice(0, match.index), idSuffix: match[0] }
-    : { base: name, idSuffix: '' }
 }

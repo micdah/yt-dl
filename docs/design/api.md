@@ -74,7 +74,7 @@ interface JobProgress {
             │       failed ◄── error in any active state, or finalise failure
             │          │       cancelling ──close──► cancelled ─► (removed)
             │          │
-            └─ retry ──┤       restart: probing/downloading/processing/cancelling ─► interrupted
+            └─ retry ──┤       restart: probing/downloading/processing ─► interrupted
                        └─ dismiss ─► (removed)          interrupted ── retry ─► queued
                                                         interrupted ── dismiss ─► (removed)
 ```
@@ -175,7 +175,7 @@ Rescans the download directory (joining a rescan that started after the latest m
 
 ### `GET /api/library/:name/file`
 
-Streams the file with `Accept-Ranges: bytes`, honouring `Range` (`206`). The `Content-Type` comes from the extension. `?download=1` adds `Content-Disposition: attachment; filename*=UTF-8''<name>`.
+Streams the file with `Accept-Ranges: bytes`, honouring a single `bytes=` range (`206`). An unsatisfiable range is `416`; another unit or several ranges are ignored and the whole file is sent (`200`). `HEAD` returns the same headers without a body. The `Content-Type` comes from the extension. `?download=1` adds `Content-Disposition: attachment; filename="<ASCII fallback>"; filename*=UTF-8''<name>` (RFC 8187 encoding). Media responses are never compressed.
 
 ### `PATCH /api/library/:name`
 
@@ -190,6 +190,10 @@ Renames to `sanitise(baseName) + suffix` (suffix protected, ADR 0010). `200` wit
 ### `DELETE /api/library/:name`
 
 Deletes the file, its index row and its thumbnail. `204`, or `404 not_found`.
+
+## Web app
+
+Outside `/api`, the server serves the built UI: `/` (and `/index.html`) with `Cache-Control: no-cache`, so an upgrade is picked up at once, and the content-hashed `/assets/*` as immutable. The UI routes on the URL hash, so any other path is a plain `404`.
 
 ## yt-dlp
 

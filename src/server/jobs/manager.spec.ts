@@ -1,0 +1,334 @@
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFakeMedia } from '../../../test/support/fakeMedia.ts'
+import { FAKE_YTDLP } from '../../../test/support/fakeYtdlp.ts'
+import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
+import type { Job, JobState } from '../../shared/api.ts'
+import { openDatabase } from '../db.ts'
+import { Library } from '../library/library.ts'
+import { createYtdlp } from '../ytdlp/client.ts'
+import { JobManager } from './manager.ts'
+
+let dirs: TempDirs
+let db: DatabaseSync
+let manager: JobManager
+
+const VIDEO = 'https://www.youtube.com/watch?v=abc123'
+const SLOW = 'https://www.youtube.com/watch?v=slow1'
+
+function createManager(maxConcurrent = 3) {
+  const library = new Library({
+    downloadsDir: dirs.downloads,
+    thumbsDir: dirs.thumbs,
+    db,
+    media: createFakeMedia(),
+  })
+  const ytdlp = createYtdlp({
+    binary: FAKE_YTDLP,
+    cookiesFile: join(dirs.config, 'cookies.txt'),
+    tmpDir: join(dirs.config, 'tmp'),
+    killGraceMs: 500,
+  })
+  return new JobManager({
+    db,
+    ytdlp,
+    library,
+    incompleteDir: dirs.incomplete,
+    maxConcurrent,
+    doneVisibleMs: 100,
+    shutdownGraceMs: 2_000,
+  })
+}
+
+const job = (id: string): Job | undefined => manager.list().jobs.find((item) => item.id === id)
+const waitForState = (id: string, state: JobState | 'removed') =>
+  vi.waitFor(() => expect(job(id)?.state ?? 'removed').toBe(state), { timeout: 5_000 })
+
+beforeEach(async () => {
+  dirs = await createTempDirs()
+  db = openDatabase(':memory:')
+  manager = createManager()
+})
+afterEach(async () => {
+  await manager.shutdown()
+  await dirs.cleanup()
+})
+
+describe('JobManager downloads', () => {
+  it('probes, downloads, finalises, then clears a finished job', async () => {
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO })
+
+    await waitForState(id, 'done')
+    expect(job(id)).toMatchObject({
+      videoId: 'abc123',
+      name: 'Fake Uploader - Title of abc123 [abc123]',
+      fileName: 'Fake Uploader - Title of abc123 [abc123].mp4',
+      sourceUrl: VIDEO,
+      progress: null,
+    })
+    expect(await readdir(dirs.downloads)).toContain('Fake Uploader - Title of abc123 [abc123].mp4')
+    expect(await readdir(dirs.incomplete)).toEqual([])
+
+    await waitForState(id, 'removed')
+  })
+
+  it('uses a custom name, % and $ included, without yt-dlp expanding them', async () => {
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO, customName: '100% $HOME Bunny.mp4' })
+    await waitForState(id, 'done')
+    expect(job(id)?.fileName).toBe('100% $HOME Bunny [abc123].mp4')
+  })
+
+  it.each([
+    [
+      'https://www.youtube.com/playlist?list=PL1',
+      "Playlists aren't supported — paste a single video link.",
+    ],
+    ['https://www.youtube.com/watch?v=live1', "Live streams aren't supported."],
+    ['https://www.youtube.com/watch?v=probefail', 'ERROR: [fake] probefail: Video unavailable'],
+    ['https://www.youtube.com/watch?v=dlfail', 'ERROR: [fake] dlfail: HTTP Error 403: Forbidden'],
+  ])('fails %s with a readable reason and no leftovers', async (url, message) => {
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url })
+    await waitForState(id, 'failed')
+    expect(job(id)?.error).toBe(message)
+    expect(await readdir(dirs.incomplete)).toEqual([])
+  })
+
+  it('rejects bad input up front', async () => {
+    await manager.start(Promise.resolve())
+    expect(() => manager.create({ url: 'youtube.com/watch?v=x' })).toThrow(
+      expect.objectContaining({ code: 'invalid_url' }),
+    )
+    expect(() => manager.create({ url: VIDEO, customName: ' .. ' })).toThrow(
+      expect.objectContaining({ code: 'invalid_name' }),
+    )
+  })
+
+  it('passes each process its own copy of the cookie jar', async () => {
+    const log = join(dirs.root, 'args.log')
+    vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
+    await writeFile(join(dirs.config, 'cookies.txt'), 'cookies')
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO })
+    await waitForState(id, 'done')
+    vi.unstubAllEnvs()
+
+    const runs = (await readFile(log, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    const cookieArgs = runs.map((args: string[]) => args[args.indexOf('--cookies') + 1])
+    expect(cookieArgs).toHaveLength(2)
+    for (const path of cookieArgs) {
+      expect(path).not.toBe(join(dirs.config, 'cookies.txt'))
+    }
+    expect(await readFile(join(dirs.config, 'cookies.txt'), 'utf8')).toBe('cookies')
+  })
+})
+
+describe('JobManager queue and cancellation', () => {
+  it('holds queued jobs until start-up is ready', async () => {
+    let ready!: () => void
+    await manager.start(new Promise<void>((resolve) => (ready = resolve)))
+    const { id } = manager.create({ url: VIDEO })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(job(id)?.state).toBe('queued')
+    ready()
+    await waitForState(id, 'done')
+  })
+
+  it('runs at most maxConcurrent jobs and starts the next when a slot frees', async () => {
+    manager = createManager(1)
+    await manager.start(Promise.resolve())
+    const first = manager.create({ url: SLOW })
+    const second = manager.create({ url: VIDEO })
+    await waitForState(first.id, 'downloading')
+    expect(job(second.id)?.state).toBe('queued')
+    expect(manager.list().slots).toEqual({ used: 1, max: 1 })
+
+    manager.cancel(first.id)
+    await waitForState(second.id, 'done')
+  })
+
+  it('cancels a running download and removes its temporary files', async () => {
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: SLOW })
+    await vi.waitFor(async () => expect(await readdir(dirs.incomplete)).toEqual([id]), {
+      timeout: 5_000,
+    })
+    await waitForState(id, 'downloading')
+
+    expect(manager.cancel(id)?.state).toBe('cancelling')
+    expect(() => manager.retry(id)).toThrow(expect.objectContaining({ code: 'conflict' }))
+    await waitForState(id, 'removed')
+    expect(await readdir(dirs.incomplete)).toEqual([])
+  })
+
+  it('removes a queued job at once', async () => {
+    await manager.start(new Promise(() => {}))
+    const { id } = manager.create({ url: VIDEO })
+    expect(manager.cancel(id)).toBeNull()
+    expect(job(id)).toBeUndefined()
+  })
+
+  it('retries and dismisses failed jobs only', async () => {
+    await manager.start(Promise.resolve())
+    const failed = manager.create({ url: 'https://www.youtube.com/watch?v=probefail' })
+    await waitForState(failed.id, 'failed')
+
+    expect(manager.retry(failed.id)).toMatchObject({
+      state: 'queued',
+      error: null,
+      finishedAt: null,
+    })
+    await waitForState(failed.id, 'failed')
+    manager.dismiss(failed.id)
+    expect(job(failed.id)).toBeUndefined()
+    expect(() => manager.dismiss('nope')).toThrow(expect.objectContaining({ code: 'not_found' }))
+  })
+})
+
+describe('JobManager restarts', () => {
+  it('marks interrupted jobs, keeps queued ones, purges finished ones and old temp files', async () => {
+    const stored = (id: string, state: JobState) =>
+      ({
+        id,
+        url: VIDEO,
+        customName: null,
+        videoId: null,
+        name: null,
+        fileName: null,
+        sourceUrl: null,
+        state,
+        progress: null,
+        error: null,
+        createdAt: '2026-12-09T12:00:00.000Z',
+        updatedAt: '2026-12-09T12:00:00.000Z',
+        finishedAt: null,
+      }) satisfies Job
+    const insert = db.prepare('INSERT INTO jobs (id, seq, data) VALUES (?, ?, ?)')
+    insert.run('running', 1, JSON.stringify(stored('running', 'downloading')))
+    insert.run('waiting', 2, JSON.stringify(stored('waiting', 'queued')))
+    insert.run('finished', 3, JSON.stringify(stored('finished', 'done')))
+    await mkdir(join(dirs.incomplete, 'running'))
+
+    await manager.start(new Promise(() => {}))
+
+    expect(manager.list().jobs.map(({ id, state }) => [id, state])).toEqual([
+      ['running', 'interrupted'],
+      ['waiting', 'queued'],
+    ])
+    expect(job('running')?.error).toBe('The server restarted during this download.')
+    expect(await readdir(dirs.incomplete)).toEqual([])
+  })
+
+  it('stops running downloads on shutdown and reports them as interrupted', async () => {
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: SLOW })
+    await waitForState(id, 'downloading')
+    await manager.shutdown()
+    expect(job(id)?.state).toBe('interrupted')
+
+    const persisted = db.prepare('SELECT data FROM jobs WHERE id = ?').get(id) as { data: string }
+    expect(JSON.parse(persisted.data).state).toBe('interrupted')
+  })
+})
+
+describe('JobManager edge cases', () => {
+  it('cancels during the probe without starting a download', async () => {
+    const log = join(dirs.root, 'args.log')
+    vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: 'https://www.youtube.com/watch?v=slowprobe' })
+    await waitForState(id, 'probing')
+
+    expect(manager.cancel(id)?.state).toBe('cancelling')
+    await waitForState(id, 'removed')
+    vi.unstubAllEnvs()
+    const runs = (await readFile(log, 'utf8').catch(() => '')).trim().split('\n')
+    expect(runs.some((line) => line.includes('--no-simulate'))).toBe(false)
+    expect(await readdir(dirs.incomplete)).toEqual([])
+  })
+
+  it('honours a cancel that is still settling when the server stops', async () => {
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: SLOW })
+    await waitForState(id, 'downloading')
+    manager.cancel(id)
+    await manager.shutdown()
+    expect(job(id)).toBeUndefined()
+    expect(db.prepare('SELECT id FROM jobs WHERE id = ?').get(id)).toBeUndefined()
+  })
+
+  it('reports a job stopped during the probe as interrupted', async () => {
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: 'https://www.youtube.com/watch?v=slowprobe' })
+    await waitForState(id, 'probing')
+    await manager.shutdown()
+    expect(job(id)?.state).toBe('interrupted')
+  })
+
+  it('fails a download whose reported file is outside its job directory', async () => {
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: 'https://www.youtube.com/watch?v=escape' })
+    await waitForState(id, 'failed')
+    expect(job(id)?.error).toBe('yt-dlp reported a file outside the download folder.')
+  })
+
+  it('refuses to cancel while the finished file is being moved into place', async () => {
+    let release!: (name: string) => void
+    manager = new JobManager({
+      db,
+      ytdlp: createYtdlp({
+        binary: FAKE_YTDLP,
+        cookiesFile: join(dirs.config, 'cookies.txt'),
+        tmpDir: join(dirs.config, 'tmp'),
+      }),
+      library: { finalise: () => new Promise<string>((resolve) => (release = resolve)) },
+      incompleteDir: dirs.incomplete,
+      maxConcurrent: 1,
+    })
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO })
+    await vi.waitFor(() => expect(release).toBeDefined(), { timeout: 5_000 })
+
+    expect(() => manager.cancel(id)).toThrow(expect.objectContaining({ code: 'conflict' }))
+    release('moved.mp4')
+    await waitForState(id, 'done')
+    expect(job(id)?.fileName).toBe('moved.mp4')
+  })
+
+  it('passes yt-dlp the documented arguments, with the URL after --', async () => {
+    const log = join(dirs.root, 'args.log')
+    vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO, customName: '50% off' })
+    await waitForState(id, 'done')
+    vi.unstubAllEnvs()
+
+    const [probe, download] = (await readFile(log, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as string[])
+    const base = ['--js-runtimes', 'node', '--no-playlist', '--no-colors']
+    expect(probe).toEqual([...base, '--flat-playlist', '-J', '--', VIDEO])
+    expect(download?.slice(0, base.length)).toEqual(base)
+    expect(download?.slice(-6)).toEqual([
+      '-P',
+      join(dirs.incomplete, id),
+      '-o',
+      'media.%(ext)s',
+      '--',
+      VIDEO,
+    ])
+    for (const flag of ['--embed-metadata', '--embed-thumbnail', '--no-simulate']) {
+      expect(download).toContain(flag)
+    }
+    expect(download?.[download.indexOf('-f') + 1]).toBe('bv*+ba/b')
+    expect(download?.[download.indexOf('--merge-output-format') + 1]).toBe('mp4')
+  })
+})

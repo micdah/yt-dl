@@ -107,6 +107,14 @@ export interface YtdlpStatus {
   } | null
 }
 
+/** States in which a job can still be cancelled (docs/design/api.md). */
+export const CANCELLABLE_JOB_STATES: readonly JobState[] = [
+  'queued',
+  'probing',
+  'downloading',
+  'processing',
+]
+
 export const ACTIVE_JOB_STATES: readonly JobState[] = [
   'queued',
   'probing',

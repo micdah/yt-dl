@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+// Stand-in for the yt-dlp CLI in tests. Behaviour is chosen by markers in the URL:
+//   list=… (no v=) → playlist   live → live stream   probefail → probe error
+//   dlfail → download error      single → one format  slow → slow download (for cancel tests)
+//   slowprobe → slow probe       escape → reports a file outside the -P directory
+// `-U` rewrites VERSION in this file to FAKE_YTDLP_UPDATE_TO, like the real binary replacing itself.
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const args = process.argv.slice(2)
+const VERSION = '2026.12.06'
+const url = args.at(-1) ?? ''
+const option = (name) => args[args.indexOf(name) + 1]
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+if (process.env.FAKE_YTDLP_ARGS_LOG) {
+  appendFileSync(process.env.FAKE_YTDLP_ARGS_LOG, `${JSON.stringify(args)}\n`)
+}
+
+function videoId() {
+  const parsed = new URL(url)
+  return parsed.searchParams.get('v') ?? parsed.pathname.split('/').pop() ?? 'unknown'
+}
+
+if (args.includes('--version')) {
+  console.log(VERSION)
+  process.exit(0)
+}
+
+if (args.includes('-U')) {
+  const target = process.env.FAKE_YTDLP_UPDATE_TO
+  if (target === 'fail') {
+    console.error('ERROR: Unable to check for updates')
+    process.exit(1)
+  }
+  if (target) {
+    const self = process.argv[1]
+    writeFileSync(
+      self,
+      readFileSync(self, 'utf8').replace(
+        `const VERSION = '${VERSION}'`,
+        `const VERSION = '${target}'`,
+      ),
+    )
+  }
+  console.log(target ? `Updated yt-dlp to stable@${target}` : 'yt-dlp is up to date')
+  process.exit(0)
+}
+
+if (args.includes('-J')) {
+  if (url.includes('slowprobe')) await sleep(3_000)
+  if (url.includes('probefail')) {
+    console.error('ERROR: [fake] probefail: Video unavailable')
+    process.exit(1)
+  }
+  const parsed = new URL(url)
+  if (parsed.searchParams.has('list') && !parsed.searchParams.has('v')) {
+    console.log(JSON.stringify({ _type: 'playlist', id: 'PL1', entries: [] }))
+    process.exit(0)
+  }
+  const id = videoId()
+  console.log(
+    JSON.stringify({
+      id,
+      title: `Title of ${id}`,
+      uploader: 'Fake Uploader',
+      channel: 'Fake Channel',
+      duration: 123,
+      thumbnail: `https://img.example/${id}.jpg`,
+      webpage_url: `https://www.youtube.com/watch?v=${id}`,
+      live_status: url.includes('live') ? 'is_live' : 'not_live',
+    }),
+  )
+  process.exit(0)
+}
+
+// Download mode.
+const dir = option('-P')
+const template = option('-o')
+const fileName = template.replace('.%(ext)s', '.mp4').replaceAll('%%', '%')
+const single = url.includes('single')
+const steps = url.includes('slow') ? 200 : 4
+const stepMs = url.includes('slow') ? 50 : Number(process.env.FAKE_YTDLP_STEP_MS ?? 2)
+const parts = single
+  ? [{ id: '18', size: 1000 }]
+  : [
+      { id: '401', size: 800 },
+      { id: '251', size: 200 },
+    ]
+
+console.log(
+  `FORMATS ${single ? '[]' : JSON.stringify(parts.map((p) => ({ format_id: p.id, filesize: p.size, filesize_approx: p.size })))}`,
+)
+for (const part of parts) {
+  writeFileSync(join(dir, `${fileName}.f${part.id}.part`), '')
+  for (let step = 1; step <= steps; step += 1) {
+    const downloaded = Math.round((part.size * step) / steps)
+    console.log(
+      `P ${part.id} ${JSON.stringify({ status: 'downloading', downloaded_bytes: downloaded, total_bytes: part.size, speed: 1000, eta: 1 })}`,
+    )
+    await sleep(stepMs)
+    if (url.includes('dlfail') && step === 2) {
+      console.error('ERROR: [fake] dlfail: HTTP Error 403: Forbidden')
+      process.exit(1)
+    }
+  }
+}
+console.error('PP started Merger')
+console.error('PP finished Merger')
+writeFileSync(join(dir, fileName), 'fake media')
+console.log(`FINAL ${url.includes('escape') ? '/tmp/escaped.mp4' : join(dir, fileName)}`)

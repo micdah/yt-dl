@@ -6,12 +6,16 @@ The app is deployed in a LAN compose setup. Files must be written as a configura
 
 ## Decision
 
-- **Base:** `node:26-slim` (Debian trixie), plus apt `ffmpeg` and `tini`, plus the pinned one-file `yt-dlp_linux` (sha256 verified) at `/opt/yt-dlp/yt-dlp` as a read-only baseline; the app runs and updates its own copy in `/config/bin/` (one-file is needed for self-update, ADR 0005). Multi-stage build: the web assets are built in a builder stage, and the runtime stage gets prod deps, `src/server`, `src/shared` and `dist/web`. `.dockerignore` excludes `test/` and `**/*.spec.*`, so no test code ships (ADR 0012).
-- **Entrypoint** (`tini -- /entrypoint.sh`). If it isn't running as root (e.g. compose `user:` is set), it skips steps 1–2 and execs node directly as the current user. As root:
+- **Base:** `node:26-alpine`, plus apk `ffmpeg`, `tini`, `setpriv` (util-linux's; BusyBox's applet lacks the flags below) and `bash` for the entrypoint, plus the pinned one-file `yt-dlp_musllinux` (sha256 verified) at `/opt/yt-dlp/yt-dlp` as a read-only baseline; the app runs and updates its own copy in `/config/bin/` (one-file is needed for self-update, ADR 0005). Multi-stage build: the web assets are built in a builder stage, and the runtime stage gets prod deps, `src/server`, `src/shared` and `dist/web`. `.dockerignore` excludes `test/` and `**/*.spec.*`, so no test code ships (ADR 0012).
+- **Entrypoint** (`tini -- /entrypoint.sh`). If it isn't running as root (e.g. compose `user:` is set), it skips the PUID/PGID handling (steps 1–2 below, apart from applying `UMASK`) and runs node directly as the current user. As root:
   1. Read `PUID`/`PGID` (default `1000`) and `UMASK` (default `002`), and validate that they are numeric.
-  2. `chown` **only** `/config` to `PUID:PGID`. Never chown `/downloads`, since it is user data and may be a share.
-  3. `exec setpriv --reuid=$PUID --regid=$PGID --clear-groups --inh-caps=-all node src/server/main.ts`. `setpriv` ships with the base image, so no gosu or su-exec is needed.
+  2. `chown` **only** `/config` to `PUID:PGID`, and only the entries that don't already have that owner, so a large thumbnail cache doesn't slow every start. Never chown `/downloads`, since it is user data and may be a share.
+  3. `exec setpriv --reuid=$PUID --regid=$PGID --clear-groups --inh-caps=-all node src/server/main.ts`. `setpriv` drops to any numeric uid/gid without creating users, so no gosu or su-exec is needed.
+- **Why Alpine:** Debian's `ffmpeg` package pulls in about 450 MB of desktop dependencies (LLVM, Mesa, speech synthesis), while Alpine's adds about 140 MB and still decodes AV1 (dav1d), VP9, H.264, HEVC and the cover image formats. The image is about 0.5 GB instead of 1.1 GB. A working yt-dlp copy left in `/config` by a glibc-based image can't run on musl; it reports no version, so the bundled one replaces it on start (ADR 0005).
 - tini is PID 1, so orphaned yt-dlp/ffmpeg children are reaped.
+- Arguments to the container replace the default command (`node src/server/main.ts`) and run with the same identity; `compose.dev.yaml` uses this for `node --watch`.
+- `HEALTHCHECK` calls `GET /api/jobs` with Node's `fetch`, since the image has no curl.
+- Only the server's own runtime dependencies (Hono) are installed in the image; everything the web build bundles is a dev dependency.
 - **Fixed paths:**
   - `/downloads`: output and library root; temp lives in `/downloads/.incomplete/`.
   - `/config`: `yt-dl.db`, `thumbs/`, `bin/yt-dlp` (the working copy, ADR 0005), optional `cookies.txt`, and the yt-dlp cache (`XDG_CACHE_HOME=/config/cache`).

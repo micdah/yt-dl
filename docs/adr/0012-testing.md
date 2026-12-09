@@ -11,9 +11,8 @@ Tests should be fast, just enough to validate the important parts, and need no n
 - **Unit tests** live beside the file they test, named `<file>.spec.ts` (or `.spec.tsx` for React components), e.g. `src/server/naming.ts` → `src/server/naming.spec.ts`.
 - **Everything else that is test code** lives under `test/` at the repo root:
   - `test/integration/`: the API integration test(s), also named `*.spec.ts`;
-  - `test/fakes/`: the fake yt-dlp script and the fake media prober/thumbnailer;
-  - `test/fixtures/`: recorded yt-dlp output and similar data;
-  - `test/support/`: shared helpers (temp dirs, mocked API for UI tests) and the Vitest setup file;
+  - `test/fakes/`: executable stand-ins: the fake yt-dlp script and a process-tree script for kill tests;
+  - `test/support/`: shared helpers (temp dirs, the fake media prober/thumbnailer, the mock API for UI tests, the fake yt-dlp's path) and the Vitest setup file;
   - `test/smoke/`: the manual smoke script.
 - `src/` contains only production code plus `*.spec.ts(x)` files. Production code never imports from `test/` or from a `*.spec.*` file.
 - Vitest includes `src/**/*.spec.{ts,tsx}` and `test/**/*.spec.ts`. `vitest.config.ts` stays at the root next to the other tool configs.
@@ -42,4 +41,4 @@ Tests should be fast, just enough to validate the important parts, and need no n
 
 ## Consequences
 
-- The suite runs in seconds with no network. Real yt-dlp behaviour is covered by the research notes, the recorded fixtures and the smoke script.
+- The suite runs in seconds with no network. Real yt-dlp behaviour is covered by the research notes, the fake yt-dlp (which mirrors the output format the research recorded) and the smoke script.

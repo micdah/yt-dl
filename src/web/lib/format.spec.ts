@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatDuration, isHttpUrl, shortUrl, splitIdSuffix } from './format.ts'
+import { formatBytes, formatDuration, isHttpUrl, shortUrl } from './format.ts'
 
 describe('formatBytes', () => {
   it.each([
@@ -35,18 +35,5 @@ describe('isHttpUrl', () => {
 describe('shortUrl', () => {
   it('drops scheme and www', () => {
     expect(shortUrl('https://www.youtube.com/watch?v=x')).toBe('youtube.com/watch?v=x')
-  })
-})
-
-describe('splitIdSuffix', () => {
-  it('splits a trailing [id]', () => {
-    expect(splitIdSuffix('Blender - Sintel [eRsGyueVLvQ]')).toEqual({
-      base: 'Blender - Sintel',
-      idSuffix: ' [eRsGyueVLvQ]',
-    })
-  })
-
-  it('leaves names without an id alone', () => {
-    expect(splitIdSuffix('Holiday 2025')).toEqual({ base: 'Holiday 2025', idSuffix: '' })
   })
 })

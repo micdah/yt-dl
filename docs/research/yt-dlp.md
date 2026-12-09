@@ -55,7 +55,7 @@ yt-dlp --js-runtimes node --no-playlist --newline --no-colors --progress \
   --progress-template 'postprocess:PP %(progress.status)s %(progress.postprocessor)s' \
   -f 'bv*+ba/b' --merge-output-format mp4 --embed-metadata --embed-thumbnail \
   -P /downloads/.incomplete/<jobId> \
-  -o '<app-sanitised name, % escaped>.%(ext)s' \
+  -o 'media.%(ext)s' \
   --print 'before_dl:FORMATS %(requested_formats.:.{format_id,filesize,filesize_approx})j' \
   --print 'after_move:FINAL %(filepath)s' --no-simulate \
   -- <url>

@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest'
+import {
+  fileNameFor,
+  inferredBaseName,
+  pickFreeName,
+  sanitiseBaseName,
+  sanitiseId,
+  stripMediaExtension,
+} from './naming.ts'
+
+const video = (overrides: Partial<Parameters<typeof inferredBaseName>[0]> = {}) => ({
+  id: 'aqz-KE-bpKQ',
+  title: 'Big Buck Bunny',
+  uploader: 'Blender',
+  channel: null,
+  ...overrides,
+})
+
+describe('sanitiseBaseName', () => {
+  it('replaces Windows-reserved characters with look-alikes', () => {
+    expect(sanitiseBaseName('a/b\\c:d*e?f"g<h>i|j')).toBe('a⧸b⧹c：d＊e？f＂g＜h＞i｜j')
+  })
+
+  it('strips control characters and collapses whitespace', () => {
+    expect(sanitiseBaseName('a\u0000b\tc\n  d')).toBe('ab c d')
+  })
+
+  it('trims dots and spaces so names are never hidden or relative', () => {
+    expect(sanitiseBaseName(' ..hidden. ')).toBe('hidden')
+    expect(sanitiseBaseName('..')).toBeNull()
+    expect(sanitiseBaseName(' . ')).toBeNull()
+    expect(sanitiseBaseName('')).toBeNull()
+  })
+
+  it('cannot produce a path', () => {
+    expect(sanitiseBaseName('../etc/passwd')).toBe('⧸etc⧸passwd')
+  })
+
+  it('prefixes Windows device names', () => {
+    expect(sanitiseBaseName('CON')).toBe('_CON')
+    expect(sanitiseBaseName('nul.txt')).toBe('_nul.txt')
+    expect(sanitiseBaseName('console')).toBe('console')
+  })
+
+  it('truncates to 200 UTF-8 bytes on a code-point boundary', () => {
+    const result = sanitiseBaseName('ø'.repeat(150)) ?? ''
+    expect(Buffer.byteLength(result)).toBe(200)
+    expect(result).toBe('ø'.repeat(100))
+  })
+
+  it('keeps percent signs', () => {
+    expect(sanitiseBaseName('100% done')).toBe('100% done')
+  })
+})
+
+describe('inferredBaseName', () => {
+  it('is "<uploader> - <title>"', () => {
+    expect(inferredBaseName(video())).toBe('Blender - Big Buck Bunny')
+  })
+
+  it('rewrites " - " in the uploader so the first " - " ends it', () => {
+    expect(inferredBaseName(video({ uploader: 'Foo - Bar', title: 'A - B' }))).toBe(
+      'Foo – Bar - A - B',
+    )
+  })
+
+  it('falls back to channel, then Unknown, and to the id for a missing title', () => {
+    expect(inferredBaseName(video({ uploader: null, channel: 'Chan' }))).toBe(
+      'Chan - Big Buck Bunny',
+    )
+    expect(inferredBaseName(video({ uploader: null, title: null }))).toBe('Unknown - aqz-KE-bpKQ')
+  })
+
+  it('truncates the title before the uploader', () => {
+    const result = inferredBaseName(video({ title: 'x'.repeat(300) }))
+    expect(result.startsWith('Blender - xxx')).toBe(true)
+    expect(Buffer.byteLength(result)).toBe(200)
+  })
+
+  it('shortens a very long uploader so some title remains', () => {
+    const result = inferredBaseName(video({ uploader: 'u'.repeat(300), title: 'Title' }))
+    expect(result).toBe(`${'u'.repeat(100)} - Title`)
+  })
+})
+
+describe('ids and file names', () => {
+  it('keeps brackets out of ids', () => {
+    expect(sanitiseId('a[b]c')).toBe('a［b］c')
+    expect(sanitiseId('')).toBe('unknown')
+  })
+
+  it('builds names with the copy number before the id', () => {
+    expect(fileNameFor('Blender - Sintel', 'eRsGyueVLvQ', '.mp4')).toBe(
+      'Blender - Sintel [eRsGyueVLvQ].mp4',
+    )
+    expect(fileNameFor('Blender - Sintel', 'eRsGyueVLvQ', '.mp4', 2)).toBe(
+      'Blender - Sintel (2) [eRsGyueVLvQ].mp4',
+    )
+  })
+
+  it('picks the first free name, case-insensitively', () => {
+    const taken = new Set([
+      'blender - sintel [ersgyuevlvq].mp4',
+      'blender - sintel (2) [ersgyuevlvq].mp4',
+    ])
+    expect(pickFreeName('Blender - Sintel', 'eRsGyueVLvQ', '.mp4', taken)).toBe(
+      'Blender - Sintel (3) [eRsGyueVLvQ].mp4',
+    )
+  })
+
+  it('strips a trailing media extension from custom names', () => {
+    expect(stripMediaExtension('My video.MP4')).toBe('My video')
+    expect(stripMediaExtension('Version 1.5')).toBe('Version 1.5')
+  })
+})

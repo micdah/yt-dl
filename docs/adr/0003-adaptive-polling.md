@@ -12,8 +12,8 @@ The UI must show live job progress and survive reloads or tabs closing. SSE woul
   - **paused** while the tab is hidden, with an immediate refetch on focus or visibility.
 
   The initial load and reloads use the same endpoint.
-- `GET /api/jobs` returns `{ jobs, slots, libraryRev }` (`docs/design/api.md`). `libraryRev` is a counter the server bumps on every library mutation (ADR 0010).
-- **Library:** no live updates. It is fetched when the Library view opens (which triggers a rescan, ADR 0010), after our own rename or delete, and whenever a polled `libraryRev` differs from the one the client last saw. That catches finished downloads even if the 10 s `done` state was never observed (ADR 0009). There is also a manual refresh button.
+- `GET /api/jobs` returns `{ jobs, slots, libraryRev }` (`docs/design/api.md`). `libraryRev` is a counter the server bumps whenever the library index changes (ADR 0010). It is seeded from the clock at start, so a restarted server never reports a revision a client already holds.
+- **Library:** no live updates. It is fetched when the Library view opens (which triggers a rescan, ADR 0010), after a rename or delete made in the UI, and whenever a polled `libraryRev` differs from the one the client last saw. That catches finished downloads even if the 10 s `done` state was never observed (ADR 0009). There is also a manual refresh button.
 - Mutations (create, cancel, retry, dismiss, rename, delete) are regular REST calls, followed by a refetch.
 
 ## Consequences

@@ -1,3 +1,87 @@
 # yt-dl
 
-YouTube download
+A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste a video link, get the best available video and audio as an MP4 in a folder you choose, and browse that folder as a gallery.
+
+- **Downloads run on the server.** Close or reload the tab; nothing is lost. Several can run at once, and each can be cancelled, which also removes its temporary files.
+- **Good file names.** Names are suggested as `Uploader - Title [video-id].mp4` and can be edited before downloading. Names that already exist get a ` (2)` before the id.
+- **Library.** A gallery of every media file in the download folder, including files put there by other apps. It has thumbnails, search, sorting, playback in the browser, download to the device, rename and delete.
+- **yt-dlp stays current.** It updates itself on every start, and there's an update button in the UI.
+
+> **LAN only.** There is no login. Don't expose it to the internet; put it behind a reverse proxy with authentication if you need remote access.
+
+## Running it
+
+```yaml
+services:
+  yt-dl:
+    build: https://github.com/<you>/yt-dl.git # or a locally built image
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PUID: "1000" # files are written as this user…
+      PGID: "1000" # …and group
+    volumes:
+      - /path/to/media:/downloads
+      - yt-dl-config:/config
+
+volumes:
+  yt-dl-config:
+```
+
+Or with plain Docker:
+
+```sh
+docker build -t yt-dl .
+docker run -d -p 8080:8080 -e PUID=1000 -e PGID=1000 \
+  -v /path/to/media:/downloads -v yt-dl-config:/config yt-dl
+```
+
+### Volumes
+
+| Path         | Contents                                                                                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/downloads` | Finished downloads and the library. Must be writable by `PUID:PGID`. Work in progress lives in `/downloads/.incomplete/` and is cleared on start.                          |
+| `/config`    | Database, thumbnail cache, the working yt-dlp binary (`bin/yt-dlp`) and its cache. Owned by `PUID:PGID` (the container fixes ownership on start). Keep it on a local disk. |
+
+To download age-restricted or members-only videos, put a Netscape-format `cookies.txt` in `/config`.
+
+### Environment
+
+| Variable         | Default | Meaning                                                                                          |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `PUID`, `PGID`   | `1000`  | User and group the app runs as, and so the owner of new files.                                   |
+| `UMASK`          | `002`   | Permission mask for new files. Has no effect on CIFS/SMB mounts, where the mount options decide. |
+| `PORT`           | `8080`  | HTTP port inside the container.                                                                  |
+| `MAX_CONCURRENT` | `3`     | Downloads running at once; more wait in a queue.                                                 |
+
+### Network shares
+
+`/downloads` may be an SMB/CIFS mount. Ownership and modes are then set by the mount options (`uid`, `gid`, `file_mode`), but the container still has to run as a user the mount lets write, so set `PUID`/`PGID` to match. Changes made by other machines on the share show up the next time the Library is opened or refreshed.
+
+## Development
+
+Needs Node 26. yt-dlp and ffmpeg are only needed for the real server, which runs in a container.
+
+```sh
+npm install
+npm run dev:mock    # UI only, against an in-memory simulation of the server
+npm test            # all tests, no network needed
+npm run check       # Biome lint/format check + TypeScript
+npm run format      # apply Biome fixes
+
+# Real server in a container (reloads on source changes) + UI with hot reload.
+# .dev/ holds its downloads and config; create it first so it is owned by you.
+mkdir -p .dev/downloads .dev/config
+PUID=$(id -u) PGID=$(id -g) docker compose -f compose.dev.yaml up --build   # /api on :8080
+npm run dev                                                                  # UI on :5173
+```
+
+`test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube.
+
+## Documentation
+
+- [`docs/adr/`](docs/adr/): architecture decision records, the source of truth for how and why things work.
+- [`docs/design/api.md`](docs/design/api.md): the HTTP API.
+- [`docs/design/README.md`](docs/design/README.md): UI design decisions and mockups.
+- [`docs/research/`](docs/research/): yt-dlp and file-share findings behind the decisions.

@@ -11,9 +11,10 @@ import {
 } from '@mantine/core'
 import { IconRefresh, IconX } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
-import type { Job, JobState } from '../../shared/api.ts'
+import { CANCELLABLE_JOB_STATES, type Job, type JobState } from '../../shared/api.ts'
+import { splitIdSuffix, splitProtectedSuffix } from '../../shared/names.ts'
 import { useJobAction } from '../data/queries.ts'
-import { formatBytes, formatDuration, shortUrl, splitIdSuffix } from '../lib/format.ts'
+import { formatBytes, formatDuration, shortUrl } from '../lib/format.ts'
 import { routeHref } from '../useRoute.ts'
 
 const STATE_BADGE: Record<JobState, { label: string; color: string }> = {
@@ -45,7 +46,7 @@ export function JobCard({ job }: { job: Job }) {
   const retry = useJobAction('retry')
   const dismiss = useJobAction('dismiss')
   const badge = STATE_BADGE[job.state]
-  const cancellable = ['queued', 'probing', 'downloading', 'processing'].includes(job.state)
+  const cancellable = CANCELLABLE_JOB_STATES.includes(job.state)
   const actionError = cancel.error ?? retry.error ?? dismiss.error
 
   return (
@@ -124,16 +125,15 @@ function JobTitle({ job }: { job: Job }) {
       </Text>
     )
   }
-  const extIndex = job.fileName ? job.fileName.lastIndexOf('.') : -1
-  const withoutExt = extIndex > 0 ? full.slice(0, extIndex) : full
-  const ext = extIndex > 0 ? full.slice(extIndex) : ''
-  const { base, idSuffix } = splitIdSuffix(withoutExt)
+  // `fileName` has an extension; `name` (before the download finishes) doesn't.
+  const { baseName, suffix } = job.fileName
+    ? splitProtectedSuffix(job.fileName)
+    : { baseName: splitIdSuffix(full).base, suffix: splitIdSuffix(full).idSuffix }
   return (
     <Text fw={600} truncate style={{ flex: 1 }}>
-      {base}
+      {baseName}
       <Text span c="gray.7" fw={400}>
-        {idSuffix}
-        {ext}
+        {suffix}
       </Text>
     </Text>
   )

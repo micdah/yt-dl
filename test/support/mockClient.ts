@@ -7,6 +7,8 @@ import type {
   ProbeResponse,
   YtdlpStatus,
 } from '../../src/shared/api.ts'
+import { CANCELLABLE_JOB_STATES } from '../../src/shared/api.ts'
+import { splitProtectedSuffix } from '../../src/shared/names.ts'
 import { type ApiClient, ApiError } from '../../src/web/data/client.ts'
 
 export interface MockOptions {
@@ -149,12 +151,9 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     info: Partial<VideoInfo> & { size: number; createdAt: number; sourceUrl?: string },
   ) {
     const ext = name.slice(name.lastIndexOf('.'))
-    const idMatch = / \[[^[\]]+\](?=\.[^.]+$)/.exec(name)
-    const baseName = name.slice(0, idMatch ? idMatch.index : name.length - ext.length)
     files.push({
       name,
-      baseName,
-      suffix: name.slice(baseName.length),
+      ...splitProtectedSuffix(name),
       kind: ['.m4a', '.mp3', '.opus', '.flac', '.wav'].includes(ext) ? 'audio' : 'video',
       size: info.size,
       createdAt: iso(info.createdAt),
@@ -384,8 +383,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       delay(() => {
         const job = find(id)
         if (job.state === 'queued') jobs = jobs.filter((candidate) => candidate !== job)
-        else if (['probing', 'downloading', 'processing'].includes(job.state))
-          setState(job, 'cancelling', now())
+        else if (CANCELLABLE_JOB_STATES.includes(job.state)) setState(job, 'cancelling', now())
         else throw new ApiError('conflict', "This download can't be cancelled.", 409)
       }),
     retryJob: (id) =>

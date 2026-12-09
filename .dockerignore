@@ -1,0 +1,15 @@
+.git
+.claude
+.dev
+.env*
+node_modules
+dist
+coverage
+docs
+test
+**/*.spec.ts
+**/*.spec.tsx
+compose.dev.yaml
+Dockerfile
+.dockerignore
+README.md

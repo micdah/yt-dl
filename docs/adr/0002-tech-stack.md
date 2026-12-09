@@ -2,7 +2,7 @@
 
 ## Context
 
-Simple, easy to maintain, one toolchain. Versions current as of 2026-12-09.
+Simple, easy to maintain, one toolchain. Exact versions are pinned in `package.json`.
 
 ## Decision
 
