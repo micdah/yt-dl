@@ -7,20 +7,20 @@ Date: 2026-12-09. Tested on a dedicated test directory on the share (no other pa
 `//nas/media` is mounted via CIFS with `uid=<uid>,forceuid,gid=<gid>,forcegid,nounix,file_mode=0755,dir_mode=0755,mapposix`.
 
 - **Ownership and mode are forced by the mount.** Every file shows as `<uid>:<gid> 0755`, and `chmod`/`umask` have no effect. The process must still run as `<uid>` to *write* (dir mode 0755 owned by `<uid>`), so `PUID/PGID` is still what makes the app work. umask only matters for non-CIFS volumes.
-- **Reserved characters** (`: ? * < > | "`) round-trip through this client thanks to `mapposix`. How they look to other clients of the server (e.g. Plex, Windows) depends on the server's mapping, which I couldn't test from here. → Decided in ADR 0007: the app's sanitiser replaces them with full-width look-alikes.
+- **Reserved characters** (`: ? * < > | "`) round-trip through this client thanks to `mapposix`. How they look to other clients of the server (e.g. Plex, Windows) depends on the server's mapping, which was not tested. → ADR 0007: the app's sanitiser replaces them with full-width look-alikes.
 
 ## Detecting changes
 
 `fs.watch(dir, { recursive: true })` (Node 26) in one container, with changes made from a second container on the same host mount:
 
 - create, rename, delete, subdirectory create/delete and mtime change all produced events within ~1 s.
-- **Not testable from here:** changes made on the server itself or by another SMB client. Linux CIFS doesn't turn SMB change notifications into inotify events, so I expect those to be **missed**.
+- **Not tested:** changes made on the server itself or by another SMB client. Linux CIFS doesn't turn SMB change notifications into inotify events, so those are expected to be **missed**.
 
 → The watcher can't be trusted as the only mechanism, so a rescan is needed anyway.
 
 **Rescan cost:** readdir + stat of 1,000 files in a directory on the share took 132–161 ms (3 runs).
 
-→ Decided (ADR 0010): no watcher and no periodic rescan. The library rescans on startup and whenever the Library is opened.
+→ ADR 0010: no watcher and no periodic rescan. The library rescans on startup and whenever the Library is opened.
 
 ## Dates
 

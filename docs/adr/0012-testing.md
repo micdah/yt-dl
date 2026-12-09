@@ -1,9 +1,22 @@
 # 0012 — Testing strategy
 
 ## Context
-Tests should be fast, just enough to validate the important parts, and need no network, yt-dlp or ffmpeg on the host.
+Tests should be fast, just enough to validate the important parts, and need no network, yt-dlp or ffmpeg on the host. A maintainer must be able to tell test code from production code at a glance, and the production image must not ship test code.
 
 ## Decision
+**Layout:**
+- **Unit tests** live beside the file they test, named `<file>.spec.ts` (or `.spec.tsx` for React components), e.g. `src/server/naming.ts` → `src/server/naming.spec.ts`.
+- **Everything else that is test code** lives under `test/` at the repo root:
+  - `test/integration/`: the API integration test(s), also named `*.spec.ts`;
+  - `test/fakes/`: the fake yt-dlp script and the fake media prober/thumbnailer;
+  - `test/fixtures/`: recorded yt-dlp output and similar data;
+  - `test/support/`: shared helpers (temp dirs, mocked API for UI tests) and the Vitest setup file;
+  - `test/smoke/`: the manual smoke script.
+- `src/` contains only production code plus `*.spec.ts(x)` files. Production code never imports from `test/` or from a `*.spec.*` file.
+- Vitest includes `src/**/*.spec.{ts,tsx}` and `test/**/*.spec.ts`. `vitest.config.ts` stays at the root next to the other tool configs.
+- The container image excludes `test/` and `**/*.spec.*` via `.dockerignore` (ADR 0004). Vite's bundle only contains imported files, so spec files never reach the web build.
+
+**What is tested:**
 - **Vitest** for everything. Server tests run in the `node` environment, web tests in `jsdom` with React Testing Library.
 - **Unit tests:**
   - name sanitiser, `%` escaping for `-o`, and collision suffixing;
@@ -13,8 +26,12 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - library reconcile against temp dirs (added, removed, changed and renamed-outside files; pruning), using a **fake media prober and thumbnailer** adapter;
   - the serial mutation queue: a rename or finalise during a rescan is never pruned.
 - **One API integration test:** Hono app + fake yt-dlp + temp dirs (create → progress → done → file appears in library; cancel removes temp).
-- **UI tests:** a few RTL tests (submit form, job card states, rename/delete flow) with a mocked API.
-- **Manual smoke:** `scripts/smoke.sh` builds the image and does a real download in a container. It is not part of `npm test`.
+- **UI tests:** a few RTL tests with a mocked API:
+  - submit form;
+  - name prefill: a new URL replaces an edited name with the new suggestion, and a stale preview response is ignored;
+  - job card states;
+  - rename/delete flow.
+- **Manual smoke:** `test/smoke/smoke.sh` builds the image and does a real download in a container. It is not part of `npm test`.
 - **Dev environment:** a dev container (compose service with the repo mounted) for running the real server with yt-dlp and ffmpeg. `npm test` and `npm run check` also run on the host.
 
 ## Consequences

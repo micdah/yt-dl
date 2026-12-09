@@ -1,4 +1,4 @@
-# Scratch image for Phase 1 research only (not the app image).
+# Image for the experiments in docs/research (not the app image).
 FROM node:26-slim
 
 ARG YTDLP_VERSION=2026.12.06

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library — mobile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#1864ab}a:hover{color:#1971c2}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #f8f9fa; color: #212529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; line-height: 1.55">
+
+<header style="background: #ffffff; border-bottom: 1px solid #dee2e6">
+<div style="height: 52px; padding: 0 16px; display: flex; align-items: center; gap: 8px">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1971c2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"></path><path d="M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+<span style="font-weight: 700; font-size: 17px; flex: 1 1 auto">yt-dl</span>
+<span style="font-size: 12px; color: #495057">yt-dlp 2026.12.06</span>
+</div>
+<nav aria-label="Sections" style="display: flex; height: 44px">
+<a href="MobileDownloads.dc.html" style="flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 6px; color: #495057; font-weight: 500; text-decoration: none; border-bottom: 2px solid transparent">Downloads <span style="background: #e7f5ff; color: #1864ab; border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 700">2</span></a>
+<a href="MobileLibrary.dc.html" aria-current="page" style="flex: 1 1 0; display: flex; align-items: center; justify-content: center; color: #1864ab; font-weight: 600; text-decoration: none; border-bottom: 2px solid #1971c2">Library</a>
+</nav>
+</header>
+
+<main style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 2px 0 12px; border: 1px solid #ced4da; border-radius: 4px; background: #ffffff">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+<input type="search" aria-label="Filter by file name" value="blender" style="font: inherit; font-size: 16px; flex: 1 1 auto; min-width: 0; border: 0; background: transparent; color: #212529; height: 32px">
+<button type="button" aria-label="Clear filter" style="width: 32px; height: 32px; border: 0; border-radius: 4px; background: transparent; color: #495057; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg></button>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<select aria-label="Sort" style="font: inherit; height: 36px; padding: 0 28px 0 10px; border: 1px solid #ced4da; border-radius: 4px; background: #ffffff; color: #212529">
+<option selected>Name A–Z</option>
+<option>Name Z–A</option>
+<option>Newest first</option>
+<option>Oldest first</option>
+</select>
+<button type="button" aria-label="Rescan download folder" style="width: 36px; height: 36px; border: 1px solid #ced4da; border-radius: 4px; background: #ffffff; color: #495057; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 5v6h-6"></path></svg></button>
+<span style="flex: 1 1 auto; text-align: right; color: #495057; font-size: 13px">6 of 10 files</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ files }}" as="f" hint-placeholder-count="3">
+<article style="position: relative; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: {{ f.bg }}">
+<div style="position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.4) 40%, rgba(0,0,0,0) 65%)"></div>
+<a href="PlayerModal.dc.html" aria-label="Play {{ f.title }}" style="position: absolute; inset: 0"></a>
+<span style="position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,0.65); color: #ffffff; font-size: 12px; font-weight: 600; padding: 0 6px; border-radius: 4px">{{ f.duration }}</span>
+<button type="button" aria-label="Actions for {{ f.title }}" aria-haspopup="menu" style="position: absolute; right: 6px; top: 6px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0,0,0,0.6); color: #ffffff; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 2px; pointer-events: none">
+<div style="color: #ffffff; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,0.6); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ f.title }}</div>
+<div style="color: rgba(255,255,255,0.9); font-size: 12px">{{ f.meta }}</div>
+</div>
+</article>
+</sc-for>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+files: [
+{ title: 'Blender - Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film', meta: 'MP4 · 1.2 GB · 9 Dec 2026', duration: '10:35', bg: 'linear-gradient(180deg, #a5d8ff 0 45%, #69db7c 45% 70%, #2f9e44 70%)' },
+{ title: 'Blender - Caminandes 3 – Llamigos', meta: 'MP4 · 96 MB · 7 Dec 2026', duration: '2:30', bg: 'linear-gradient(180deg, #ffd8a8 0 50%, #f08c00 50% 78%, #a63c06 78%)' },
+{ title: 'Blender - Cosmos Laundromat', meta: 'MP4 · 1.4 GB · 6 Dec 2026', duration: '12:10', bg: 'linear-gradient(180deg, #5f3dc4 0 55%, #9775fa 55% 72%, #212529 72%)' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

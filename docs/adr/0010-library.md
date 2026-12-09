@@ -36,7 +36,7 @@ The Library browses what's actually in `/downloads`, including files added, rena
   - **Play in browser:** `<video>`/`<audio>` from a dedicated media route with HTTP Range support. The route validates first, then streams the file. Generic static serving is never used for `/downloads`. See the AV1 caveat in ADR 0006.
   - **Download to browser:** the same route with `Content-Disposition: attachment`.
   - **Source link:** shown when `sourceUrl` is known.
-- **Sorting** (name or created date, asc/desc) and **search** (name substring) are done client-side.
+- **Sorting** (name or created date, asc/desc; **default name ascending**, case-insensitive) and **search** (name substring, with an inline clear button) are done client-side.
 
 ## Consequences
 - External changes appear the next time the Library is opened or refreshed. That is accepted (ADR 0003).

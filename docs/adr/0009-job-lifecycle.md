@@ -6,12 +6,12 @@ Downloads run server-side, independent of the browser. They run in parallel up t
 ## Decision
 **States:** `queued → probing → downloading → processing → done`, plus `cancelling → cancelled`, `failed` and `interrupted`.
 
-**Job fields:** id, url, mode (video/audio), customName?, videoId and name (after probe), fileName (after finalise), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt.
+**Job fields:** id, url, customName?, videoId and name (after probe), fileName (after finalise), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt.
 
 - **Concurrency:** at most `MAX_CONCURRENT` (default 3) jobs hold a slot, meaning `probing`, `downloading`, `processing` or `cancelling`. A slot is released only after the process `close` event. The rest wait FIFO as `queued`.
 - **Progress:**
   - Overall percent = bytes downloaded across parts ÷ the sum of part sizes from `FORMATS`.
-  - If `FORMATS` is empty (single-format, e.g. every audio job) or has no sizes, use the progress line's `total_bytes`, then `total_bytes_estimate`. If neither exists, the percent is unknown and the UI shows an indeterminate bar.
+  - If `FORMATS` is empty (single-format, e.g. the `b` fallback) or has no sizes, use the progress line's `total_bytes`, then `total_bytes_estimate`. If neither exists, the percent is unknown and the UI shows an indeterminate bar.
   - Speed and ETA come from the current part. A postprocessor event switches the state to `processing`.
 - **Cancel:** allowed in `queued` (removed at once) and in the active states.
   - Active jobs go to `cancelling` while the process is killed (ADR 0001).

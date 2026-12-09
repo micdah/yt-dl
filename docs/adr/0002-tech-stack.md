@@ -8,6 +8,7 @@ Simple, easy to maintain, one toolchain. Versions current as of 2026-12-09.
   - `src/server/` Node 26 + TypeScript.
   - `src/web/` React 19 + Mantine 9, built by Vite 8.
   - `src/shared/` API types used by both sides.
+  - `test/`: all test code other than unit tests, which sit beside their source as `*.spec.ts(x)` (ADR 0012).
 - **Server runtime:** Node runs the `.ts` files directly via built-in type stripping, so there is no server build step. Requirements:
   - `"type": "module"`;
   - tsconfig with `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions` and `noEmit`, and no `paths` aliases;

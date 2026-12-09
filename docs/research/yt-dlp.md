@@ -13,9 +13,9 @@ docker build -t yt-dl-scratch docs/research/scratch
 
 | Goal | Result | Notes for implementation |
 |---|---|---|
-| Infer file name | ✅ | `--print filename -o '%(title)s [%(id)s].%(ext)s'` (with `--simulate`) gives the final name, e.g. `Me at the zoo [jNQXAC9IVRw].webm`. Field values are sanitised (`/` → `⧸`). The extension depends on the chosen format/merge container. *Decided (ADR 0007): the app builds `"Uploader - Title [id]"` from probe JSON instead.* |
+| Infer file name | ✅ | `--print filename -o '%(title)s [%(id)s].%(ext)s'` (with `--simulate`) gives the final name, e.g. `Me at the zoo [jNQXAC9IVRw].webm`. Field values are sanitised (`/` → `⧸`). The extension depends on the chosen format/merge container. *ADR 0007: the app builds `"Uploader - Title [id]"` from probe JSON instead.* |
 | `%` in `-o` | ⚠️ | Literal `%` in `-o` is interpreted: `100%%` → `100%`, `%(title)s` is expanded, and an unterminated `%(` makes yt-dlp exit 2. Names must be escaped (`%` → `%%`). |
-| Overwrite mid-download | ⚠️ | If the target appears **after** the download started, `MoveFiles` replaces it (`WARNING: Replacing existing file`) and exits 0. With `-w` the file stays in temp, yet `FINAL` still prints the target path and the exit code is 0. *Decided (ADR 0001): yt-dlp's home is the job dir and the app does the final move itself.* |
+| Overwrite mid-download | ⚠️ | If the target appears **after** the download started, `MoveFiles` replaces it (`WARNING: Replacing existing file`) and exits 0. With `-w` the file stays in temp, yet `FINAL` still prints the target path and the exit code is 0. *ADR 0001: yt-dlp's home is the job dir and the app does the final move itself.* |
 | Cookies | ⚠️ | `--cookies FILE` both reads **and writes back** the jar on exit, so concurrent processes would rewrite a shared file. Use a per-job copy. |
 | Custom name | ✅ with care | **yt-dlp does not sanitise literal text in `-o`**: `-o '../etc/My: name/x.%(ext)s'` printed `../etc/My: name/x.webm`. The app must sanitise the user's name itself (strip path separators, leading dots, control chars, limit length) and only append `.%(ext)s`. |
 | Progress | ✅ | `--newline --progress --progress-template 'download:<prefix>%(progress)j'` prints one JSON object per line on **stdout** (`status`, `downloaded_bytes`, `total_bytes`/`total_bytes_estimate`, `speed`, `eta`, `tmpfilename`). **`--print` implies `--quiet`**, so `--progress` is needed to keep progress output. Postprocessor events (`--progress-template 'postprocess:…'`) go to **stderr** (`Merger`, `MoveFiles`, `ExtractAudio`, …). |
@@ -23,7 +23,7 @@ docker build -t yt-dl-scratch docs/research/scratch
 | Cancel + cleanup | ✅ | Spawn with `detached: true` and kill the **process group** (`process.kill(-pid, 'SIGTERM')`). The PyInstaller binary forks a child process, so killing only the parent pid isn't enough. After exit, `.part` files remain in the per-job temp dir (`-P temp:<dir>`). `rm -rf <dir>` removes everything. yt-dlp also leaves the empty per-job temp dir behind after **successful** jobs, so the app removes it in both cases. |
 | PyInstaller temp | ⚠️ | The one-file binary unpacks to `/tmp/_MEI*` on every run (≈0.6 s start-up). SIGTERM cleans it up, **SIGKILL leaks it**. Use SIGTERM, and only escalate to SIGKILL after a timeout. The one-dir build (`yt-dlp_linux.zip`) avoids this (0.29 s start-up, no `/tmp` use) but is 95 MB vs 40 MB and **cannot self-update** (see "Staying current"). |
 | Parallel | ✅ | Three simultaneous processes with separate temp dirs finished fine with no conflicts. The shared cache dir (`$HOME/.cache/yt-dlp`) was not an issue. |
-| Final placement | ✅ (superseded) | With `-P home:/downloads -P temp:/downloads/.incomplete/<job>`, yt-dlp downloads and merges in the temp dir, then `MoveFiles` moves the result into `/downloads`. This was verified on the real SMB share. Keeping temp on the same volume makes it a rename. `--print 'after_move:%(filepath)s'` reports the final path. |
+| Final placement | ✅ | With `-P home:/downloads -P temp:/downloads/.incomplete/<job>`, yt-dlp downloads and merges in the temp dir, then `MoveFiles` moves the result into `/downloads`. This was verified on the real SMB share. Keeping temp on the same volume makes it a rename. `--print 'after_move:%(filepath)s'` reports the final path. *Not used by the app: yt-dlp's home is the job dir and the app moves the file itself (ADR 0001).* |
 | Name collision | ⚠️ | If the target already exists, yt-dlp **silently skips** the download, exits 0, and `after_move` prints the existing path. The app must check for an existing file before starting, or it reports a false "done". |
 | Playlists | ⚠️ | `watch?v=X&list=Y` downloads the **whole playlist** by default. `--no-playlist` limits it to the video. A pure `playlist?list=Y` URL still expands even with `--no-playlist`. A probe step (`--flat-playlist -J`, checking `_type == "playlist"`) detects this. |
 | Audio only | ✅ | `-x --audio-format m4a` works (ffmpeg `ExtractAudio`). |
@@ -34,7 +34,7 @@ docker build -t yt-dl-scratch docs/research/scratch
 ## Formats and playback (Plex / Apple TV)
 
 - yt-dlp's default sort chose **AV1 3840x2160@60 + Opus** for Big Buck Bunny 4K60 (`aqz-KE-bpKQ`). A test with `-S res,ext:mp4:m4a` forced AAC audio for no benefit and was dropped.
-- Verified by the user on Apple TV + Plex (Dashboard: **Direct Play**):
+- Verified on Apple TV + Plex (Dashboard: **Direct Play**):
   - AV1 4K60 + Opus in mp4, mkv and webm: all direct-play.
   - VP9 4K60 + Opus: direct-play.
   - VP9 1080p webm: direct-play.
@@ -47,7 +47,7 @@ Decisions: ADR 0006 (format), 0007 (naming), 0008 (playlists), 0005 (updates).
 
 ## Reference command (what the app will run)
 
-Superseded in detail by ADR 0001, 0006 and 0007. The app probes first, then runs roughly:
+The exact arguments are defined in ADR 0001, 0006 and 0007. After the probe, the app runs roughly:
 
 ```sh
 yt-dlp --js-runtimes node --no-playlist --newline --no-colors --progress \

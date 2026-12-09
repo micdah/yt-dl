@@ -4,7 +4,7 @@
 The app is deployed in a LAN compose setup. Files must be written as a configurable user and group (`PUID`/`PGID`) so other services can use them. The real target is a CIFS share mounted with forced uid/gid and mode (`docs/research/library.md`), where writing requires running as the mount's uid.
 
 ## Decision
-- **Base:** `node:26-slim` (Debian trixie), plus apt `ffmpeg` and `tini`, plus the pinned one-file `yt-dlp_linux` (sha256 verified) at `/opt/yt-dlp/yt-dlp` (one-file is needed for self-update, ADR 0005). Multi-stage build: the web assets are built in a builder stage, and the runtime stage gets prod deps, `src/server`, `src/shared` and `dist/web`.
+- **Base:** `node:26-slim` (Debian trixie), plus apt `ffmpeg` and `tini`, plus the pinned one-file `yt-dlp_linux` (sha256 verified) at `/opt/yt-dlp/yt-dlp` (one-file is needed for self-update, ADR 0005). Multi-stage build: the web assets are built in a builder stage, and the runtime stage gets prod deps, `src/server`, `src/shared` and `dist/web`. `.dockerignore` excludes `test/` and `**/*.spec.*`, so no test code ships (ADR 0012).
 - **Entrypoint** (`tini -- /entrypoint.sh`). If it isn't running as root (e.g. compose `user:` is set), it skips steps 1–2 and execs node directly as the current user. As root:
   1. Read `PUID`/`PGID` (default `1000`) and `UMASK` (default `002`), and validate that they are numeric.
   2. `chown` **only** `/config` and `/opt/yt-dlp` to `PUID:PGID`. Never chown `/downloads`, since it is user data and may be a share.

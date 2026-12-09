@@ -1,7 +1,7 @@
 # 0007 — File naming
 
 ## Context
-The name is inferred from the link, with an optional override. Two later needs shape the format:
+The name is inferred from the link, with an optional override. Two needs shape the format:
 - tracing a file back to its source video (e.g. to re-fetch metadata);
 - grouping and filtering the library by uploader, inferred from the file name.
 
@@ -19,8 +19,8 @@ yt-dlp does not sanitise literal `-o` text (path traversal is possible) and expa
 - **uploader:** the probe's `uploader`, else `channel`, else `Unknown`. That way the inferred form always has the separator. Every ` - ` inside the uploader is rewritten to ` – ` (en dash), so **the first ` - ` in a name always ends the uploader**. The title keeps its dashes.
 - **title:** the probe's `title`, else the id.
 - **id:** the probe's `id` (yt-dlp's id for the site). YouTube ids are always 11 characters from `[A-Za-z0-9_-]`, and other sites vary. It goes through the sanitiser, and `[`/`]` become `［`/`］`.
-- **custom:** the user's text replaces `<uploader> - <title>` only. ` [<id>]` is always appended, and a trailing known media extension is stripped. No dash rewriting is done, so parsing a custom name is best effort.
-- **ext:** comes from the actual downloaded file (`FINAL`, ADR 0001). For YouTube that is `.mp4` or `.m4a` (ADR 0006); other sites may produce other extensions.
+- **custom:** the form prefills the name field with the inferred base name from the preview (ADR 0008), so small edits don't mean retyping. The client sends `customName` **only if the field differs from that suggestion**; an untouched or empty field means "infer", and the job's own probe builds the name. A sent custom name replaces `<uploader> - <title>` only. ` [<id>]` is always appended, and a trailing known media extension is stripped. No dash rewriting is done, so parsing a custom name is best effort.
+- **ext:** comes from the actual downloaded file (`FINAL`, ADR 0001). For YouTube that is `.mp4` (ADR 0006); other sites may produce other extensions.
 
 **Parse rule** (for future library grouping): strip the extension, then match `^(?<base>.*?)(?: \((?<n>\d+)\))? \[(?<id>[^\[\]]+)\]$`. The uploader is `base` up to the first ` - `, if there is one.
 
