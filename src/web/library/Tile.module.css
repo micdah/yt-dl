@@ -34,7 +34,9 @@
 .scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgb(0 0 0 / 0.8) 0%, rgb(0 0 0 / 0.4) 40%, transparent 65%);
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.35) 32%, transparent 55%),
+    linear-gradient(to top, rgb(0 0 0 / 0.7) 0%, transparent 32%);
   pointer-events: none;
 }
 
@@ -45,9 +47,8 @@
 }
 
 .duration {
-  position: absolute;
-  left: 8px;
-  top: 8px;
+  flex: none;
+  margin-left: auto;
   padding: 0 6px;
   border-radius: 4px;
   background: rgb(0 0 0 / 0.65);
@@ -63,17 +64,14 @@
   top: 6px;
 }
 
-.caption {
+/* Right padding keeps the title clear of the menu button, even while the button is hidden. */
+.title {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 8px 12px 10px;
+  left: 12px;
+  right: 48px;
+  top: 10px;
   pointer-events: none;
   color: #fff;
-}
-
-.title {
   font-weight: 600;
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
   display: -webkit-box;
@@ -82,9 +80,25 @@
   overflow: hidden;
 }
 
+.details {
+  position: absolute;
+  left: 12px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
 .meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   color: rgb(255 255 255 / 0.9);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
 }
 
 /* Details and actions appear on hover/focus; touch screens have no hover, so they always show. */
