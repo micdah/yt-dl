@@ -9,6 +9,8 @@ A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): p
 - **Library.** A gallery of every media file in the download folder, including files put there by other apps. It has thumbnails, search, sorting, playback in the browser, download to the device, rename and delete.
 - **yt-dlp stays current.** It updates itself on every start, and the UI offers an update when a newer release is out.
 
+## Features
+
 **Paste a link, press Download.** You see what you're getting before you start, and the file name is filled in for you, ready to tweak. Downloads run on the server with live progress, several at a time, and keep going after you close the tab.
 
 ![Downloads: a pasted link shows the video's title and a suggested file name, above downloads in progress](docs/screenshots/downloads.png)
