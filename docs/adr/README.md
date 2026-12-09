@@ -21,3 +21,4 @@ Each ADR records one decision: context, decision, consequences. Research backing
 | 0010 | [Library](0010-library.md)                                           | Accepted |
 | 0011 | [Security posture](0011-security.md)                                 | Accepted |
 | 0012 | [Testing strategy](0012-testing.md)                                  | Accepted |
+| 0013 | [CI and releases](0013-ci-and-releases.md)                           | Accepted |
