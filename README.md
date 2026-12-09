@@ -113,5 +113,5 @@ This tool downloads whatever a link points to. Only download content you have th
 
 - [`docs/adr/`](docs/adr/): architecture decision records, the source of truth for how and why things work.
 - [`docs/design/api.md`](docs/design/api.md): the HTTP API.
-- [`docs/design/README.md`](docs/design/README.md): UI design decisions and mockups.
+- [`docs/design/README.md`](docs/design/README.md): UI design decisions.
 - [`docs/research/`](docs/research/): yt-dlp and file-share findings behind the decisions.
