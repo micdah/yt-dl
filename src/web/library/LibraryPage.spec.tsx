@@ -119,7 +119,8 @@ describe('LibraryPage', () => {
       'aria-expanded',
       'true',
     )
-    const video = within(dialog).getByRole('region', { name: 'Video' })
+    // Collapse reveals its content through React's Activity, which can settle after the click.
+    const video = await within(dialog).findByRole('region', { name: 'Video' })
     expect(within(video).getByText('1920 × 1080')).toBeInTheDocument()
     expect(within(dialog).getByRole('region', { name: 'Audio' })).toBeInTheDocument()
     expect(within(dialog).getByRole('region', { name: 'File' })).toBeInTheDocument()
