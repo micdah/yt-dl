@@ -11,6 +11,8 @@ A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): p
 
 ![Library: a gallery of the download folder with thumbnails, durations, search and sorting](docs/screenshots/library.jpg)
 
+![Player: a library video opened in the player, with its codec, resolution and file details expanded](docs/screenshots/player.jpg)
+
 > **LAN only.** There is no login. Don't expose it to the internet; put it behind a reverse proxy with authentication if you need remote access.
 
 ## Running it
@@ -95,7 +97,7 @@ npm run dev                                                                  # U
 
 `test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube. `--skip-download` stops after checking that the server starts and serves relative asset URLs.
 
-Pull requests run `npm run check`, `npm test` and the smoke script; see [ADR 0013](docs/adr/0013-ci-and-releases.md).
+Pull requests run `npm run check`, `npm test` and the smoke script, and render the screenshots, linked from the `screenshots` job's summary; see [ADR 0013](docs/adr/0013-ci-and-releases.md).
 
 ### Screenshots
 

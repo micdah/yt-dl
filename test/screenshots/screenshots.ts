@@ -80,11 +80,42 @@ async function captureLibrary(page: Page, url: string): Promise<void> {
   })
 }
 
-/** Waits for every image (picsum thumbnails) to load or fail. Uses decode(), as page timers are faked. */
-async function waitForImages(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    Promise.all([...document.images].map((image) => image.decode().catch(() => undefined))),
-  )
+async function capturePlayer(page: Page, url: string): Promise<void> {
+  // Taller than the other shots, so the modal with its details expanded fits without scrolling.
+  await page.setViewportSize({ width: VIEWPORT.width, height: 960 })
+  await openApp(page, `${url}#/library`)
+  const tile = page.getByRole('article').first()
+  const thumbnail = await tile.locator('img').getAttribute('src')
+  await tile.getByRole('button', { name: /^Play / }).click()
+  await page.clock.runFor(500)
+  await page.getByRole('button', { name: 'Show all details' }).click()
+  await page.clock.runFor(500)
+
+  // The mock serves no media: the thumbnail stands in for the video's first frame, and the
+  // native controls are hidden because they would show a loading spinner.
+  await page.locator('video').evaluate((video: HTMLVideoElement, poster) => {
+    video.poster = poster ?? ''
+    video.controls = false
+  }, thumbnail)
+  await waitForImages(page, thumbnail)
+
+  await page.screenshot({
+    path: `${outputDir}player.jpg`,
+    quality: 85,
+    animations: 'disabled',
+  })
+}
+
+/**
+ * Waits for every image, plus `extraUrls` (e.g. a poster), to load or fail.
+ * Uses decode(), as page timers are faked.
+ */
+async function waitForImages(page: Page, ...extraUrls: (string | null)[]): Promise<void> {
+  await page.evaluate((urls) => {
+    const extra = urls.flatMap((src) => (src ? [Object.assign(new Image(), { src })] : []))
+    const images = [...document.images, ...extra]
+    return Promise.all(images.map((image) => image.decode().catch(() => undefined)))
+  }, extraUrls)
 }
 
 async function main(): Promise<void> {
@@ -100,6 +131,7 @@ async function main(): Promise<void> {
     })
     await captureDownloads(await context.newPage(), url)
     await captureLibrary(await context.newPage(), url)
+    await capturePlayer(await context.newPage(), url)
   } finally {
     await browser.close()
     await server.close()

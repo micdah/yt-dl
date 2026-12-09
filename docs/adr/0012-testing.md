@@ -39,7 +39,7 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - rename/delete flow;
   - yt-dlp update button: shown only when a newer release exists or the check failed.
 - **Smoke:** `test/smoke/smoke.sh` builds the image and does a real download in a container; `--skip-download` stops after checking that the server starts and serves relative asset URLs. It is not part of `npm test`. It runs by hand and on every PR, where only the `--skip-download` run blocks (ADR 0013).
-- **Screenshots:** `npm run screenshots` serves the UI with the mock API (as `dev:mock` does), drives it with Playwright on a fixed fake clock, waits for the thumbnails to load, and writes the README images to `docs/screenshots/`. It is not a test and not part of `npm test` or CI. The images are regenerated and committed with any change that alters what they show.
+- **Screenshots:** `npm run screenshots` serves the UI with the mock API (as `dev:mock` does), drives it with Playwright on a fixed fake clock, waits for the thumbnails to load, and writes the README images to `docs/screenshots/`. It is not a test and not part of `npm test`. CI runs it on every PR and links the images from the job summary for review (ADR 0013). The committed images are regenerated with any change that alters what they show.
 - **Dev environment:** a dev container (compose service with the repo mounted) for running the real server with yt-dlp and ffmpeg. `npm test` and `npm run check` also run on the host.
 
 ## Consequences
