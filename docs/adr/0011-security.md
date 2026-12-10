@@ -26,4 +26,4 @@ A single-user app on a trusted LAN that spawns processes with user input and ren
 
 ## Consequences
 
-- The path checks live in one module (a folder helper and a file helper) used by every file and folder endpoint, and are unit-tested with traversal, nesting and symlink cases.
+- The path checks live in one module (a folder helper and a file helper) used by every file and folder endpoint, and are unit-tested with traversal, nesting and symlink cases. Checking a folder for new videos (ADR 0016) touches no path itself: it accepts only a name from the folder listing, and its downloads go through finalise like any other.

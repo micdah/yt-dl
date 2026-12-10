@@ -10,12 +10,19 @@ import type {
   LibraryFolder,
   MediaDetails,
   PlaylistEntry,
+  PlaylistProbe,
   ProbeResponse,
   VideoDetails,
   YtdlpStatus,
 } from '../../src/shared/api.ts'
 import { CANCELLABLE_JOB_STATES, MAX_BATCH_JOBS } from '../../src/shared/api.ts'
-import { splitIdSuffix, splitProtectedSuffix } from '../../src/shared/names.ts'
+import {
+  isLinkablePlaylistId,
+  linkedFolderName,
+  splitIdSuffix,
+  splitPlaylistSuffix,
+  splitProtectedSuffix,
+} from '../../src/shared/names.ts'
 import { type ApiClient, ApiError } from '../../src/web/data/client.ts'
 
 export interface MockOptions {
@@ -103,6 +110,31 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
     uploader: 'Blender Studio',
     durationSec: 234,
     picsumId: 64,
+  },
+  // The Blender Conference playlist: the first two are in the seeded linked folder.
+  Kc0nf26Key1: {
+    title: 'Blender Conference 2026 keynote',
+    uploader: 'Blender',
+    durationSec: 3482,
+    picsumId: 1015,
+  },
+  Kc0nf26Grs2: {
+    title: 'Grease Pencil in production',
+    uploader: 'Blender',
+    durationSec: 1920,
+    picsumId: 1016,
+  },
+  Kc0nf26Geo3: {
+    title: 'Geometry Nodes for set dressing',
+    uploader: 'Blender',
+    durationSec: 2210,
+    picsumId: 1018,
+  },
+  Kc0nf26Lgt4: {
+    title: 'Lighting a short film on a budget',
+    uploader: 'Blender',
+    durationSec: 1764,
+    picsumId: 1019,
   },
 }
 
@@ -194,7 +226,7 @@ function isPlaylistUrl(url: string): boolean {
   return parsed.searchParams.has('list') && !parsed.searchParams.has('v')
 }
 
-/** The playlist every playlist URL resolves to: the known films plus a few talks and one private video. */
+/** The playlist most playlist URLs resolve to: the known films plus a few talks and one private video. */
 const PLAYLIST_TITLE = 'Blender Open Movies'
 // Mixed so the first rows show new, in-library and private videos side by side.
 const PLAYLIST_IDS = [
@@ -213,6 +245,19 @@ const PLAYLIST_IDS = [
   'talk-04dddd',
   'talk-05eeee',
 ]
+
+/** A second playlist, whose linked folder is in the seeded library (ADR 0016). */
+const CONFERENCE_ID = 'PLblenderConference2026'
+const CONFERENCE = {
+  title: 'Blender Conference 2026',
+  ids: ['Kc0nf26Key1', 'Kc0nf26Grs2', 'Kc0nf26Geo3', 'Kc0nf26Lgt4'],
+}
+/** Playlist ids the mock answers as gone, like a deleted or private playlist. */
+const GONE_PLAYLIST = /gone/i
+
+function playlistFor(id: string): { title: string; ids: string[] } {
+  return id === CONFERENCE_ID ? CONFERENCE : { title: PLAYLIST_TITLE, ids: PLAYLIST_IDS }
+}
 
 function videoIdOfFile(name: string): string | null {
   const { idSuffix } = splitIdSuffix(name.slice(0, name.lastIndexOf('.')))
@@ -238,6 +283,26 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     if (existing) return existing
     folders.push(name)
     return name
+  }
+  const linkedTo = (folder: string) => splitPlaylistSuffix(folder).playlistId
+  const compareNames = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare
+  const goneError = (playlistId: string) =>
+    new ApiError(
+      'probe_failed',
+      `ERROR: [youtube:tab] ${playlistId}: The playlist does not exist.`,
+      422,
+    )
+  /** One folder per playlist (ADR 0016); `except` is the folder being renamed. */
+  function rejectSecondLink(name: string, except: string | null) {
+    const playlistId = linkedTo(name)
+    const other = playlistId && folders.find((f) => f !== except && linkedTo(f) === playlistId)
+    if (other) {
+      throw new ApiError(
+        'conflict',
+        `This playlist is already linked to “${splitPlaylistSuffix(other).label}”.`,
+        409,
+      )
+    }
   }
   const sameFile = (file: LibraryFile, ref: FileRef) =>
     file.folder === ref.folder && file.name === ref.name
@@ -606,6 +671,23 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       createdAt: Date.parse('2019-01-03T12:00:00Z'),
     })
 
+    for (const [id, daysAgo] of [
+      ['Kc0nf26Key1', 5],
+      ['Kc0nf26Grs2', 5],
+    ] as const) {
+      const info = infoFor(id)
+      addFile(
+        linkedFolderName(CONFERENCE.title, CONFERENCE_ID),
+        `${suggestedName(info)} [${id}].mp4`,
+        {
+          ...info,
+          size: sizeFor(id),
+          createdAt: start - daysAgo * day,
+          sourceUrl: `https://www.youtube.com/watch?v=${id}`,
+          media: youtubeMedia(info),
+        },
+      )
+    }
     ensureFolder('Watch later')
     const running = createJob(
       'https://www.youtube.com/watch?v=WhWc3b3KhnY',
@@ -695,14 +777,22 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     probe: (url) =>
       delay((): ProbeResponse => {
         if (isPlaylistUrl(url)) {
+          const playlistId = new URL(url).searchParams.get('list') ?? 'PL'
+          if (GONE_PLAYLIST.test(playlistId)) throw goneError(playlistId)
+          const playlist = playlistFor(playlistId)
+          const linkable = isLinkablePlaylistId(playlistId)
           return {
             kind: 'playlist',
-            playlistId: new URL(url).searchParams.get('list') ?? 'PL',
-            title: PLAYLIST_TITLE,
+            playlistId,
+            title: playlist.title,
             uploader: 'Blender',
-            suggestedFolder: 'Blender',
-            entries: PLAYLIST_IDS.map(playlistEntry),
-          }
+            linkable,
+            suggestedFolder:
+              (linkable &&
+                [...folders].sort(compareNames).find((name) => linkedTo(name) === playlistId)) ||
+              (linkable ? linkedFolderName(playlist.title, playlistId) : playlist.title),
+            entries: playlist.ids.map(playlistEntry),
+          } satisfies PlaylistProbe
         }
         const id = videoIdFrom(url)
         const info = infoFor(id)
@@ -778,6 +868,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         if (!clean) throw new ApiError('invalid_name', 'Enter a folder name.', 400)
         const clash = folders.find((folder) => lower(folder) === lower(clean))
         if (clash) throw new ApiError('conflict', `“${clash}” already exists.`, 409)
+        rejectSecondLink(clean, null)
         folders.push(clean)
         libraryRev += 1
         return { name: clean, empty: true }
@@ -789,6 +880,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         if (!clean) throw new ApiError('invalid_name', 'Enter a folder name.', 400)
         const clash = folders.find((folder) => folder !== from && lower(folder) === lower(clean))
         if (clash) throw new ApiError('conflict', `“${clash}” already exists.`, 409)
+        rejectSecondLink(clean, from)
         folders = folders.map((folder) => (folder === from ? clean : folder))
         for (const file of files) if (file.folder === from) file.folder = clean
         libraryRev += 1
@@ -807,6 +899,38 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         folders = folders.filter((folder) => folder !== name)
         libraryRev += 1
       }),
+    checkFolder: (name) =>
+      delay(() => {
+        if (!folders.includes(name)) throw new ApiError('not_found', 'Folder not found.', 404)
+        const playlistId = linkedTo(name)
+        if (!playlistId) {
+          throw new ApiError(
+            'invalid_request',
+            `“${splitPlaylistSuffix(name).label}” isn't linked to a playlist.`,
+            400,
+          )
+        }
+        if (GONE_PLAYLIST.test(playlistId)) throw goneError(playlistId)
+        const playlist = playlistFor(playlistId)
+        const unfinished = jobs.filter((job) =>
+          ['queued', 'probing', 'downloading', 'processing', 'cancelling'].includes(job.state),
+        )
+        const missing = playlist.ids
+          .map(playlistEntry)
+          .filter((entry) => !entry.unavailable && !entry.existingFile)
+        const isPending = (entry: PlaylistEntry) =>
+          unfinished.some((job) => job.url === entry.url || job.videoId === entry.videoId)
+        const fresh = missing.filter((entry) => !isPending(entry))
+        const batch = fresh.slice(0, MAX_BATCH_JOBS)
+        return {
+          playlistTitle: playlist.title,
+          queued: batch.map((entry) =>
+            structuredClone(addJob({ url: entry.url, folder: name }, playlist.title)),
+          ),
+          pending: missing.length - fresh.length,
+          remaining: fresh.length - batch.length,
+        }
+      }, probeDelayMs),
     fileUrl: ({ folder, name }, fileOptions) => {
       const query = new URLSearchParams(fileOptions?.download ? { download: '1' } : {})
       if (folder !== null) query.set('folder', folder)

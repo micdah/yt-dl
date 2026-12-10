@@ -213,3 +213,9 @@ export function useUpdateYtdlp() {
     },
   })
 }
+
+/** Checks a playlist-linked folder for new videos and queues them (ADR 0016). */
+export function useCheckFolder() {
+  const api = useApi()
+  return useInvalidating((folder: string) => api.checkFolder(folder), [queryKeys.jobs])
+}

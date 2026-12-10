@@ -1,5 +1,6 @@
 // Reading yt-dlp's `--flat-playlist -J` output (ADR 0008).
-import { isHttpUrl } from '../../shared/url.ts'
+import { isLinkablePlaylistId } from '../../shared/names.ts'
+import { isHttpUrl, isYoutubeUrl } from '../../shared/url.ts'
 
 export interface VideoInfo {
   kind: 'video'
@@ -31,6 +32,8 @@ export interface PlaylistInfo {
   uploader: string | null
   channel: string | null
   webpageUrl: string
+  /** A YouTube playlist a folder can be linked to (ADR 0016). */
+  linkable: boolean
   entries: EntryInfo[]
 }
 
@@ -119,13 +122,16 @@ function parsePlaylist(info: Json, url: string): PlaylistInfo {
         : 'This playlist has no videos.',
     )
   }
+  const playlistId = stringOrNull(info.id) ?? 'unknown'
+  const webpageUrl = stringOrNull(info.webpage_url) ?? url
   return {
     kind: 'playlist',
-    playlistId: stringOrNull(info.id) ?? 'unknown',
+    playlistId,
     title: stringOrNull(info.title),
     uploader,
     channel,
-    webpageUrl: stringOrNull(info.webpage_url) ?? url,
+    webpageUrl,
+    linkable: isYoutubeUrl(webpageUrl) && isLinkablePlaylistId(playlistId),
     entries,
   }
 }

@@ -6,6 +6,7 @@ import {
   filesToMove,
   filterFiles,
   resolveFolder,
+  resolveFolderChoice,
   sortFiles,
   sortFolderNames,
   totalSize,
@@ -131,5 +132,72 @@ describe('moving several files', () => {
     const inRoot = file('b.mp4', '2026-01-01T00:00:00Z')
     expect(filesToMove([inBlender, inRoot], 'blender', ['Blender'])).toEqual([inRoot])
     expect(filesToMove([inBlender, inRoot], null, ['Blender'])).toEqual([inBlender])
+  })
+})
+
+describe('resolveFolderChoice', () => {
+  const ID = 'PLav6Lh0OmQlT1T6r9dmtH1oSz7d0rCvGm'
+  const OTHER = 'PLx7Qm2aRd9cTzKpL0vB3nWfY8sHjE1uGo'
+  const folders = ['Blender', 'Mix', `Mix [${OTHER}]`, `Road trip [${OTHER}x]`, `Movies [${ID}]`]
+  const playlist = { playlistId: ID, linkable: true }
+
+  it('treats an empty field as no folder', () => {
+    expect(resolveFolderChoice('  ', null, folders)).toEqual({ kind: 'root' })
+  })
+
+  it('keeps a picked folder apart from one with the same label', () => {
+    expect(resolveFolderChoice('Mix', `Mix [${OTHER}]`, folders)).toMatchObject({
+      kind: 'existing',
+      name: `Mix [${OTHER}]`,
+    })
+    expect(resolveFolderChoice('Mix', null, folders)).toMatchObject({ name: 'Mix' })
+  })
+
+  it('outside a playlist, matches a label when no on-disk name does', () => {
+    expect(resolveFolderChoice('road TRIP', null, folders)).toMatchObject({
+      kind: 'existing',
+      name: `Road trip [${OTHER}x]`,
+    })
+    expect(resolveFolderChoice('Shorts', null, folders)).toEqual({
+      kind: 'new',
+      name: 'Shorts',
+      playlistId: null,
+    })
+  })
+
+  it("for a playlist, matches only its own linked folder's label and links new folders", () => {
+    expect(resolveFolderChoice('movies', null, folders, playlist)).toMatchObject({
+      kind: 'existing',
+      name: `Movies [${ID}]`,
+      playlistId: ID,
+    })
+    const unlinked = folders.filter((name) => !name.includes(ID))
+    expect(resolveFolderChoice('Road trip', null, unlinked, playlist)).toEqual({
+      kind: 'new',
+      name: `Road trip [${ID}]`,
+      playlistId: ID,
+    })
+    expect(resolveFolderChoice('Blender', null, unlinked, playlist)).toMatchObject({
+      kind: 'existing',
+      name: 'Blender',
+      playlistId: null,
+    })
+  })
+
+  it('leaves a new folder unlinked when the playlist is linked elsewhere or not linkable', () => {
+    expect(resolveFolderChoice('Shorts', null, folders, playlist)).toEqual({
+      kind: 'new',
+      name: 'Shorts',
+      playlistId: null,
+    })
+    expect(
+      resolveFolderChoice('Shorts', null, ['Blender'], { playlistId: 'UCfake', linkable: false }),
+    ).toEqual({ kind: 'new', name: 'Shorts', playlistId: null })
+  })
+
+  it('shows a linked folder by its label in a path', () => {
+    expect(displayPath({ folder: `Movies [${ID}]`, name: 'Sintel [abc].mp4' })).toBe(
+      'Movies / Sintel [abc].mp4',
+    )
   })
 })

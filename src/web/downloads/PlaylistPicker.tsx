@@ -21,11 +21,24 @@ import {
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import { MAX_BATCH_JOBS, type PlaylistEntry, type PlaylistProbe } from '../../shared/api.ts'
+import { folderLabel } from '../../shared/names.ts'
 import { FolderInput } from '../components/FolderInput.tsx'
 import { SuffixInput } from '../components/SuffixInput.tsx'
-import { useCreateJobs } from '../data/queries.ts'
+import { useCreateJobs, useFolders } from '../data/queries.ts'
 import { formatDuration } from '../lib/format.ts'
-import { displayPath, isOnlyDots } from '../lib/library.ts'
+import {
+  choiceFolder,
+  displayPath,
+  type FolderChoice,
+  isOnlyDots,
+  resolveFolderChoice,
+} from '../lib/library.ts'
+
+/** A row's own folder field: its text and the folder last picked from the list. */
+interface RowFolder {
+  value: string
+  picked: string | null
+}
 
 const isSelectable = (entry: PlaylistEntry) => !entry.existingFile && !entry.unavailable
 
@@ -40,26 +53,40 @@ export function playlistCounts(playlist: PlaylistProbe) {
 /**
  * The videos of a pasted playlist (ADR 0008): new videos start ticked, up to one batch's worth;
  * videos already in the library and unavailable ones are shown but can't be picked. Each video
- * goes to the batch `folder` unless its row picks another (ADR 0015). The parent remounts it per
- * URL.
+ * goes to the batch `folder` (on-disk; null is no folder) unless its row picks another (ADR 0015).
+ * The parent remounts it per URL.
  */
 export function PlaylistPicker(props: {
   playlist: PlaylistProbe
-  folder: string
+  folder: string | null
+  /** The batch folder field's text, checked for names the server rejects. */
+  folderText: string
+  /** What the batch folder field resolves to, for rows that follow it. */
+  folderChoice: FolderChoice
   onQueued: () => void
 }) {
   const { playlist, folder: batchFolder, onQueued } = props
+  const folderNames = (useFolders().data?.folders ?? []).map((folder) => folder.name)
   const selectable = playlist.entries.filter(isSelectable)
   const firstBatch = selectable.slice(0, MAX_BATCH_JOBS).map((entry) => entry.videoId)
   const [selected, setSelected] = useState(() => new Set(firstBatch))
   const [names, setNames] = useState<Record<string, string>>({})
-  const [folders, setFolders] = useState<Record<string, string>>({})
+  const [folders, setFolders] = useState<Record<string, RowFolder>>({})
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set())
   const [submitted, setSubmitted] = useState<PlaylistEntry[]>([])
   const createJobs = useCreateJobs()
 
   const nameOf = (entry: PlaylistEntry) => names[entry.videoId] ?? entry.suggestedName
-  const folderOf = (entry: PlaylistEntry) => folders[entry.videoId] ?? batchFolder
+  const rowFolder = (entry: PlaylistEntry) => folders[entry.videoId]
+  const folderOf = (entry: PlaylistEntry) => {
+    const own = rowFolder(entry)
+    // The batch field's text in a row means the batch folder, which may not exist yet.
+    if (!own || (own.picked === null && own.value.trim() === props.folderText.trim())) {
+      return batchFolder
+    }
+    return choiceFolder(resolveFolderChoice(own.value, own.picked, folderNames))
+  }
+  const folderTextOf = (entry: PlaylistEntry) => rowFolder(entry)?.value ?? props.folderText
   const allSelected =
     firstBatch.length > 0 &&
     selected.size === firstBatch.length &&
@@ -67,7 +94,7 @@ export function PlaylistPicker(props: {
   const tooMany = selected.size > MAX_BATCH_JOBS
   const badName = playlist.entries.some(
     (entry) =>
-      selected.has(entry.videoId) && (isOnlyDots(nameOf(entry)) || isOnlyDots(folderOf(entry))),
+      selected.has(entry.videoId) && (isOnlyDots(nameOf(entry)) || isOnlyDots(folderTextOf(entry))),
   )
   const selectAllLabel =
     selectable.length > MAX_BATCH_JOBS
@@ -91,7 +118,7 @@ export function PlaylistPicker(props: {
       // As for a single video (ADR 0007): only a changed, non-empty name is sent.
       const customName = name === '' || name === entry.suggestedName ? undefined : name
       // Always sent: the preview already gave the folder, so the probe needn't pick one.
-      return { url: entry.url, customName, folder: folderOf(entry).trim() || null }
+      return { url: entry.url, customName, folder: folderOf(entry) }
     })
     createJobs.mutate({ playlistTitle: playlist.title ?? undefined, jobs }, { onSuccess: onQueued })
   }
@@ -125,6 +152,9 @@ export function PlaylistPicker(props: {
               onName={(name) => setNames((current) => ({ ...current, [entry.videoId]: name }))}
               batchFolder={batchFolder}
               folder={folderOf(entry)}
+              rowFolder={rowFolder(entry) ?? null}
+              batchText={props.folderText}
+              batchChoice={props.folderChoice}
               onFolder={(folder) =>
                 setFolders((current) => {
                   const { [entry.videoId]: _, ...others } = current
@@ -176,10 +206,15 @@ interface EntryRowProps {
   onCheck: (on: boolean) => void
   name: string
   onName: (name: string) => void
-  batchFolder: string
-  folder: string
+  /** On-disk folders; null is outside any folder. */
+  batchFolder: string | null
+  folder: string | null
+  /** The row's own folder field, or null while it follows the batch. */
+  rowFolder: RowFolder | null
+  batchText: string
+  batchChoice: FolderChoice
   /** null puts the row back in the batch folder. */
-  onFolder: (folder: string | null) => void
+  onFolder: (folder: RowFolder | null) => void
   editing: boolean
   onEdit: () => void
 }
@@ -188,7 +223,7 @@ function EntryRow(props: EntryRowProps) {
   const { entry, checked, name } = props
   const selectable = isSelectable(entry)
   const title = entry.title ?? entry.videoId
-  const ownFolder = props.folder.trim() !== props.batchFolder.trim()
+  const ownFolder = props.folder !== props.batchFolder
   const edited = name !== entry.suggestedName || ownFolder
   const duration = entry.durationSec != null ? formatDuration(entry.durationSec) : null
   const showEditor = props.editing && selectable
@@ -268,10 +303,10 @@ function SecondLine(props: EntryRowProps & { duration: string | null }) {
     <Group gap={4} wrap="nowrap">
       <Text fz="xs" c="gray.7" truncate>
         {narrowDuration}
-        {props.folder.trim() !== props.batchFolder.trim() && (
+        {props.folder !== props.batchFolder && (
           <Text span fz="xs" c="blue.9">
             <IconFolder size={12} style={{ verticalAlign: -1, marginRight: 3 }} aria-hidden />
-            {props.folder.trim() || 'No folder'} /{' '}
+            {props.folder === null ? 'No folder' : folderLabel(props.folder)} /{' '}
           </Text>
         )}
         {name.trim() || entry.suggestedName}
@@ -300,12 +335,14 @@ function NameEditor(props: EntryRowProps) {
     <Stack gap={6} mt={6} pl={{ base: 0, sm: 108 }}>
       <FolderInput
         ariaLabel={`Folder for ${title}`}
-        value={props.folder}
-        onChange={props.onFolder}
-        edited={props.folder.trim() !== props.batchFolder.trim()}
+        value={props.rowFolder?.value ?? props.batchText}
+        picked={props.rowFolder ? props.rowFolder.picked : props.batchFolder}
+        choice={props.folder === props.batchFolder ? props.batchChoice : undefined}
+        onChange={(value, picked) => props.onFolder({ value, picked })}
+        edited={props.folder !== props.batchFolder}
         onReset={() => props.onFolder(null)}
         resetLabel="Use the playlist's folder"
-        error={isOnlyDots(props.folder) && "The folder name can't be only dots."}
+        error={isOnlyDots(props.rowFolder?.value ?? '') && "The folder name can't be only dots."}
       />
       <SuffixInput
         id={`playlist-name-${entry.videoId}`}

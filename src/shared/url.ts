@@ -15,6 +15,14 @@ const YOUTUBE_HOSTS = new Set([
   'youtu.be',
 ])
 
+export function isYoutubeUrl(value: string): boolean {
+  try {
+    return YOUTUBE_HOSTS.has(new URL(value).hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
 /**
  * The playlist behind a YouTube video link opened from a playlist (`watch?v=…&list=…`), else
  * null. Mixes (`RD…`) are left out: they are generated per viewer and effectively endless.

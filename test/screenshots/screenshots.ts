@@ -114,6 +114,26 @@ async function captureLibrary(page: Page, url: string): Promise<void> {
   })
 }
 
+/** A playlist-linked folder just after checking it for new videos (ADR 0016). */
+async function captureLinkedFolder(page: Page, url: string): Promise<void> {
+  await openApp(page, `${url}#/library`)
+  await page
+    .getByRole('navigation', { name: 'Folders' })
+    .getByRole('button', { name: /^Blender Conference 2026/ })
+    .click()
+  await page.clock.runFor(500)
+  await page.getByRole('button', { name: 'Check for new videos' }).click()
+  await page.clock.runFor(1_500)
+  await page.getByText(/^Queued 2 new videos/).waitFor()
+  await waitForImages(page)
+
+  await page.screenshot({
+    path: `${outputDir}linked-folder.jpg`,
+    quality: 85,
+    animations: 'disabled',
+  })
+}
+
 async function capturePlayer(page: Page, url: string): Promise<void> {
   // Taller than the other shots, so the modal with its details expanded fits without scrolling.
   await page.setViewportSize({ width: VIEWPORT.width, height: 960 })
@@ -285,6 +305,7 @@ async function main(): Promise<void> {
     await captureDownloads(await context.newPage(), url)
     await capturePlaylist(await context.newPage(), url)
     await captureLibrary(await context.newPage(), url)
+    await captureLinkedFolder(await context.newPage(), url)
     await capturePlayer(await context.newPage(), url)
     await captureDemo(browser, url)
   } finally {

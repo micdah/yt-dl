@@ -174,7 +174,8 @@ interface PlaylistProbe {
   playlistId: string
   title: string | null
   uploader: string | null // uploader, else channel
-  suggestedFolder: string | null // the playlist uploader's folder, for the whole batch (ADR 0015)
+  linkable: boolean // a YouTube playlist a folder can be linked to (ADR 0016)
+  suggestedFolder: string | null // for the whole batch: the folder linked to this playlist, else a new one named after it, linked when `linkable` (ADR 0016)
   entries: PlaylistEntry[] // in playlist order, without duplicates or nested lists
 }
 
@@ -303,6 +304,8 @@ Deletes the file, its index row and its thumbnail. `204`, or `404 not_found`.
 
 One level of folders inside the download folder (ADR 0015). In paths, `:folder` is the folder name, URL-encoded with `encodeURIComponent`, and goes through the ADR 0011 path checks; a folder that fails them is `404 not_found`. Names in requests are sanitised like file names (ADR 0007) and compared case-insensitively. Every change bumps `libraryRev`.
 
+A folder whose name ends with ` [<playlistId>]` is linked to that YouTube playlist (ADR 0016). The API always uses the full name; clients show the label before the suffix. Linking, unlinking and renaming a linked folder are plain renames.
+
 ```ts
 interface LibraryFolder {
   name: string
@@ -324,11 +327,26 @@ interface FolderRequest {
 
 ### `POST /api/folders`
 
-Creates an empty folder from `FolderRequest`. `201` with the `LibraryFolder`. `400 invalid_name`, or `409 conflict` when any entry already has that name.
+Creates an empty folder from `FolderRequest`. `201` with the `LibraryFolder`. `400 invalid_name`, or `409 conflict` when any entry already has that name or another folder is already linked to the name's playlist.
 
 ### `PATCH /api/folders/:folder`
 
-Renames the folder to `FolderRequest.name`; the files inside keep their names, index rows and thumbnails. A case-only rename works. `200` with the `LibraryFolder`. `400 invalid_name`, `404 not_found`, or `409 conflict` when another entry has that name: folders are never merged.
+Renames the folder to `FolderRequest.name`; the files inside keep their names, index rows and thumbnails. A case-only rename works. `200` with the `LibraryFolder`. `400 invalid_name`, `404 not_found`, or `409 conflict` when another entry has that name (folders are never merged) or another folder is already linked to the new name's playlist.
+
+### `POST /api/folders/:folder/check`
+
+Checks a playlist-linked folder for new videos (ADR 0016). The server probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job. No body.
+
+```ts
+interface CheckFolderResponse {
+  playlistTitle: string | null
+  queued: Job[] // in playlist order; empty when there is nothing new
+  pending: number // new videos left out because their job hasn't finished
+  remaining: number // new videos beyond one batch (MAX_BATCH_JOBS), for a later check
+}
+```
+
+`200` with `CheckFolderResponse`. `404 not_found`, `400 invalid_request` when the folder isn't linked, or `422 probe_failed` with yt-dlp's `ERROR:` line. A check already running for the folder is joined.
 
 ### `DELETE /api/folders/:folder`
 

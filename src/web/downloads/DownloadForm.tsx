@@ -52,7 +52,7 @@ export function DownloadForm() {
   function submit(event: FormEvent) {
     event.preventDefault()
     // A playlist is submitted by its picker; Enter in the URL field does nothing then.
-    if (!urlIsValid || playlist || video?.existingFile || isOnlyDots(folder.folder)) return
+    if (!urlIsValid || playlist || video?.existingFile || isOnlyDots(folder.value)) return
     const submitted = trimmedUrl
     createJob.mutate(
       { url: submitted, customName: suggestion.customName, folder: folder.request },
@@ -102,11 +102,13 @@ export function DownloadForm() {
         )}
         {playlist ? (
           <>
-            <FolderField state={folder} playlist />
+            <FolderField state={folder} />
             <PlaylistPicker
               key={trimmedUrl}
               playlist={playlist}
               folder={folder.folder}
+              folderText={folder.value}
+              folderChoice={folder.choice}
               onQueued={() => clearUrl(trimmedUrl)}
             />
           </>
@@ -155,7 +157,7 @@ export function DownloadForm() {
                 type="submit"
                 size="md"
                 leftSection={<IconDownload size={18} />}
-                disabled={!urlIsValid || Boolean(video?.existingFile) || isOnlyDots(folder.folder)}
+                disabled={!urlIsValid || Boolean(video?.existingFile) || isOnlyDots(folder.value)}
                 loading={createJob.isPending}
               >
                 Download

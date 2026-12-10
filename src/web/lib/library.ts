@@ -1,4 +1,5 @@
 import type { FileRef, LibraryFile } from '../../shared/api.ts'
+import { folderLabel, linkedFolderName, splitPlaylistSuffix } from '../../shared/names.ts'
 
 export type LibrarySort = 'name-asc' | 'name-desc' | 'newest' | 'oldest'
 
@@ -45,9 +46,9 @@ export function isOnlyDots(name: string): boolean {
   return name.trim() !== '' && name.replace(/^[\s.]+|[\s.]+$/g, '') === ''
 }
 
-/** A library file as people read it: its folder, a slash, then its name. */
+/** A library file as people read it: its folder's label, a slash, then its name. */
 export function displayPath(file: FileRef): string {
-  return file.folder === null ? file.name : `${file.folder} / ${file.name}`
+  return file.folder === null ? file.name : `${folderLabel(file.folder)} / ${file.name}`
 }
 
 /** Identifies a file across folders, since a name is only unique within its folder (ADR 0015). */
@@ -77,4 +78,62 @@ export function filesToMove(
 ): LibraryFile[] {
   const resolved = resolveFolder(target, folders)
   return files.filter((file) => file.folder !== resolved)
+}
+
+/** The playlist a folder field is filled in for (ADR 0016). */
+export interface PlaylistLink {
+  playlistId: string
+  linkable: boolean
+}
+
+/** What a folder field saves into: no folder, an existing folder, or a new one (on-disk names). */
+export type FolderChoice =
+  | { kind: 'root' }
+  | { kind: 'existing' | 'new'; name: string; playlistId: string | null }
+
+/**
+ * Resolves a folder field (ADR 0015, 0016). `picked` is the folder last picked from the list, so
+ * folders shown with the same label stay apart. Typed text matches an on-disk name, exactly or by
+ * case, then a label: for a playlist only the folder linked to it, which a new name is linked to
+ * unless another folder already is; elsewhere the first folder by name with that label.
+ */
+export function resolveFolderChoice(
+  text: string,
+  picked: string | null,
+  folders: readonly string[],
+  playlist?: PlaylistLink,
+): FolderChoice {
+  const typed = text.trim()
+  if (typed === '') return { kind: 'root' }
+  const existing = (name: string): FolderChoice => ({
+    kind: 'existing',
+    name,
+    playlistId: splitPlaylistSuffix(name).playlistId,
+  })
+  if (picked !== null && folders.includes(picked) && folderLabel(picked) === typed) {
+    return existing(picked)
+  }
+  const onDisk =
+    folders.find((name) => name === typed) ?? folders.find((name) => sameName(name, typed))
+  if (onDisk) return existing(onDisk)
+  const byLabel = sortFolderNames(folders).filter((name) => sameName(folderLabel(name), typed))
+  if (!playlist) {
+    const [first] = byLabel
+    return first ? existing(first) : { kind: 'new', name: typed, playlistId: null }
+  }
+  const linkedTo = (name: string) => splitPlaylistSuffix(name).playlistId === playlist.playlistId
+  const linked = byLabel.find(linkedTo)
+  if (linked) return existing(linked)
+  return playlist.linkable && !folders.some(linkedTo)
+    ? {
+        kind: 'new',
+        name: linkedFolderName(typed, playlist.playlistId),
+        playlistId: playlist.playlistId,
+      }
+    : { kind: 'new', name: typed, playlistId: null }
+}
+
+/** The on-disk folder a choice saves into; null for no folder. */
+export function choiceFolder(choice: FolderChoice): string | null {
+  return choice.kind === 'root' ? null : choice.name
 }

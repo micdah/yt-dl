@@ -16,21 +16,22 @@ A flat download directory gets hard to browse once it holds many files. People w
 
 **Folder names**
 
-- Folder names go through the ADR 0007 sanitiser with a budget of 100 UTF-8 bytes, without the dash rewriting used for uploaders in file names.
+- Folder names go through the ADR 0007 sanitiser with a budget of 100 UTF-8 bytes, without the dash rewriting used for uploaders in file names. A playlist link's ` [<id>]` is kept whole (ADR 0016).
+- A name ending in a playlist link is shown by its label alone (ADR 0016). Everything below that names a folder in the UI shows its label.
 - Folder names are unique case-insensitively, as on the share. Creating or saving into a name that matches an existing folder by case only uses the existing folder's spelling. The file, the index row and the job all use that on-disk spelling, so a rescan matches them. A case-sensitive volume can hold folders that differ only by case (made outside the app); then an exact spelling wins, otherwise the first by name.
 - A file or other non-folder entry holding the name blocks it: creating or moving into it is a conflict, and a download into it fails.
 - Folders are sorted by name wherever they are listed: case-insensitively, with numbers compared by value, the same collation the file sort uses (ADR 0010).
 
 **Downloads**
 
-- A download goes into the uploader's folder by default: the probe's `uploader`, else `channel`, sanitised as above. With neither, it goes to the root.
+- A single video goes into the uploader's folder by default: the probe's `uploader`, else `channel`, sanitised as above. With neither, it goes to the root. A playlist's default is in ADR 0016.
 - **Single video:** the form's Folder field shows the preview's `suggestedFolder`.
   - It resets on every URL change.
   - An edit made before the preview arrives is kept when the preview arrives.
   - An empty field means the root.
   - The client sends `folder` only when the user edited the field: to a value other than the suggestion, or at all while no suggestion has arrived. Otherwise the job's own probe picks the uploader's folder, which also covers pressing Download before the preview arrives.
   - A name that is only dots is flagged on the field and blocks the download, here and in the playlist picker.
-- **Playlist:** one Folder field for the batch, prefilled with the playlist's uploader (`uploader`, else `channel`).
+- **Playlist:** one Folder field for the batch, prefilled with the folder linked to the playlist, else a new folder named after the playlist (ADR 0016).
   - Each row's edit button opens a folder field above its name field, so a single video can go elsewhere. A reset puts the row back in the batch folder.
   - Every job of the batch is sent with its folder, since the preview already decided it.
 - Retry keeps a chosen folder. A folder left to the server is picked again by the retried job's probe.
@@ -56,7 +57,7 @@ A flat download directory gets hard to browse once it holds many files. People w
 **Library UI**
 
 - A folder column on the left lists "All folders" and "No folder", then a divider, then every folder with its file count, empty folders included.
-- Each folder row has a menu with Rename and Delete. Delete is disabled, with the reason shown, while the folder isn't empty. New folder sits in the column header.
+- Each folder row has a menu with Rename and Delete, plus the playlist-link actions of ADR 0016. Delete is disabled, with the reason shown, while the folder isn't empty. New folder sits in the column header.
 - The selected folder is kept in the URL hash, so reload, Back and links keep it:
   - `#/library` is every file;
   - `#/library/no-folder` is the root;

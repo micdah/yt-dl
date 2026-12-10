@@ -67,6 +67,7 @@ describe('parseProbe', () => {
       uploader: 'List Owner',
       channel: 'List Channel',
       webpageUrl: URL,
+      linkable: false,
       entries: [
         {
           videoId: 'a1',
@@ -80,6 +81,17 @@ describe('parseProbe', () => {
         },
       ],
     })
+  })
+
+  it('marks YouTube playlists as linkable to a folder', () => {
+    const id = 'PLav6Lh0OmQlT1T6r9dmtH1oSz7d0rCvGm'
+    const at = (webpageUrl: string, playlistId = id) =>
+      parsePlaylist(playlist([entry('a1')], { id: playlistId, webpage_url: webpageUrl })).linkable
+    expect(at(`https://www.youtube.com/playlist?list=${id}`)).toBe(true)
+    expect(at('https://www.youtube.com/@BlenderStudio/videos', 'UCz75RVbH8q4ifAJ9t9q3Lyg')).toBe(
+      false,
+    )
+    expect(at(`https://vimeo.com/showcase/${id}`)).toBe(false)
   })
 
   it("falls back to the playlist's uploader for entries without one (channel tabs)", () => {

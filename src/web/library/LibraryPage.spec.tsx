@@ -61,15 +61,15 @@ describe('LibraryPage', () => {
 
   it('filters by name and clears the filter', async () => {
     const { user } = await setup()
-    expect(screen.getByText('10 files · 9.8 GB')).toBeInTheDocument()
+    expect(screen.getByText('12 files · 11.1 GB')).toBeInTheDocument()
 
     await user.type(screen.getByLabelText('Filter by file name'), 'zoo')
     expect(tileNames()).toEqual(['jawed - Me at the zoo [jNQXAC9IVRw].mp4'])
-    expect(screen.getByText('1 of 10 files · 953 MB')).toBeInTheDocument()
+    expect(screen.getByText('1 of 12 files · 953 MB')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Clear filter' }))
-    expect(tileNames()).toHaveLength(10)
-    expect(screen.getByText('10 files · 9.8 GB')).toBeInTheDocument()
+    expect(tileNames()).toHaveLength(12)
+    expect(screen.getByText('12 files · 11.1 GB')).toBeInTheDocument()
   })
 
   it('renames a file, keeping the protected suffix', async () => {
@@ -115,7 +115,7 @@ describe('LibraryPage', () => {
     await waitFor(() =>
       expect(screen.queryByRole('article', { name: SINTEL })).not.toBeInTheDocument(),
     )
-    expect(tileNames()).toHaveLength(9)
+    expect(tileNames()).toHaveLength(11)
   })
 
   it('shows resolution and codecs on tiles, and the extension when a file has no details', async () => {
@@ -182,9 +182,10 @@ describe('LibraryPage', () => {
         .map((button) => button.textContent)
         .filter((text) => text && /\d$/.test(text))
       expect(names).toEqual([
-        'All folders10',
+        'All folders12',
         'No folder3',
         'Blender5',
+        'Blender Conference 20262',
         'Blender Studio1',
         'Family1',
         'Watch later0',
@@ -209,7 +210,7 @@ describe('LibraryPage', () => {
       await user.click(row(/^Blender5/))
       expect(tileNames()).toHaveLength(5)
       expect(window.location.hash).toBe('#/library/folder/Blender')
-      expect(screen.getByText(/^5 of 10 files · /)).toBeInTheDocument()
+      expect(screen.getByText(/^5 of 12 files · /)).toBeInTheDocument()
 
       await user.click(row(/^No folder/))
       expect(tileNames()).toEqual([
@@ -231,7 +232,7 @@ describe('LibraryPage', () => {
       window.location.hash = '#/library/folder/Gone'
       renderWithProviders(<LibraryPage />, createMockClient({ seed: true }))
       await waitFor(() => expect(window.location.hash).toBe('#/library'))
-      await waitFor(() => expect(tileNames()).toHaveLength(10))
+      await waitFor(() => expect(tileNames()).toHaveLength(12))
     })
 
     it('moves a file into a new folder', async () => {
@@ -364,9 +365,9 @@ describe('LibraryPage', () => {
       await user.click(checkbox(SINTEL))
 
       expect(within(bar()).getByText('“blender”')).toBeInTheDocument()
-      await user.click(within(bar()).getByRole('button', { name: 'Select all 6' }))
-      expect(within(bar()).getByText('6 selected')).toBeInTheDocument()
-      expect(within(bar()).getByText('All 6 shown')).toBeInTheDocument()
+      await user.click(within(bar()).getByRole('button', { name: 'Select all 8' }))
+      expect(within(bar()).getByText('8 selected')).toBeInTheDocument()
+      expect(within(bar()).getByText('All 8 shown')).toBeInTheDocument()
     })
 
     it('clears the selection with Escape, the clear button and a folder change', async () => {
@@ -388,10 +389,10 @@ describe('LibraryPage', () => {
     it('selects every shown file with Ctrl+A and opens Delete with the Delete key', async () => {
       const { user } = await setup()
       await user.keyboard('{Control>}a{/Control}')
-      expect(within(bar()).getByText('10 selected')).toBeInTheDocument()
+      expect(within(bar()).getByText('12 selected')).toBeInTheDocument()
 
       await user.keyboard('{Delete}')
-      expect(await screen.findByRole('dialog', { name: 'Delete 10 files?' })).toBeInTheDocument()
+      expect(await screen.findByRole('dialog', { name: 'Delete 12 files?' })).toBeInTheDocument()
     })
 
     it('starts selecting from the card menu', async () => {
@@ -447,7 +448,7 @@ describe('LibraryPage', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Delete 2 files' }))
 
       expect(await screen.findByText('Deleted 2 files.')).toBeInTheDocument()
-      expect(tileNames()).toHaveLength(8)
+      expect(tileNames()).toHaveLength(10)
       expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
     })
 
@@ -593,6 +594,85 @@ describe('LibraryPage', () => {
 
       touch(card(names[2] as string), 'pointerdown')
       expect(await screen.findByText('3 selected')).toBeInTheDocument()
+    })
+  })
+
+  describe('playlist-linked folders', () => {
+    const LINKED = 'Blender Conference 2026 [PLblenderConference2026]'
+    const folders = () => screen.getByRole('navigation', { name: 'Folders' })
+    const row = (name: RegExp) => within(folders()).getByRole('button', { name })
+    const menuOf = async (user: ReturnType<typeof userEvent.setup>, label: string) =>
+      user.click(within(folders()).getByRole('button', { name: `Actions for folder ${label}` }))
+
+    it('shows a linked folder by its label and checks it for new videos', async () => {
+      const { user, client } = await setup()
+      const checkFolder = vi.spyOn(client, 'checkFolder')
+      await user.click(row(/^Blender Conference 20262/))
+      expect(window.location.hash).toBe(`#/library/folder/${encodeURIComponent(LINKED)}`)
+      expect(screen.getByText('Linked to a YouTube playlist ·')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Check for new videos' }))
+      expect(
+        await screen.findByText(/^Queued 2 new videos into “Blender Conference 2026”\./),
+      ).toBeInTheDocument()
+      expect(checkFolder).toHaveBeenCalledWith(LINKED)
+
+      await menuOf(user, 'Blender Conference 2026 (linked to a playlist)')
+      await user.click(await screen.findByRole('menuitem', { name: 'Check for new videos' }))
+      expect(
+        await screen.findByText(/^No new videos for “Blender Conference 2026”\. 2 videos/),
+      ).toBeInTheDocument()
+    })
+
+    it('unlinks a folder, with an undo, unless its label is taken', async () => {
+      const { user, client } = await setup()
+      await menuOf(user, 'Blender Conference 2026 (linked to a playlist)')
+      await user.click(await screen.findByRole('menuitem', { name: 'Unlink from playlist' }))
+      expect(await screen.findByText(/is no longer linked to its playlist/)).toBeInTheDocument()
+      await waitFor(async () =>
+        expect((await client.listFolders()).folders.map((f) => f.name)).toContain(
+          'Blender Conference 2026',
+        ),
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Undo' }))
+      await waitFor(async () =>
+        expect((await client.listFolders()).folders.map((f) => f.name)).toContain(LINKED),
+      )
+
+      await client.createFolder('Blender Conference 2026')
+      await user.click(screen.getByRole('button', { name: 'Rescan download folder' }))
+      await waitFor(() => expect(row(/^Blender Conference 20260/)).toBeInTheDocument())
+      await menuOf(user, 'Blender Conference 2026 (linked to a playlist)')
+      expect(await screen.findByRole('menuitem', { name: 'Unlink from playlist' })).toBeDisabled()
+      expect(screen.getByText(/Another folder is called “Blender Conference 2026”/)).toBeVisible()
+    })
+
+    it('links a plain folder to a playlist, refusing one linked elsewhere', async () => {
+      const { user, client } = await setup()
+      await menuOf(user, 'Family')
+      await user.click(await screen.findByRole('menuitem', { name: 'Link to playlist…' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Link “Family” to a playlist' })
+      const input = within(dialog).getByLabelText(/YouTube playlist link/)
+
+      await user.type(input, 'https://www.youtube.com/playlist?list=PLblenderConference2026')
+      expect(
+        await within(dialog).findByText(
+          'This playlist is already linked to “Blender Conference 2026”.',
+        ),
+      ).toBeInTheDocument()
+
+      await user.clear(input)
+      await user.type(input, 'https://www.youtube.com/playlist?list=PLblenderOpenMovies')
+      expect(await within(dialog).findByText('Blender Open Movies')).toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Link folder' }))
+
+      expect(
+        await screen.findByText(/“Family” is linked to “Blender Open Movies”/),
+      ).toBeInTheDocument()
+      expect((await client.listFolders()).folders.map((f) => f.name)).toContain(
+        'Family [PLblenderOpenMovies]',
+      )
     })
   })
 })

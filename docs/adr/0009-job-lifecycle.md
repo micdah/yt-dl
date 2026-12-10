@@ -10,7 +10,7 @@ Downloads run server-side, independent of the browser. They run in parallel up t
 
 - `skipped`: the video is already in the library (ADR 0007), found after the probe or at finalise. Nothing new is kept, and `folder` and `fileName` are those of the existing file.
 
-**Job fields:** id, url, customName?, playlistTitle? (set when the job was created from a playlist, ADR 0008), videoId and name (after probe), fileName (after finalise, or the existing file when skipped), folder and folderFromUploader (ADR 0015: the target folder, null for the root; when the request left it to the server, the probe sets it to the uploader's, and finalise sets the spelling found on disk), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt, finishedAt (done/skipped/failed).
+**Job fields:** id, url, customName?, playlistTitle? (set when the job was created from a playlist, ADR 0008, or by checking a playlist-linked folder, ADR 0016), videoId and name (after probe), fileName (after finalise, or the existing file when skipped), folder and folderFromUploader (ADR 0015: the target folder, null for the root; when the request left it to the server, the probe sets it to the uploader's, and finalise sets the spelling found on disk), sourceUrl, state, progress (bytes done/total, percent, speed, eta, current part `n/m`), error?, createdAt, updatedAt, finishedAt (done/skipped/failed).
 
 - **Concurrency:** at most `MAX_CONCURRENT` (default 3) jobs hold a slot, meaning `probing`, `downloading`, `processing` or `cancelling`. A slot is released only after the process `close` event. The rest wait FIFO as `queued`.
 - **Progress:**

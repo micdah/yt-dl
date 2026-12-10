@@ -229,4 +229,66 @@ describe('DownloadForm', () => {
       expect(folderInput()).toHaveValue('Early pick')
     })
   })
+
+  describe('playlist-linked folders', () => {
+    const NEW_LIST = 'https://www.youtube.com/playlist?list=PLnewList0000001'
+    const CONFERENCE = 'https://www.youtube.com/playlist?list=PLblenderConference2026'
+
+    function setupPlaylist() {
+      const client = createMockClient({ seed: true })
+      const createJobs = vi.spyOn(client, 'createJobs')
+      renderWithProviders(<DownloadForm />, client)
+      return { createJobs, user: userEvent.setup() }
+    }
+
+    const sentFolders = (spy: ReturnType<typeof setupPlaylist>['createJobs']) =>
+      new Set(spy.mock.calls[0]?.[0].jobs.map((job) => job.folder))
+
+    it('defaults to a new folder named after the playlist, linked to it', async () => {
+      const { user, createJobs } = setupPlaylist()
+      await user.click(urlInput())
+      await user.paste(NEW_LIST)
+      await waitFor(() => expect(folderInput()).toHaveValue('Blender Open Movies'))
+      expect(screen.getByText('New folder')).toBeInTheDocument()
+      expect(screen.getByText('Linked')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: /^Download \d+ videos$/ }))
+      await waitFor(() => expect(createJobs).toHaveBeenCalled())
+      expect(sentFolders(createJobs)).toEqual(new Set(['Blender Open Movies [PLnewList0000001]']))
+    })
+
+    it('links a new name too, but not an existing folder', async () => {
+      const { user, createJobs } = setupPlaylist()
+      await user.click(urlInput())
+      await user.paste(NEW_LIST)
+      await waitFor(() => expect(folderInput()).toHaveValue('Blender Open Movies'))
+
+      await user.clear(folderInput())
+      await user.type(folderInput(), 'Family')
+      expect(screen.queryByText('Linked')).toBeNull()
+      expect(screen.getByText(/An existing folder, so it isn’t linked/)).toBeInTheDocument()
+
+      await user.clear(folderInput())
+      await user.type(folderInput(), 'Films')
+      expect(screen.getByText('Linked')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /^Download \d+ videos$/ }))
+      await waitFor(() => expect(createJobs).toHaveBeenCalled())
+      expect(sentFolders(createJobs)).toEqual(new Set(['Films [PLnewList0000001]']))
+    })
+
+    it('defaults to the folder already linked to the playlist, shown by its label', async () => {
+      const { user, createJobs } = setupPlaylist()
+      await user.click(urlInput())
+      await user.paste(CONFERENCE)
+      await waitFor(() => expect(folderInput()).toHaveValue('Blender Conference 2026'))
+      expect(screen.getByText('This folder is linked to this playlist.', { exact: false }))
+      expect(screen.queryByText('New folder')).toBeNull()
+
+      await user.click(screen.getByRole('button', { name: /^Download \d+ videos?$/ }))
+      await waitFor(() => expect(createJobs).toHaveBeenCalled())
+      expect(sentFolders(createJobs)).toEqual(
+        new Set(['Blender Conference 2026 [PLblenderConference2026]']),
+      )
+    })
+  })
 })

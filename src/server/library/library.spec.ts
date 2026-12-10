@@ -508,6 +508,28 @@ describe('Library folders', () => {
     expect(await refs()).toEqual(['A/a.mp4', 'B/b.mp4'])
   })
 
+  it('links a playlist to one folder at most, and keeps the link on rename', async () => {
+    const id = 'PLav6Lh0OmQlT1T6r9dmtH1oSz7d0rCvGm'
+    await library.createFolder(`Movies [${id}]`)
+    await library.createFolder('Mix')
+    await expect(library.createFolder(`Other [${id}]`)).rejects.toMatchObject({
+      code: 'conflict',
+      message: 'This playlist is already linked to “Movies”.',
+    })
+    await expect(library.renameFolder('Mix', `Mix [${id}]`)).rejects.toMatchObject({
+      code: 'conflict',
+    })
+    expect(await library.renameFolder(`Movies [${id}]`, `Open movies [${id}]`)).toMatchObject({
+      name: `Open movies [${id}]`,
+    })
+    expect(await library.renameFolder(`Open movies [${id}]`, 'Open movies')).toMatchObject({
+      name: 'Open movies',
+    })
+    expect(await library.renameFolder('Mix', `Mix [${id}]`)).toMatchObject({
+      name: `Mix [${id}]`,
+    })
+  })
+
   it('deletes a folder only when nothing at all is in it', async () => {
     await putIn('Media', 'clip.mp4')
     await putIn('Extras', '.DS_Store')

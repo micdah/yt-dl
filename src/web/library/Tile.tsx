@@ -15,6 +15,8 @@ import {
 } from '@tabler/icons-react'
 import { type DragEvent, type MouseEvent, type PointerEvent, useRef, useState } from 'react'
 import type { LibraryFile } from '../../shared/api.ts'
+import { folderLabel, splitPlaylistSuffix } from '../../shared/names.ts'
+import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { useApi } from '../data/context.tsx'
 import { formatBytes, formatDate, formatDuration, isHttpUrl } from '../lib/format.ts'
 import { codecLabel, resolutionLabel, summaryVideo } from '../lib/media.ts'
@@ -180,8 +182,12 @@ export function Tile({
         <div className={classes.topScrim} />
         {showFolder && file.folder !== null && (
           <span className={classes.folder}>
-            <IconFolder size={13} aria-hidden />
-            <span>{file.folder}</span>
+            {splitPlaylistSuffix(file.folder).playlistId ? (
+              <IconFolderPlaylist size={13} aria-hidden />
+            ) : (
+              <IconFolder size={13} aria-hidden />
+            )}
+            <span>{folderLabel(file.folder)}</span>
           </span>
         )}
         <div className={classes.details}>

@@ -12,7 +12,13 @@ import {
 import { IconFolder, IconRefresh, IconX } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { CANCELLABLE_JOB_STATES, type Job, type JobState } from '../../shared/api.ts'
-import { splitIdSuffix, splitProtectedSuffix } from '../../shared/names.ts'
+import {
+  folderLabel,
+  splitIdSuffix,
+  splitPlaylistSuffix,
+  splitProtectedSuffix,
+} from '../../shared/names.ts'
+import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { useJobAction } from '../data/queries.ts'
 import { formatBytes, formatDuration, shortUrl } from '../lib/format.ts'
 import { libraryHref } from '../useRoute.ts'
@@ -125,7 +131,7 @@ function displayTitle(job: Job): string {
 
 function queuedFolder(job: Job): string {
   if (job.folderFromUploader) return "Into the uploader's folder"
-  return job.folder === null ? 'Outside any folder' : `Into “${job.folder}”`
+  return job.folder === null ? 'Outside any folder' : `Into “${folderLabel(job.folder)}”`
 }
 
 /** The Library, opened at the job's folder. */
@@ -150,8 +156,16 @@ function JobTitle({ job }: { job: Job }) {
     <Text fw={600} truncate style={{ flex: 1 }}>
       {job.folder !== null && (
         <Text span c="gray.7" fw={400}>
-          <IconFolder size={16} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden />
-          {job.folder} /{' '}
+          {splitPlaylistSuffix(job.folder).playlistId ? (
+            <IconFolderPlaylist
+              size={16}
+              style={{ verticalAlign: -2, marginRight: 4 }}
+              aria-hidden
+            />
+          ) : (
+            <IconFolder size={16} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden />
+          )}
+          {folderLabel(job.folder)} /{' '}
         </Text>
       )}
       {baseName}

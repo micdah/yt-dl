@@ -50,7 +50,7 @@ yt-dlp does not sanitise literal `-o` text (path traversal is possible) and expa
 
 **Collisions (library rename and move):** rejected with an error (ADR 0010, 0015), judged within the folder the file ends up in.
 
-**Folder names** use the same sanitiser with their own byte budget (ADR 0015).
+**Folder names** use the same sanitiser with their own byte budget (ADR 0015). A folder linked to a playlist ends with ` [<playlistId>]`, kept whole like a file's ` [<id>]` (ADR 0016).
 
 ## Consequences
 

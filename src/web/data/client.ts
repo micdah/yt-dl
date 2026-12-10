@@ -1,4 +1,5 @@
 import type {
+  CheckFolderResponse,
   CreateJobRequest,
   CreateJobsRequest,
   CreateJobsResponse,
@@ -32,6 +33,7 @@ export interface ApiClient {
   createFolder(name: string): Promise<LibraryFolder>
   renameFolder(folder: string, name: string): Promise<LibraryFolder>
   deleteFolder(folder: string): Promise<void>
+  checkFolder(folder: string): Promise<CheckFolderResponse>
   ytdlpStatus(): Promise<YtdlpStatus>
   updateYtdlp(): Promise<YtdlpStatus>
 }
@@ -99,6 +101,7 @@ export function createHttpClient(baseUrl = 'api'): ApiClient {
     createFolder: (name) => send('POST', '/folders', { name }),
     renameFolder: (folder, name) => send('PATCH', folderPath(folder), { name }),
     deleteFolder: (folder) => request(folderPath(folder), { method: 'DELETE' }),
+    checkFolder: (folder) => post(`${folderPath(folder)}/check`),
     ytdlpStatus: () => request('/ytdlp'),
     updateYtdlp: () => post('/ytdlp/update'),
   }

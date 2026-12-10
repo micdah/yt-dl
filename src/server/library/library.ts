@@ -5,10 +5,11 @@ import { mkdir, readdir, rename, rm, rmdir, stat, unlink } from 'node:fs/promise
 import { extname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FileRef, LibraryFile, LibraryFolder, LibraryResponse } from '../../shared/api.ts'
-import { splitIdSuffix, splitProtectedSuffix } from '../../shared/names.ts'
+import { splitIdSuffix, splitPlaylistSuffix, splitProtectedSuffix } from '../../shared/names.ts'
 import { AppError } from '../errors.ts'
 import {
   AUDIO_EXTENSIONS,
+  compareFolderNames,
   MEDIA_EXTENSIONS,
   pickFreeName,
   sanitiseBaseName,
@@ -282,6 +283,7 @@ export class Library {
       if (!wanted) throw new AppError('invalid_name', 'Enter a folder name.')
       const clash = await this.#rootEntry(wanted)
       if (clash) throw new AppError('conflict', `“${clash.name}” already exists.`)
+      await this.#rejectSecondLink(wanted, null)
       await this.#makeFolder(wanted)
       return { name: wanted, empty: true }
     })
@@ -300,6 +302,7 @@ export class Library {
         (entry) => entry !== folder && entry.toLowerCase() === wanted.toLowerCase(),
       )
       if (clash) throw new AppError('conflict', `“${clash}” already exists.`)
+      await this.#rejectSecondLink(wanted, folder)
       if (wanted.toLowerCase() === folder.toLowerCase()) {
         await this.#renameCaseOnly(this.#dir, folder, wanted)
       } else await rename(path, join(this.#dir, wanted))
@@ -628,6 +631,21 @@ export class Library {
   async #rootEntry(name: string): Promise<Dirent | null> {
     const entries = await readdir(this.#dir, { withFileTypes: true })
     return entries.find((entry) => entry.name.toLowerCase() === name.toLowerCase()) ?? null
+  }
+
+  /** A playlist is linked to one folder at most (ADR 0016); `except` is the folder being renamed. */
+  async #rejectSecondLink(name: string, except: string | null) {
+    const { playlistId } = splitPlaylistSuffix(name)
+    if (!playlistId) return
+    const other = (await this.#folderNames())
+      .sort(compareFolderNames)
+      .find((folder) => folder !== except && splitPlaylistSuffix(folder).playlistId === playlistId)
+    if (other) {
+      throw new AppError(
+        'conflict',
+        `This playlist is already linked to “${splitPlaylistSuffix(other).label}”.`,
+      )
+    }
   }
 
   async #makeFolder(name: string): Promise<string> {

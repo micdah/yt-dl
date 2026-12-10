@@ -17,3 +17,36 @@ export function splitProtectedSuffix(fileName: string): { baseName: string; suff
   const { base } = splitIdSuffix(fileName.slice(0, fileName.length - ext.length))
   return { baseName: base, suffix: fileName.slice(base.length) }
 }
+
+// Playlist-linked folders (ADR 0016): `<label> [<playlistId>]` on disk, shown as `<label>`.
+
+/** YouTube playlist ids a folder can be linked to; mixes (`RD…`) and private lists are left out. */
+const PLAYLIST_ID = /^(?:PL|OL|UU|FL)[A-Za-z0-9_-]{10,}$/
+const PLAYLIST_SUFFIX = / \[([A-Za-z0-9_-]+)\]$/
+
+export function isLinkablePlaylistId(id: string): boolean {
+  return PLAYLIST_ID.test(id)
+}
+
+/** Splits a folder name into the label people see and the playlist it is linked to, if any. */
+export function splitPlaylistSuffix(folder: string): { label: string; playlistId: string | null } {
+  const match = PLAYLIST_SUFFIX.exec(folder)
+  const playlistId = match?.[1]
+  if (!match || !playlistId || !isLinkablePlaylistId(playlistId) || match.index === 0) {
+    return { label: folder, playlistId: null }
+  }
+  return { label: folder.slice(0, match.index), playlistId }
+}
+
+/** The name a folder is shown by: its on-disk name without a playlist link. */
+export function folderLabel(folder: string): string {
+  return splitPlaylistSuffix(folder).label
+}
+
+export function linkedFolderName(label: string, playlistId: string): string {
+  return `${label} [${playlistId}]`
+}
+
+export function youtubePlaylistUrl(playlistId: string): string {
+  return `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`
+}

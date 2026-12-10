@@ -118,6 +118,9 @@ export interface PlaylistProbe {
   playlistId: string
   title: string | null
   uploader: string | null
+  /** A YouTube playlist a folder can be linked to (ADR 0016). */
+  linkable: boolean
+  /** The folder linked to this playlist, else a new one named after it (ADR 0016). */
   suggestedFolder: string | null
   entries: PlaylistEntry[]
 }
@@ -216,6 +219,17 @@ export interface FoldersResponse {
 
 export interface FolderRequest {
   name: string
+}
+
+/** The outcome of checking a playlist-linked folder for new videos (ADR 0016). */
+export interface CheckFolderResponse {
+  playlistTitle: string | null
+  /** Jobs created for the playlist's videos that aren't in the library yet. */
+  queued: Job[]
+  /** Videos left out because a job for them hasn't finished yet. */
+  pending: number
+  /** New videos beyond one batch (`MAX_BATCH_JOBS`), for a later check. */
+  remaining: number
 }
 
 export interface YtdlpStatus {
