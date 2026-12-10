@@ -1,0 +1,60 @@
+/* The selection bar stays in view while the grid scrolls under it. */
+.barSlot {
+  position: sticky;
+  top: var(--app-shell-header-offset, 60px);
+  z-index: 3;
+  margin-top: calc(-1 * var(--mantine-spacing-md));
+  padding-block: var(--mantine-spacing-md) 4px;
+  background: var(--mantine-color-gray-0);
+}
+
+/* Off screen but rendered, so the browser can snapshot it as the drag image. */
+.ghost {
+  position: fixed;
+  top: -1000px;
+  left: 0;
+  width: 132px;
+  height: 74px;
+  pointer-events: none;
+}
+
+.ghostCard {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 2px solid #fff;
+  border-radius: 6px;
+  background: var(--mantine-color-dark-6);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+}
+
+.ghostCard[data-layer="0"] {
+  z-index: 3;
+}
+
+.ghostCard[data-layer="1"] {
+  z-index: 2;
+  transform: translate(6px, -6px) rotate(3deg);
+}
+
+.ghostCard[data-layer="2"] {
+  z-index: 1;
+  transform: translate(12px, -12px) rotate(6deg);
+}
+
+.ghostCount {
+  position: absolute;
+  z-index: 4;
+  right: -14px;
+  top: -20px;
+  padding: 2px 8px;
+  border: 2px solid #fff;
+  border-radius: 99px;
+  background: var(--mantine-color-blue-8);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}

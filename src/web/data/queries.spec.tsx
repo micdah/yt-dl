@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { createMockClient } from '../../../test/support/mockClient.ts'
 import { Providers } from '../../../test/support/render.tsx'
-import { useJobs, useLibrary, useLibrarySync } from './queries.ts'
+import type { LibraryFile } from '../../shared/api.ts'
+import { forEachFile, useJobs, useLibrary, useLibrarySync } from './queries.ts'
 
 function setup() {
   const client = createMockClient()
@@ -46,5 +47,30 @@ describe('useLibrarySync', () => {
     await hook.result.current.jobs.refetch()
     await waitFor(() => expect(listLibrary).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(hook.result.current.library.data?.libraryRev).toBe(6))
+  })
+})
+
+describe('forEachFile', () => {
+  const file = (name: string) => ({ folder: null, name }) as LibraryFile
+
+  it('runs one file at a time, reporting progress and every failure with its reason', async () => {
+    const order: string[] = []
+    let running = 0
+    const progress: number[] = []
+    const result = await forEachFile(
+      [file('a'), file('b'), file('c')],
+      async ({ name }) => {
+        running += 1
+        expect(running).toBe(1)
+        order.push(name)
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        running -= 1
+        if (name === 'b') throw new Error('Name taken.')
+      },
+      (finished) => progress.push(finished),
+    )
+    expect(order).toEqual(['a', 'b', 'c'])
+    expect(progress).toEqual([1, 2, 3])
+    expect(result).toEqual({ done: 2, failed: [{ file: file('b'), message: 'Name taken.' }] })
   })
 })

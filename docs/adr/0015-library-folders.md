@@ -64,8 +64,11 @@ A flat download directory gets hard to browse once it holds many files. People w
 
   A selected folder that no longer exists falls back to every file. A finished or skipped job's "Show in Library" link opens its folder.
 - The column can be hidden. Each browser remembers whether it is hidden, and a toolbar button naming the current folder brings it back. Below the app's 48em breakpoint the column is a drawer, opened from that button.
-- In "All folders", each card shows its folder in a muted line under the title. The player title and job card titles are prefixed with `Folder /`.
-- Moving is a per-file action ("Move to folder…"). Its folder field works like the download form's: a new name creates the folder, and an empty field means no folder.
+- In "All folders", each card shows its folder on its thumbnail. The player title and job card titles are prefixed with `Folder /`.
+- Moving works on one file ("Move to folder…" in its menu) or on several selected files. Its folder field works like the download form's: a new name creates the folder, and an empty field means no folder.
+- **Selecting several files:** files can be selected one at a time, as a range, or as every file shown, and then moved or deleted together. The selection only ever holds files that are shown: Select all respects the folder and the search, switching folders clears it, and files that disappear leave it.
+  - Moving or deleting several files calls the per-file routes one file at a time, so each file is judged on its own, as a single move or delete is. A file that fails doesn't stop the rest. When the files came from the selection, the ones that failed stay selected; the move or delete dialog lists each with the server's reason.
+- **Drag and drop:** on wide screens where a mouse or trackpad is available, a file or the selection can be dragged onto a folder in the column, or onto "No folder", to move it there. This includes touch-first devices with a trackpad, like an iPad with a keyboard. A drag started by a finger is cancelled, because a long-press selects. Devices without a mouse or trackpad, and the folder drawer, have no dragging.
 
 ## Consequences
 
@@ -74,4 +77,4 @@ A flat download directory gets hard to browse once it holds many files. People w
 - Folder counts come from the files the library shows, so a folder holding only hidden or non-media files counts 0 but can't be deleted, and the UI explains why.
 - Nested content made outside the app is invisible to the app.
 - One copy per video applies across all folders, so a video can't be downloaded into a second folder. The existing file can be moved there instead.
-- Moving several files at once and drag-and-drop onto folders are not supported.
+- A move or delete of several files is not atomic: some files can succeed while others fail, and each file bumps `libraryRev` on its own (ADR 0003).

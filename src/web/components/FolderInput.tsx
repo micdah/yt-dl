@@ -11,9 +11,7 @@ import {
 import { IconArrowBackUp, IconFolder, IconFolderOff } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { useFolders } from '../data/queries.ts'
-import { sortFolderNames } from '../lib/library.ts'
-
-const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
+import { sameName, sortFolderNames } from '../lib/library.ts'
 
 /** Typing filters; a value that already names a folder lists them all, so the list stays browsable. */
 const folderFilter: OptionsFilter = ({ options, search }) => {
@@ -37,6 +35,7 @@ export interface FolderInputProps {
   onReset?: () => void
   resetLabel?: string
   autoFocus?: boolean
+  disabled?: boolean
 }
 
 /**
@@ -75,6 +74,7 @@ export function FolderInput(props: FolderInputProps) {
       value={props.value}
       onChange={props.onChange}
       autoFocus={props.autoFocus}
+      disabled={props.disabled}
       rightSectionWidth={(isNew ? 96 : 0) + (showReset ? 36 : 0) || undefined}
       rightSectionPointerEvents="all"
       rightSection={

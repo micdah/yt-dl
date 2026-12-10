@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { LibraryFile } from '../../shared/api.ts'
-import { displayPath, filterFiles, sortFiles, sortFolderNames, totalSize } from './library.ts'
+import {
+  displayPath,
+  fileKey,
+  filesToMove,
+  filterFiles,
+  resolveFolder,
+  sortFiles,
+  sortFolderNames,
+  totalSize,
+} from './library.ts'
 
 const file = (name: string, createdAt: string, folder: string | null = null): LibraryFile => ({
   folder,
@@ -99,5 +108,28 @@ describe('folders', () => {
   it('shows a file with its folder', () => {
     expect(displayPath({ folder: 'Blender', name: 'a.mp4' })).toBe('Blender / a.mp4')
     expect(displayPath({ folder: null, name: 'a.mp4' })).toBe('a.mp4')
+  })
+})
+
+describe('moving several files', () => {
+  it('keys files by folder and name, since names repeat across folders', () => {
+    expect(fileKey({ folder: 'A', name: 'x.mp4' })).not.toBe(
+      fileKey({ folder: null, name: 'x.mp4' }),
+    )
+  })
+
+  it('resolves a target to an exact folder, else one that differs by case only', () => {
+    const folders = ['Blender', 'blender studio']
+    expect(resolveFolder('Blender', folders)).toBe('Blender')
+    expect(resolveFolder('BLENDER STUDIO', folders)).toBe('blender studio')
+    expect(resolveFolder('Shorts', folders)).toBe('Shorts')
+    expect(resolveFolder(null, folders)).toBeNull()
+  })
+
+  it('leaves out the files already in the target folder', () => {
+    const inBlender = file('a.mp4', '2026-01-01T00:00:00Z', 'Blender')
+    const inRoot = file('b.mp4', '2026-01-01T00:00:00Z')
+    expect(filesToMove([inBlender, inRoot], 'blender', ['Blender'])).toEqual([inRoot])
+    expect(filesToMove([inBlender, inRoot], null, ['Blender'])).toEqual([inBlender])
   })
 })

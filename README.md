@@ -5,7 +5,7 @@ A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): p
 - **Downloads run on the server.** Close or reload the tab; nothing is lost. Several can run at once, and each can be cancelled, which also removes its temporary files.
 - **Playlists.** Paste a playlist link to see its videos, pick which to download and rename any of them.
 - **Good file names.** Names are suggested as `Uploader - Title [video-id].mp4` and can be edited before downloading.
-- **Folders.** Each download goes into a folder named after its uploader, or one you pick. In the Library, browse by folder, move files between folders, and create, rename or delete folders.
+- **Folders.** Each download goes into a folder named after its uploader, or one you pick. In the Library, browse by folder, move files between folders (several at once, or by dragging them onto a folder), and create, rename or delete folders.
 - **No duplicates.** A video that is already in the download folder, under any name and in any folder, is skipped instead of downloaded again.
 - **Library.** A gallery of every media file in the download folder, including files put there by other apps. It has thumbnails, search, sorting, playback in the browser, download to the device, rename and delete.
 - **yt-dlp stays current.** It updates itself on every start, and the UI offers an update when a newer release is out.
