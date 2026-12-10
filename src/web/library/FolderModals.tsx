@@ -102,7 +102,7 @@ export function RenameFolderModal(props: {
             } ${NAME_HINT}`}
             leftSection={
               playlistId ? (
-                <IconFolderPlaylist size={16} color="var(--mantine-color-blue-8)" />
+                <IconFolderPlaylist size={16} color="var(--app-color-accent-icon)" />
               ) : (
                 <IconFolder size={16} />
               )
@@ -139,7 +139,7 @@ export function DeleteFolderModal(props: {
           “{folderLabel(props.folder)}” is empty and will be removed from the download folder.
         </Text>
         {remove.error && (
-          <Text c="red.9" fz="sm">
+          <Text c="var(--app-color-error)" fz="sm">
             {remove.error.message}
           </Text>
         )}
@@ -265,7 +265,7 @@ export function LinkFolderModal(props: {
             data-autofocus
           />
           {probe.status === 'loading' && (
-            <Group gap="xs" c="gray.7">
+            <Group gap="xs" c="var(--app-color-muted)">
               <Loader size="xs" />
               <Text fz="sm">Loading the playlist…</Text>
             </Group>
@@ -360,7 +360,7 @@ const PLACEMENT_COLORS = {
   here: 'blue.6',
   elsewhere: 'orange.5',
   missing: 'gray.5',
-  unavailable: 'gray.3',
+  unavailable: 'var(--app-color-chart-unavailable)',
 } as const
 
 function PlacementRow(props: {
@@ -373,20 +373,25 @@ function PlacementRow(props: {
   return (
     <>
       <Box w={8} h={8} bg={props.color} style={{ borderRadius: '50%', alignSelf: 'center' }} />
-      <Text fz="sm" c={dimmed ? 'gray.6' : undefined}>
+      <Text fz="sm" c={dimmed ? 'dimmed' : undefined}>
         {props.label}
       </Text>
       <Text
         fz="sm"
         fw={dimmed ? 400 : 600}
-        c={dimmed ? 'gray.6' : undefined}
+        c={dimmed ? 'dimmed' : undefined}
         ta="right"
         style={{ fontVariantNumeric: 'tabular-nums' }}
       >
         {props.count}
       </Text>
       {props.children && (
-        <Text fz="xs" c="gray.7" mb={4} style={{ gridColumn: '2 / 4', overflowWrap: 'anywhere' }}>
+        <Text
+          fz="xs"
+          c="var(--app-color-muted)"
+          mb={4}
+          style={{ gridColumn: '2 / 4', overflowWrap: 'anywhere' }}
+        >
           {props.children}
         </Text>
       )}
@@ -412,18 +417,18 @@ function PlacementSummary(props: {
     ['unavailable', placement.unavailable],
   ] as const
   return (
-    <Paper bg="gray.0" p="sm" radius="sm">
+    <Paper bg="var(--app-color-inset)" p="sm" radius="sm">
       <Group gap="sm" wrap="nowrap">
         <IconFolderPlaylist
           size={20}
-          color="var(--mantine-color-blue-8)"
+          color="var(--app-color-accent-icon)"
           style={{ flex: 'none' }}
         />
         <div style={{ minWidth: 0 }}>
           <Text fw={600} truncate title={playlist.title ?? undefined}>
             {playlist.title ?? playlist.playlistId}
           </Text>
-          <Text fz="sm" c="gray.7">
+          <Text fz="sm" c="var(--app-color-muted)">
             {['Playlist', playlist.uploader, total === 1 ? '1 video' : `${total} videos`]
               .filter(Boolean)
               .join(' · ')}
@@ -469,12 +474,12 @@ function PlacementSummary(props: {
           />
         )}
       </Box>
-      <Divider my="sm" color="gray.3" />
+      <Divider my="sm" color="var(--app-color-border)" />
       {props.folderFiles !== undefined && (
         <Group gap={8} wrap="nowrap" align="flex-start">
           <IconFolder
             size={16}
-            color="var(--mantine-color-gray-7)"
+            color="var(--app-color-muted)"
             style={{ flex: 'none', marginTop: 3 }}
           />
           <Text fz="sm" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -482,7 +487,7 @@ function PlacementSummary(props: {
           </Text>
         </Group>
       )}
-      <Text fz="xs" c="gray.7" mt={6}>
+      <Text fz="xs" c="var(--app-color-muted)" mt={6}>
         {checkHint(placement, elsewhere)}
       </Text>
     </Paper>

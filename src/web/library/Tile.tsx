@@ -286,7 +286,7 @@ export function Tile({
             </Menu.Item>
             <Menu.Divider />
             <Menu.Item
-              color="red.9"
+              color="var(--app-color-error)"
               leftSection={<IconTrash size={16} />}
               onClick={() => onAction('delete', file)}
             >

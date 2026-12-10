@@ -38,14 +38,14 @@ export function SuffixInput(props: SuffixInputProps) {
         />
         <Box
           px="sm"
-          bg="gray.1"
-          c="gray.7"
+          bg="var(--app-color-inset-strong)"
+          c="var(--app-color-muted)"
           fz="sm"
           style={{
             display: 'flex',
             alignItems: 'center',
             whiteSpace: 'nowrap',
-            border: '1px solid var(--mantine-color-gray-4)',
+            border: '1px solid var(--mantine-color-default-border)',
             borderLeft: 0,
             borderRadius: '0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0',
           }}

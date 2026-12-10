@@ -25,3 +25,4 @@ Each ADR records one decision: context, decision, consequences. Research backing
 | 0014 | [Dependency updates](0014-dependency-updates.md)                     | Accepted |
 | 0015 | [Library folders](0015-library-folders.md)                           | Accepted |
 | 0016 | [Playlist-linked folders](0016-playlist-linked-folders.md)           | Accepted |
+| 0017 | [Colour schemes](0017-colour-schemes.md)                             | Accepted |

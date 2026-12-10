@@ -14,7 +14,8 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - `test/fakes/`: executable stand-ins: the fake yt-dlp script and a process-tree script for kill tests;
   - `test/support/`: shared helpers (temp dirs, the fake media prober/thumbnailer, the mock API for UI tests, the fake yt-dlp's path) and the Vitest setup file;
   - `test/smoke/`: the smoke script;
-  - `test/screenshots/`: the script that renders the README screenshots and animated demo.
+  - `test/screenshots/`: the script that renders the README screenshots and animated demo;
+  - `test/conventions/`: checks over the source tree, such as the colour-role guard (ADR 0017).
 - `src/` contains only production code plus `*.spec.ts(x)` files. Production code never imports from `test/` or from a `*.spec.*` file.
 - Vitest includes `src/**/*.spec.{ts,tsx}` and `test/**/*.spec.ts`. `vitest.config.ts` stays at the root next to the other tool configs.
 - The container image excludes `test/` and `**/*.spec.*` via `.dockerignore` (ADR 0004). Vite's bundle only contains imported files, so spec files never reach the web build.
@@ -37,9 +38,10 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - name prefill: a new URL replaces an edited name with the new suggestion, and a stale preview response is ignored;
   - job card states;
   - rename/delete flow;
-  - yt-dlp update button: shown only when a newer release exists or the check failed.
+  - yt-dlp update button: shown only when a newer release exists or the check failed;
+  - theme menu: System by default, and a choice is applied and stored (ADR 0017).
 - **Smoke:** `test/smoke/smoke.sh` builds the image and does a real download in a container; `--skip-download` stops after checking that the server starts and serves relative asset URLs. It is not part of `npm test`. It runs by hand and on every PR, where only the `--skip-download` run blocks (ADR 0013).
-- **Screenshots:** `npm run screenshots` serves the UI with the mock API (as `dev:mock` does), drives it with Playwright on a fixed fake clock, waits for the thumbnails to load, and writes the README images to `docs/screenshots/`. It also records the README's animated demo, `demo.webp`: screenshots at 1x taken as the fake clock advances, each with its own display time, joined into a looping animated WebP with sharp. It is not a test and not part of `npm test`. CI runs it on every PR and links the images and demo from the job summary for review (ADR 0013). The committed images are regenerated with any change that alters what they show.
+- **Screenshots:** `npm run screenshots` serves the UI with the mock API (as `dev:mock` does), drives it with Playwright on a fixed fake clock, waits for the thumbnails to load, and writes the README images to `docs/screenshots/`, in the light and the dark colour scheme (dark files end in `-dark`, ADR 0017). It also records the README's animated demo, `demo.webp` and `demo-dark.webp`: screenshots at 1x taken as the fake clock advances, each with its own display time, joined into a looping animated WebP with sharp. It is not a test and not part of `npm test`. CI runs it on every PR and links the images and demo from the job summary for review (ADR 0013). The committed images are regenerated with any change that alters what they show.
 - **Dev environment:** a dev container (compose service with the repo mounted) for running the real server with yt-dlp and ffmpeg. `npm test` and `npm run check` also run on the host.
 
 ## Consequences

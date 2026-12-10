@@ -36,10 +36,10 @@ const STATE_BADGE: Record<JobState, { label: string; color: string }> = {
 }
 
 const BORDER: Partial<Record<JobState, string>> = {
-  done: 'var(--mantine-color-green-3)',
-  skipped: 'var(--mantine-color-teal-3)',
-  failed: 'var(--mantine-color-red-3)',
-  interrupted: 'var(--mantine-color-orange-3)',
+  done: 'var(--app-color-job-done)',
+  skipped: 'var(--app-color-job-skipped)',
+  failed: 'var(--app-color-job-failed)',
+  interrupted: 'var(--app-color-job-interrupted)',
 }
 
 const POSTPROCESSOR_LABEL: Record<string, string> = {
@@ -78,13 +78,13 @@ export function JobCard({ job }: { job: Job }) {
             </Badge>
           </Group>
           {job.playlistTitle && (
-            <Text fz="xs" c="gray.7" truncate mt={-4}>
+            <Text fz="xs" c="var(--app-color-muted)" truncate mt={-4}>
               From playlist “{job.playlistTitle}”
             </Text>
           )}
           <JobBody job={job} />
           {actionError && (
-            <Text fz="sm" c="red.9" role="alert">
+            <Text fz="sm" c="var(--app-color-error)" role="alert">
               {actionError.message}
             </Text>
           )}
@@ -143,7 +143,7 @@ function JobTitle({ job }: { job: Job }) {
   const full = job.fileName ?? job.name
   if (!full) {
     return (
-      <Text fw={600} c="gray.7" truncate style={{ flex: 1 }}>
+      <Text fw={600} c="var(--app-color-muted)" truncate style={{ flex: 1 }}>
         {shortUrl(job.url)}
       </Text>
     )
@@ -155,7 +155,7 @@ function JobTitle({ job }: { job: Job }) {
   return (
     <Text fw={600} truncate style={{ flex: 1 }}>
       {job.folder !== null && (
-        <Text span c="gray.7" fw={400}>
+        <Text span c="var(--app-color-muted)" fw={400}>
           {splitPlaylistSuffix(job.folder).playlistId ? (
             <IconFolderPlaylist
               size={16}
@@ -169,7 +169,7 @@ function JobTitle({ job }: { job: Job }) {
         </Text>
       )}
       {baseName}
-      <Text span c="gray.7" fw={400}>
+      <Text span c="var(--app-color-muted)" fw={400}>
         {suffix}
       </Text>
     </Text>
@@ -178,7 +178,7 @@ function JobTitle({ job }: { job: Job }) {
 
 function Meta({ children }: { children: ReactNode }) {
   return (
-    <Group gap="md" fz="sm" c="gray.7" style={{ rowGap: 2 }}>
+    <Group gap="md" fz="sm" c="var(--app-color-muted)" style={{ rowGap: 2 }}>
       {children}
     </Group>
   )
@@ -189,7 +189,7 @@ function JobBody({ job }: { job: Job }) {
   switch (job.state) {
     case 'queued':
       return (
-        <Text fz="sm" c="gray.7">
+        <Text fz="sm" c="var(--app-color-muted)">
           {job.customName ? `Custom name “${job.customName}” · ` : ''}
           {queuedFolder(job)} · Starts when a slot frees up
         </Text>
@@ -198,7 +198,7 @@ function JobBody({ job }: { job: Job }) {
       return (
         <>
           <Progress value={100} striped animated color="gray.5" aria-hidden />
-          <Text fz="sm" c="gray.7">
+          <Text fz="sm" c="var(--app-color-muted)">
             Looking up title and formats…
           </Text>
         </>
@@ -217,7 +217,7 @@ function JobBody({ job }: { job: Job }) {
           />
           <Meta>
             {percent !== null && (
-              <Text span fw={600} c="dark" fz="sm">
+              <Text span fw={600} c="var(--app-color-strong)" fz="sm">
                 {Math.floor(percent)}%
               </Text>
             )}
@@ -242,14 +242,14 @@ function JobBody({ job }: { job: Job }) {
       return (
         <>
           <Progress value={100} striped animated color="violet" aria-hidden />
-          <Text fz="sm" c="gray.7">
+          <Text fz="sm" c="var(--app-color-muted)">
             {POSTPROCESSOR_LABEL[progress?.postprocessor ?? ''] ?? 'Processing…'}
           </Text>
         </>
       )
     case 'cancelling':
       return (
-        <Text fz="sm" c="gray.7">
+        <Text fz="sm" c="var(--app-color-muted)">
           Stopping download and removing temporary files…
         </Text>
       )
@@ -259,27 +259,27 @@ function JobBody({ job }: { job: Job }) {
           ? ' · name already existed, saved with a number'
           : ''
       return (
-        <Text fz="sm" c="gray.7">
+        <Text fz="sm" c="var(--app-color-muted)">
           Saved{renamed} · <Anchor href={folderHref(job)}>Show in Library</Anchor>
         </Text>
       )
     }
     case 'skipped':
       return (
-        <Text fz="sm" c="gray.7">
+        <Text fz="sm" c="var(--app-color-muted)">
           Not downloaded again: this video is already in your library ·{' '}
           <Anchor href={folderHref(job)}>Show in Library</Anchor>
         </Text>
       )
     case 'failed':
       return (
-        <Text fz="sm" c="red.9">
+        <Text fz="sm" c="var(--app-color-error)">
           {job.error ?? 'The download failed.'}
         </Text>
       )
     case 'interrupted':
       return (
-        <Text fz="sm" c="gray.7">
+        <Text fz="sm" c="var(--app-color-muted)">
           The server restarted during this download. Retry starts it from scratch.
         </Text>
       )

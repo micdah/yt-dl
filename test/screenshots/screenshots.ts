@@ -14,6 +14,15 @@ const outputDir = fileURLToPath(new URL('../../docs/screenshots/', import.meta.u
 const FIXED_TIME = new Date('2026-06-15T10:00:00Z')
 const VIEWPORT = { width: 1280, height: 800 }
 
+// Every image is rendered in both colour schemes; the README picks one by the reader's theme (ADR 0017).
+type Scheme = 'light' | 'dark'
+const SCHEMES: Scheme[] = ['light', 'dark']
+
+/** `library.jpg` in light, `library-dark.jpg` in dark. */
+function imagePath(fileName: string, scheme: Scheme): string {
+  return `${outputDir}${scheme === 'dark' ? fileName.replace(/\.(\w+)$/, '-dark.$1') : fileName}`
+}
+
 async function startMockUi(): Promise<{ server: ViteDevServer; url: string }> {
   const server = await createServer({
     configFile: `${repoRoot}vite.config.ts`,
@@ -34,7 +43,7 @@ async function openApp(page: Page, url: string): Promise<void> {
   await page.clock.runFor(1_000)
 }
 
-async function captureDownloads(page: Page, url: string): Promise<void> {
+async function captureDownloads(page: Page, url: string, scheme: Scheme): Promise<void> {
   await openApp(page, url)
 
   // The seed's failed and interrupted jobs would distract from the downloads in progress.
@@ -51,7 +60,7 @@ async function captureDownloads(page: Page, url: string): Promise<void> {
   await waitForImages(page)
 
   await page.screenshot({
-    path: `${outputDir}downloads.png`,
+    path: imagePath('downloads.png', scheme),
     fullPage: true,
     animations: 'disabled',
   })
@@ -71,7 +80,7 @@ async function submitDownload(page: Page, url: string): Promise<void> {
   await page.clock.runFor(500)
 }
 
-async function capturePlaylist(page: Page, url: string): Promise<void> {
+async function capturePlaylist(page: Page, url: string, scheme: Scheme): Promise<void> {
   // Taller than the other shots, so the summary, the scrolling list and the button all fit.
   await page.setViewportSize({ width: VIEWPORT.width, height: 1000 })
   await openApp(page, url)
@@ -93,13 +102,13 @@ async function capturePlaylist(page: Page, url: string): Promise<void> {
 
   // JPEG, because the photo thumbnails make a PNG ten times larger.
   await page.screenshot({
-    path: `${outputDir}playlist.jpg`,
+    path: imagePath('playlist.jpg', scheme),
     quality: 85,
     animations: 'disabled',
   })
 }
 
-async function captureLibrary(page: Page, url: string): Promise<void> {
+async function captureLibrary(page: Page, url: string, scheme: Scheme): Promise<void> {
   await openApp(page, `${url}#/library`)
   // Hovering a tile reveals its details and actions menu.
   await page.getByRole('article').first().hover()
@@ -108,14 +117,14 @@ async function captureLibrary(page: Page, url: string): Promise<void> {
 
   // JPEG, because the photo thumbnails make a PNG ten times larger.
   await page.screenshot({
-    path: `${outputDir}library.jpg`,
+    path: imagePath('library.jpg', scheme),
     quality: 85,
     animations: 'disabled',
   })
 }
 
 /** A playlist-linked folder just after checking it for new videos (ADR 0016). */
-async function captureLinkedFolder(page: Page, url: string): Promise<void> {
+async function captureLinkedFolder(page: Page, url: string, scheme: Scheme): Promise<void> {
   await openApp(page, `${url}#/library`)
   await page
     .getByRole('navigation', { name: 'Folders' })
@@ -128,13 +137,13 @@ async function captureLinkedFolder(page: Page, url: string): Promise<void> {
   await waitForImages(page)
 
   await page.screenshot({
-    path: `${outputDir}linked-folder.jpg`,
+    path: imagePath('linked-folder.jpg', scheme),
     quality: 85,
     animations: 'disabled',
   })
 }
 
-async function capturePlayer(page: Page, url: string): Promise<void> {
+async function capturePlayer(page: Page, url: string, scheme: Scheme): Promise<void> {
   // Taller than the other shots, so the modal with its details expanded fits without scrolling.
   await page.setViewportSize({ width: VIEWPORT.width, height: 960 })
   await openApp(page, `${url}#/library`)
@@ -149,7 +158,7 @@ async function capturePlayer(page: Page, url: string): Promise<void> {
   await waitForImages(page, thumbnail)
 
   await page.screenshot({
-    path: `${outputDir}player.jpg`,
+    path: imagePath('player.jpg', scheme),
     quality: 85,
     animations: 'disabled',
   })
@@ -188,11 +197,11 @@ function frameRecorder(page: Page) {
  * Records the README's animated demo: paste a link, download it, find it in the Library
  * and play it. Captured at 1x, as a 2x animation would be several times larger.
  */
-async function captureDemo(browser: Browser, url: string): Promise<void> {
+async function captureDemo(browser: Browser, url: string, scheme: Scheme): Promise<void> {
   const context = await browser.newContext({
     viewport: VIEWPORT,
     deviceScaleFactor: 1,
-    colorScheme: 'light',
+    colorScheme: scheme,
     reducedMotion: 'reduce',
   })
   const page = await context.newPage()
@@ -245,7 +254,7 @@ async function captureDemo(browser: Browser, url: string): Promise<void> {
   await capture(3_000)
 
   await context.close()
-  await writeAnimatedWebp(recorder.frames, `${outputDir}demo.webp`)
+  await writeAnimatedWebp(recorder.frames, imagePath('demo.webp', scheme))
 }
 
 /**
@@ -296,18 +305,21 @@ async function main(): Promise<void> {
   const { server, url } = await startMockUi()
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   try {
-    const context = await browser.newContext({
-      viewport: VIEWPORT,
-      deviceScaleFactor: 2,
-      colorScheme: 'light',
-      reducedMotion: 'reduce',
-    })
-    await captureDownloads(await context.newPage(), url)
-    await capturePlaylist(await context.newPage(), url)
-    await captureLibrary(await context.newPage(), url)
-    await captureLinkedFolder(await context.newPage(), url)
-    await capturePlayer(await context.newPage(), url)
-    await captureDemo(browser, url)
+    for (const scheme of SCHEMES) {
+      const context = await browser.newContext({
+        viewport: VIEWPORT,
+        deviceScaleFactor: 2,
+        colorScheme: scheme,
+        reducedMotion: 'reduce',
+      })
+      await captureDownloads(await context.newPage(), url, scheme)
+      await capturePlaylist(await context.newPage(), url, scheme)
+      await captureLibrary(await context.newPage(), url, scheme)
+      await captureLinkedFolder(await context.newPage(), url, scheme)
+      await capturePlayer(await context.newPage(), url, scheme)
+      await context.close()
+      await captureDemo(browser, url, scheme)
+    }
   } finally {
     await browser.close()
     await server.close()

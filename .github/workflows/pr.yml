@@ -93,10 +93,38 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+      - id: downloads_dark
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: docs/screenshots/downloads-dark.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
       - id: playlist
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: docs/screenshots/playlist.jpg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - id: playlist_dark
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: docs/screenshots/playlist-dark.jpg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - id: linked_folder
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: docs/screenshots/linked-folder.jpg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - id: linked_folder_dark
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: docs/screenshots/linked-folder-dark.jpg
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -107,10 +135,24 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+      - id: library_dark
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: docs/screenshots/library-dark.jpg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
       - id: player
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: docs/screenshots/player.jpg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - id: player_dark
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: docs/screenshots/player-dark.jpg
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -121,24 +163,39 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+      - id: demo_dark
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: docs/screenshots/demo-dark.webp
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
       - name: Link the screenshots in the job summary
         env:
           DOWNLOADS_URL: ${{ steps.downloads.outputs.artifact-url }}
+          DOWNLOADS_DARK_URL: ${{ steps.downloads_dark.outputs.artifact-url }}
           PLAYLIST_URL: ${{ steps.playlist.outputs.artifact-url }}
+          PLAYLIST_DARK_URL: ${{ steps.playlist_dark.outputs.artifact-url }}
+          LINKED_FOLDER_URL: ${{ steps.linked_folder.outputs.artifact-url }}
+          LINKED_FOLDER_DARK_URL: ${{ steps.linked_folder_dark.outputs.artifact-url }}
           LIBRARY_URL: ${{ steps.library.outputs.artifact-url }}
+          LIBRARY_DARK_URL: ${{ steps.library_dark.outputs.artifact-url }}
           PLAYER_URL: ${{ steps.player.outputs.artifact-url }}
+          PLAYER_DARK_URL: ${{ steps.player_dark.outputs.artifact-url }}
           DEMO_URL: ${{ steps.demo.outputs.artifact-url }}
+          DEMO_DARK_URL: ${{ steps.demo_dark.outputs.artifact-url }}
         run: |
           {
             echo "### Screenshots"
             echo
-            echo "Rendered by \`npm run screenshots\` from the mock UI:"
+            echo "Rendered by \`npm run screenshots\` from the mock UI, in the light and dark colour schemes:"
             echo
-            echo "- [Downloads]($DOWNLOADS_URL)"
-            echo "- [Playlist]($PLAYLIST_URL)"
-            echo "- [Library]($LIBRARY_URL)"
-            echo "- [Player]($PLAYER_URL)"
-            echo "- [Demo]($DEMO_URL)"
+            echo "- Downloads: [light]($DOWNLOADS_URL) · [dark]($DOWNLOADS_DARK_URL)"
+            echo "- Playlist: [light]($PLAYLIST_URL) · [dark]($PLAYLIST_DARK_URL)"
+            echo "- Linked folder: [light]($LINKED_FOLDER_URL) · [dark]($LINKED_FOLDER_DARK_URL)"
+            echo "- Library: [light]($LIBRARY_URL) · [dark]($LIBRARY_DARK_URL)"
+            echo "- Player: [light]($PLAYER_URL) · [dark]($PLAYER_DARK_URL)"
+            echo "- Demo: [light]($DEMO_URL) · [dark]($DEMO_DARK_URL)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   smoke:

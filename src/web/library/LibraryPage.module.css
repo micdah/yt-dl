@@ -5,7 +5,7 @@
   z-index: 3;
   margin-top: calc(-1 * var(--mantine-spacing-md));
   padding-block: var(--mantine-spacing-md) 4px;
-  background: var(--mantine-color-gray-0);
+  background: var(--app-color-page);
 }
 
 /* Off screen but rendered, so the browser can snapshot it as the drag image. */

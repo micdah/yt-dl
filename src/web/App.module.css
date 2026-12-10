@@ -55,3 +55,10 @@
     display: none;
   }
 }
+
+/* The narrowest phones need the room for the theme menu and the source link. */
+@media (width < 23.4375em) {
+  .mobileVersionText {
+    display: none;
+  }
+}

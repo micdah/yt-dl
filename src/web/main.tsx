@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
 import { ApiProvider } from './data/context.tsx'
 import { defaultClient } from './data/defaultClient.ts'
-import { theme } from './theme.ts'
+import { cssVariablesResolver, theme } from './theme.ts'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1 } },
@@ -19,7 +19,11 @@ if (!root) throw new Error('#root element missing')
 
 createRoot(root).render(
   <StrictMode>
-    <MantineProvider theme={theme}>
+    <MantineProvider
+      theme={theme}
+      cssVariablesResolver={cssVariablesResolver}
+      defaultColorScheme="auto"
+    >
       <Notifications position="bottom-center" />
       <QueryClientProvider client={queryClient}>
         <ApiProvider client={defaultClient}>

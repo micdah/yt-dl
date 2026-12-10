@@ -17,7 +17,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--mantine-color-gray-7);
+  color: var(--app-color-muted);
 }
 
 .row {
@@ -28,7 +28,7 @@
 }
 
 .row:hover {
-  background: var(--mantine-color-gray-1);
+  background: var(--app-color-hover);
 }
 
 .row[data-active] {
@@ -43,23 +43,23 @@
   gap: 10px;
   padding: 7px 10px;
   font-size: var(--mantine-font-size-sm);
-  color: var(--mantine-color-dark-9);
+  color: var(--app-color-strong);
   border-radius: var(--mantine-radius-sm);
 }
 
 .row[data-active] .button {
-  color: var(--mantine-color-blue-9);
+  color: var(--app-color-accent);
   font-weight: 600;
 }
 
 .icon {
   flex: none;
   display: flex;
-  color: var(--mantine-color-gray-7);
+  color: var(--app-color-muted);
 }
 
 .row[data-active] .icon {
-  color: var(--mantine-color-blue-8);
+  color: var(--app-color-accent-icon);
 }
 
 .name {
@@ -73,7 +73,7 @@
 .count {
   flex: none;
   font-size: var(--mantine-font-size-xs);
-  color: var(--mantine-color-gray-7);
+  color: var(--app-color-muted);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
 }
@@ -87,7 +87,7 @@
 .divider {
   height: 1px;
   margin: 6px 10px;
-  background: var(--mantine-color-gray-3);
+  background: var(--app-color-border);
 }
 
 /* The row menu shows on hover, focus or for the active row; touch screens always show it. */
@@ -98,7 +98,7 @@
 }
 
 .heading[data-dragging] {
-  color: var(--mantine-color-blue-9);
+  color: var(--app-color-accent);
 }
 
 /* Drop targets while files are dragged (ADR 0015). */
@@ -121,5 +121,5 @@
   flex: none;
   font-size: var(--mantine-font-size-xs);
   font-weight: 600;
-  color: var(--mantine-color-blue-9);
+  color: var(--app-color-accent);
 }
