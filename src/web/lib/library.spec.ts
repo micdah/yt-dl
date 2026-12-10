@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { LibraryFile } from '../../shared/api.ts'
+import type { LibraryFile, PlaylistEntry } from '../../shared/api.ts'
 import {
   displayPath,
   fileKey,
   filesToMove,
   filterFiles,
+  playlistPlacement,
   resolveFolder,
   resolveFolderChoice,
   sortFiles,
@@ -199,5 +200,102 @@ describe('resolveFolderChoice', () => {
     expect(displayPath({ folder: `Movies [${ID}]`, name: 'Sintel [abc].mp4' })).toBe(
       'Movies / Sintel [abc].mp4',
     )
+  })
+})
+
+describe('playlistPlacement', () => {
+  let next = 0
+  const entry = (where: string | null | undefined, unavailable: string | null = null) => {
+    const videoId = `video${next++}`
+    return {
+      videoId,
+      url: `https://www.youtube.com/watch?v=${videoId}`,
+      title: null,
+      uploader: null,
+      durationSec: null,
+      thumbnailUrl: null,
+      suggestedName: videoId,
+      suffix: ` [${videoId}].mp4`,
+      suggestedFolder: null,
+      // undefined: not in the library.
+      existingFile: where === undefined ? null : { folder: where, name: `${videoId}.mp4` },
+      unavailable,
+    } satisfies PlaylistEntry
+  }
+  const times = (n: number, where: string | null | undefined) =>
+    Array.from({ length: n }, () => entry(where))
+
+  it('counts a fresh playlist as missing, with nothing to suspect', () => {
+    expect(playlistPlacement(times(3, undefined), 'Watch later')).toEqual({
+      here: 0,
+      elsewhere: [],
+      missing: 3,
+      unavailable: 0,
+      suspect: null,
+    })
+  })
+
+  it('counts videos in this folder, and those that are unavailable only as unavailable', () => {
+    const entries = [...times(2, 'Blender'), ...times(1, undefined), entry('Blender', 'Private')]
+    expect(playlistPlacement(entries, 'Blender')).toEqual({
+      here: 2,
+      elsewhere: [],
+      missing: 1,
+      unavailable: 1,
+      suspect: null,
+    })
+  })
+
+  it('lists other folders by count, then name, and suspects none while this folder leads', () => {
+    const entries = [
+      ...times(5, 'Blender'),
+      ...times(1, 'Studio'),
+      ...times(2, 'Family'),
+      ...times(1, 'Archive'),
+    ]
+    const placement = playlistPlacement(entries, 'Blender')
+    expect(placement.elsewhere).toEqual([
+      { folder: 'Family', count: 2 },
+      { folder: 'Archive', count: 1 },
+      { folder: 'Studio', count: 1 },
+    ])
+    expect(placement.suspect).toBeNull()
+  })
+
+  it('suspects the folder holding more of the playlist than this one', () => {
+    const entries = [...times(1, 'Family'), ...times(5, 'Blender'), ...times(1, 'Studio')]
+    expect(playlistPlacement(entries, 'Family').suspect).toEqual({ folder: 'Blender', count: 5 })
+  })
+
+  it('counts a folder that already has every available video as complete', () => {
+    const entries = [...times(4, 'Blender'), entry(undefined, 'Private video')]
+    expect(playlistPlacement(entries, 'Blender')).toEqual({
+      here: 4,
+      elsewhere: [],
+      missing: 0,
+      unavailable: 1,
+      suspect: null,
+    })
+  })
+
+  it('names the first by name when two other folders tie for the most', () => {
+    const entries = [...times(3, 'Studio'), ...times(3, 'Blender')]
+    expect(playlistPlacement(entries, 'Watch later').suspect).toEqual({
+      folder: 'Blender',
+      count: 3,
+    })
+  })
+
+  it('suspects nothing on a tie', () => {
+    const entries = [...times(3, 'Blender'), ...times(3, 'Studio')]
+    expect(playlistPlacement(entries, 'Blender').suspect).toBeNull()
+  })
+
+  it('never suspects the root, which cannot be linked', () => {
+    const entries = [...times(6, null), ...times(2, 'Studio')]
+    const placement = playlistPlacement(entries, 'Watch later')
+    expect(placement.elsewhere[0]).toEqual({ folder: null, count: 6 })
+    expect(placement.suspect).toEqual({ folder: 'Studio', count: 2 })
+    expect(playlistPlacement(times(6, null), 'Watch later').suspect).toBeNull()
   })
 })
