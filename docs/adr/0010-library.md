@@ -46,11 +46,13 @@ The Library browses what's actually in `/downloads`, including files added, rena
   - **Play in browser:** `<video>`/`<audio>`, which doesn't start until the user presses play, from a dedicated media route with HTTP Range support. The route validates first, then streams the file. Generic static serving is never used for `/downloads`. See the AV1 caveat in ADR 0006.
   - **Download to browser:** the same route with `Content-Disposition: attachment`.
   - **Source link:** shown when `sourceUrl` is known.
-- **Sorting** (name or created date, asc/desc; **default name ascending**, case-insensitive, with the folder breaking a tie between equal names), **search** (name substring, with an inline clear button) and the **folder selection** (ADR 0015) are done client-side. Search applies within the selected folder.
+- **Sorting** (name or date, asc/desc; **default name ascending**, case-insensitive, with the folder breaking a tie between equal names), **search** (name substring, with an inline clear button) and the **folder selection** (ADR 0015) are done client-side. Search applies within the selected folder.
+- **Sort date:** the upload date when the file's embedded date tag (`media.date`, written by yt-dlp's `--embed-metadata`) is a whole day (`YYYY-MM-DD`), otherwise the created date. Partial tags such as a year are ignored. The tile and player show this same date (see `docs/design/README.md`). Name breaks a tie.
 
 ## Consequences
 
 - External changes appear the next time the Library is opened or refreshed. That is accepted (ADR 0003).
 - The first view of a large existing directory fills in thumbnails progressively (lazy `<img>`).
+- The upload date comes from the probe, so a new download sorts by its created date until its background probe finishes, then moves to its upload date.
 - After a migration that resets `meta_done`, or a large copy into the directory from outside, media details fill in progressively as probes finish; `libraryRev` changes every few seconds until probing is done, so polling clients refetch the list (and the server rescans) that often meanwhile.
 - Files are identified by folder and name (ADR 0015); a name is unique within its folder.

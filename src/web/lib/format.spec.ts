@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatDuration, isHttpUrl, shortUrl } from './format.ts'
+import { formatBytes, formatDay, formatDuration, isHttpUrl, shortUrl } from './format.ts'
 
 describe('formatBytes', () => {
   it.each([
@@ -20,6 +20,13 @@ describe('formatDuration', () => {
     [3723, '1:02:03'],
   ])('%d → %s', (seconds, expected) => {
     expect(formatDuration(seconds)).toBe(expected)
+  })
+})
+
+describe('formatDay', () => {
+  it('shows the tagged day whatever the local time zone', () => {
+    expect(formatDay('2014-11-10')).toBe('10 Nov 2014')
+    expect(formatDay('2014-11-10T00:00:00.000Z')).toBe('10 Nov 2014')
   })
 })
 

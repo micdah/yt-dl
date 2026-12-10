@@ -249,6 +249,12 @@
   transition: opacity 150ms;
 }
 
+.date {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+
 /* The card shows on hover or keyboard focus, so it doesn't stick after a click. Details and actions also show while
    focus is inside; touch screens have no hover, so they always show. */
 @media (hover: hover) {

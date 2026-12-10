@@ -18,8 +18,9 @@ import type { LibraryFile } from '../../shared/api.ts'
 import { folderLabel, splitPlaylistSuffix } from '../../shared/names.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { useApi } from '../data/context.tsx'
-import { formatBytes, formatDate, formatDuration, isHttpUrl } from '../lib/format.ts'
+import { formatBytes, formatDuration, isHttpUrl } from '../lib/format.ts'
 import { codecLabel, resolutionLabel, summaryVideo } from '../lib/media.ts'
+import { FileDate } from './FileDate.tsx'
 import classes from './Tile.module.css'
 
 export type TileAction = 'play' | 'rename' | 'move' | 'delete'
@@ -45,7 +46,7 @@ function fileMeta(file: LibraryFile): string {
     (codec) => codec !== undefined,
   )
   const lead = codecs.length > 0 ? codecs.map(codecLabel) : [fileExtension(file)]
-  return [...lead, formatBytes(file.size), formatDate(file.createdAt)].join(' · ')
+  return [...lead, formatBytes(file.size)].join(' · ')
 }
 
 export interface TileProps {
@@ -191,7 +192,11 @@ export function Tile({
           </span>
         )}
         <div className={classes.details}>
-          <span className={classes.meta}>{fileMeta(file)}</span>
+          <span className={classes.meta}>
+            {fileMeta(file)} ·{' '}
+            {/* Above the play button for its tooltip, so it passes the click on itself. */}
+            <FileDate file={file} className={classes.date} onClick={cardClick} />
+          </span>
           <span className={classes.badges}>
             {video && (
               <span className={classes.resolution}>
