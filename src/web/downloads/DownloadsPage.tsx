@@ -19,22 +19,22 @@ export function DownloadsPage() {
             Downloads
           </Title>
           {data && jobs.length > 0 && (
-            <Text fz="sm" c="gray.7">
+            <Text fz="sm" c="var(--app-color-muted)">
               {data.slots.used} of {data.slots.max} slots in use
               {queued > 0 ? ` · ${queued} queued` : ''}
             </Text>
           )}
         </Group>
         {error && (
-          <Text c="red.9" fz="sm">
+          <Text c="var(--app-color-error)" fz="sm">
             Couldn't load downloads: {error.message}
           </Text>
         )}
         {data && jobs.length === 0 && (
           <Paper withBorder radius="md" p="xl" style={{ borderStyle: 'dashed' }}>
-            <Stack align="center" gap={6} c="gray.7" ta="center">
-              <IconDownload size={32} color="var(--mantine-color-gray-5)" aria-hidden />
-              <Text fw={600} c="dark">
+            <Stack align="center" gap={6} c="var(--app-color-muted)" ta="center">
+              <IconDownload size={32} color="var(--app-color-empty-icon)" aria-hidden />
+              <Text fw={600} c="var(--app-color-strong)">
                 Nothing downloading
               </Text>
               <Text fz="sm">

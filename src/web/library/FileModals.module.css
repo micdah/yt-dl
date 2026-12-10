@@ -20,7 +20,7 @@
   padding: 0;
   max-height: 196px;
   overflow-y: auto;
-  border: 1px solid var(--mantine-color-gray-3);
+  border: 1px solid var(--app-color-border);
   border-radius: var(--mantine-radius-sm);
 }
 
@@ -33,7 +33,7 @@
 }
 
 .files li + li {
-  border-top: 1px solid var(--mantine-color-gray-2);
+  border-top: 1px solid var(--app-color-divider);
 }
 
 .fileName {
@@ -44,27 +44,27 @@
 }
 
 .filePrefix {
-  color: var(--mantine-color-gray-7);
+  color: var(--app-color-muted);
 }
 
 .fileSize {
   flex: none;
-  color: var(--mantine-color-gray-7);
+  color: var(--app-color-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .reason {
   display: block;
   font-size: var(--mantine-font-size-xs);
-  color: var(--mantine-color-red-9);
+  color: var(--app-color-error);
 }
 
 .consequence {
   font-size: var(--mantine-font-size-sm);
   line-height: 1.5;
-  color: var(--mantine-color-gray-7);
-  background: var(--mantine-color-gray-0);
-  border: 1px solid var(--mantine-color-gray-2);
+  color: var(--app-color-muted);
+  background: var(--app-color-inset);
+  border: 1px solid var(--app-color-divider);
   border-radius: var(--mantine-radius-sm);
   padding: 8px 10px;
 }

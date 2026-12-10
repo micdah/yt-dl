@@ -84,7 +84,7 @@ export function FolderInput(props: FolderInputProps) {
           <>
             {props.label}
             {props.edited && (
-              <Text span c="blue.9" fz="xs" fw={400}>
+              <Text span c="var(--app-color-accent)" fz="xs" fw={400}>
                 {' '}
                 · edited
               </Text>
@@ -100,7 +100,7 @@ export function FolderInput(props: FolderInputProps) {
         empty ? (
           <IconFolderOff size={16} />
         ) : choice.kind !== 'root' && choice.playlistId ? (
-          <IconFolderPlaylist size={16} color="var(--mantine-color-blue-8)" />
+          <IconFolderPlaylist size={16} color="var(--app-color-accent-icon)" />
         ) : (
           <IconFolder size={16} />
         )
@@ -112,7 +112,7 @@ export function FolderInput(props: FolderInputProps) {
         return (
           <Group gap={8} wrap="nowrap" w="100%">
             {splitPlaylistSuffix(option.value).playlistId ? (
-              <IconFolderPlaylist size={16} color="var(--mantine-color-blue-8)" />
+              <IconFolderPlaylist size={16} color="var(--app-color-accent-icon)" />
             ) : (
               <IconFolder size={16} />
             )}
@@ -120,7 +120,7 @@ export function FolderInput(props: FolderInputProps) {
               {folderLabel(option.value)}
             </Text>
             {note && (
-              <Text fz="xs" c="gray.7" style={{ flex: 'none' }}>
+              <Text fz="xs" c="var(--app-color-muted)" style={{ flex: 'none' }}>
                 {note}
               </Text>
             )}
@@ -149,7 +149,7 @@ export function FolderInput(props: FolderInputProps) {
                 size="sm"
                 variant="light"
                 color="teal"
-                c="teal.9"
+                c="var(--app-color-teal)"
                 tt="none"
                 style={{ flex: 'none' }}
               >
@@ -161,7 +161,7 @@ export function FolderInput(props: FolderInputProps) {
                 size="sm"
                 variant="light"
                 color="blue"
-                c="blue.9"
+                c="var(--app-color-accent)"
                 tt="none"
                 leftSection={<IconFolderPlaylist size={12} />}
                 style={{ flex: 'none' }}

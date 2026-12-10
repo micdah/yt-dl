@@ -30,7 +30,7 @@ export function SelectionBar(props: SelectionBarProps) {
     >
       <CloseButton
         size="lg"
-        c="blue.9"
+        c="var(--app-color-accent)"
         aria-label="Clear selection"
         title="Clear selection (Esc)"
         onClick={props.onClear}
@@ -69,8 +69,8 @@ export function SelectionBar(props: SelectionBarProps) {
         </Button>
         <Button
           variant="outline"
-          color="red.9"
-          bg="white"
+          color="var(--app-color-error)"
+          bg="var(--mantine-color-body)"
           leftSection={<IconTrash size={16} />}
           onClick={props.onDelete}
         >

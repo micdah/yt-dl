@@ -668,7 +668,7 @@ export function LibraryPage() {
             )}
             <Box style={{ flex: 1 }} />
             {data && (
-              <Text fz="sm" c="gray.7">
+              <Text fz="sm" c="var(--app-color-muted)">
                 {`${filtering ? `${files.length} of ${allFiles.length}` : allFiles.length} files · ${formatBytes(totalSize(files))}`}
               </Text>
             )}
@@ -676,9 +676,9 @@ export function LibraryPage() {
         )}
 
         {current && linkedPlaylist && !selecting && (
-          <Group gap={6} c="gray.7" fz="sm" mt={-6}>
-            <IconFolderPlaylist size={16} color="var(--mantine-color-blue-8)" aria-hidden />
-            <Text fz="sm" c="gray.7">
+          <Group gap={6} c="var(--app-color-muted)" fz="sm" mt={-6}>
+            <IconFolderPlaylist size={16} color="var(--app-color-accent-icon)" aria-hidden />
+            <Text fz="sm" c="var(--app-color-muted)">
               Linked to a YouTube playlist ·
             </Text>
             <Anchor
@@ -692,7 +692,7 @@ export function LibraryPage() {
           </Group>
         )}
         {error && (
-          <Text c="red.9" fz="sm">
+          <Text c="var(--app-color-error)" fz="sm">
             Couldn't load the library: {error.message}
           </Text>
         )}
@@ -710,7 +710,7 @@ export function LibraryPage() {
         )}
         {data && files.length === 0 && (
           <Stack align="center" gap="sm" py="xl">
-            <Text c="gray.7" ta="center">
+            <Text c="var(--app-color-muted)" ta="center">
               {query
                 ? `No files match “${query}”.`
                 : current
@@ -740,7 +740,7 @@ export function LibraryPage() {
                 )}
                 <Button
                   variant="outline"
-                  color="red.9"
+                  color="var(--app-color-error)"
                   leftSection={<IconTrash size={16} />}
                   onClick={() => setFolderDialog({ kind: 'delete', folder: current.name })}
                 >

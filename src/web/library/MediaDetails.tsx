@@ -52,7 +52,7 @@ export function MediaChips({ file, media }: { file: LibraryFile; media: MediaDet
           key={chip.label}
           variant="light"
           color={chip.accent ? 'blue' : 'gray'}
-          c={chip.accent ? 'blue.9' : 'dark.6'}
+          c={chip.accent ? 'var(--app-color-accent)' : 'var(--app-color-strong)'}
           radius="xl"
           size="lg"
           tt="none"
@@ -71,7 +71,7 @@ function withNote(value: string, note: string | null | undefined): ReactNode {
   return (
     <>
       {value}{' '}
-      <Text span fz="xs" c="gray.7">
+      <Text span fz="xs" c="var(--app-color-muted)">
         {note}
       </Text>
     </>

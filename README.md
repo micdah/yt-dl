@@ -23,6 +23,8 @@
 </p>
 
 <picture>
+  <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="docs/screenshots/library-dark.jpg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/demo-dark.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/library.jpg">
   <img src="docs/screenshots/demo.webp" alt="yt-dl in action: a pasted link shows the video's title, folder and file name, the download runs with live progress, then the video appears in the Library and plays in the browser">
 </picture>
@@ -72,31 +74,46 @@
 
 The title, folder and file name are filled in before you start, ready to tweak. Downloads run on the server with live progress, several at a time.
 
-![Downloads: a pasted link shows the video's title, a suggested folder and file name, above downloads in progress](docs/screenshots/downloads.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/downloads-dark.png">
+  <img src="docs/screenshots/downloads.png" alt="Downloads: a pasted link shows the video's title, a suggested folder and file name, above downloads in progress">
+</picture>
 
 ### Whole playlists, your pick
 
 Tick the videos you want. The ones you already have are greyed out and skipped, so filling in a series never leaves duplicates. The playlist goes into one folder, and any video can be renamed or sent to a folder of its own.
 
-![Playlist: a pasted playlist lists its videos to pick from, with one being renamed and given its own folder, and those already downloaded or private greyed out](docs/screenshots/playlist.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/playlist-dark.jpg">
+  <img src="docs/screenshots/playlist.jpg" alt="Playlist: a pasted playlist lists its videos to pick from, with one being renamed and given its own folder, and those already downloaded or private greyed out">
+</picture>
 
 ### Playlists that keep up
 
 A playlist goes into a folder of its own, linked to the playlist. When new videos appear, open the folder and click **Check for new videos**: only the ones you don't have yet are downloaded, straight into that folder. The folder stays yours. Rename it, move videos in or out, or link any folder to a playlist later.
 
-![Linked folder: a folder linked to a YouTube playlist, with its Check for new videos button and a notification that two new videos were queued](docs/screenshots/linked-folder.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/linked-folder-dark.jpg">
+  <img src="docs/screenshots/linked-folder.jpg" alt="Linked folder: a folder linked to a YouTube playlist, with its Check for new videos button and a notification that two new videos were queued">
+</picture>
 
 ### Your folder as a gallery
 
 Every video in the download folder shows up with a thumbnail, including ones that didn't come from the app. Browse by folder, search, sort, rename, move and delete files (several at once, or by dragging them onto a folder), and create, rename or delete folders, all from the browser.
 
-![Library: a folder column beside a gallery of the download folder with thumbnails, durations, search and sorting](docs/screenshots/library.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library-dark.jpg">
+  <img src="docs/screenshots/library.jpg" alt="Library: a folder column beside a gallery of the download folder with thumbnails, durations, search and sorting">
+</picture>
 
 ### Watch it right there
 
 Play any file in the browser or save it to your device. Codec, resolution and file details are one click away.
 
-![Player: a library video opened in the player, with its codec, resolution and file details expanded](docs/screenshots/player.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/player-dark.jpg">
+  <img src="docs/screenshots/player.jpg" alt="Player: a library video opened in the player, with its codec, resolution and file details expanded">
+</picture>
 
 ## Get started
 
@@ -217,7 +234,7 @@ Pull requests run `npm run check`, `npm test` and the smoke script, and render t
 
 ### Screenshots
 
-The screenshots and the animated demo (`demo.webp`) above are generated from the UI running against the mock API, on a fixed clock, so they come out the same on every run. The mock's thumbnails come from [picsum.photos](https://picsum.photos), so this needs network access. Regenerate them whenever a change alters what they show, and commit the new images with that change:
+The screenshots and the animated demo (`demo.webp`) above are generated from the UI running against the mock API, on a fixed clock, so they come out the same on every run. Each is rendered in the light and dark colour schemes (`*-dark.*`), and the README shows the one matching the reader's theme. The mock's thumbnails come from [picsum.photos](https://picsum.photos), so this needs network access. Regenerate them whenever a change alters what they show, and commit the new images with that change:
 
 ```sh
 npx playwright install chromium   # once; or set CHROMIUM_PATH to an installed Chromium

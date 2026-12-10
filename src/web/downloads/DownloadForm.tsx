@@ -77,7 +77,7 @@ export function DownloadForm() {
           autoComplete="off"
         />
         {preview.status === 'error' && (
-          <Text c="red.9" fz="sm" role="status">
+          <Text c="var(--app-color-error)" fz="sm" role="status">
             {preview.message.replace(/\.?$/, '.')}
             {preview.mayStillWork && ' You can still try to download it.'}
           </Text>
@@ -87,7 +87,7 @@ export function DownloadForm() {
         {playlist && <PlaylistSummary playlist={playlist} />}
         {playlistUrl && !playlist && (
           <Group gap="xs" wrap="nowrap">
-            <Text fz="sm" c="gray.7">
+            <Text fz="sm" c="var(--app-color-muted)">
               This video is part of a playlist.
             </Text>
             <Button
@@ -121,7 +121,7 @@ export function DownloadForm() {
                 <>
                   File name{' '}
                   {suggestion.edited && (
-                    <Text span c="blue.9" fz="xs" fw={400}>
+                    <Text span c="var(--app-color-accent)" fz="xs" fw={400}>
                       · edited
                     </Text>
                   )}
@@ -148,7 +148,7 @@ export function DownloadForm() {
               }
             />
             {createJob.error && (
-              <Text c="red.9" fz="sm">
+              <Text c="var(--app-color-error)" fz="sm">
                 {createJob.error.message}
               </Text>
             )}
@@ -215,7 +215,14 @@ interface SummaryProps {
 
 function Summary({ loading, thumbnailUrl, title, details = [], note }: SummaryProps) {
   return (
-    <Group gap="sm" wrap="nowrap" p="xs" bg="gray.0" style={{ borderRadius: 4 }} role="status">
+    <Group
+      gap="sm"
+      wrap="nowrap"
+      p="xs"
+      bg="var(--app-color-inset)"
+      style={{ borderRadius: 4 }}
+      role="status"
+    >
       <Box w={96} h={54} style={{ flex: 'none', borderRadius: 4, overflow: 'hidden' }}>
         {loading ? (
           <Skeleton w={96} h={54} />
@@ -236,7 +243,7 @@ function Summary({ loading, thumbnailUrl, title, details = [], note }: SummaryPr
       <Box miw={0}>
         {loading ? (
           <>
-            <Text fz="sm" c="gray.7">
+            <Text fz="sm" c="var(--app-color-muted)">
               Looking up link…
             </Text>
             <Skeleton h={10} w={160} mt={6} />
@@ -246,11 +253,11 @@ function Summary({ loading, thumbnailUrl, title, details = [], note }: SummaryPr
             <Text fw={600} truncate>
               {title}
             </Text>
-            <Text fz="sm" c="gray.7">
+            <Text fz="sm" c="var(--app-color-muted)">
               {details.filter(Boolean).join(' · ')}
             </Text>
             {note && (
-              <Text fz="sm" c="gray.8">
+              <Text fz="sm" c="var(--app-color-strong)">
                 {note}
               </Text>
             )}

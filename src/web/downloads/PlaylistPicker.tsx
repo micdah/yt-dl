@@ -168,12 +168,12 @@ export function PlaylistPicker(props: {
         </Box>
       </Paper>
       {tooMany && (
-        <Text c="red.9" fz="sm">
+        <Text c="var(--app-color-error)" fz="sm">
           Pick at most {MAX_BATCH_JOBS} videos at a time.
         </Text>
       )}
       {createJobs.error && (
-        <Text c="red.9" fz="sm">
+        <Text c="var(--app-color-error)" fz="sm">
           {batchErrorMessage(createJobs.error.message, submitted)}
         </Text>
       )}
@@ -234,7 +234,7 @@ function EntryRow(props: EntryRowProps) {
       px="sm"
       py={8}
       style={{
-        borderTop: props.first ? undefined : '1px solid var(--mantine-color-gray-2)',
+        borderTop: props.first ? undefined : '1px solid var(--app-color-divider)',
         opacity: selectable ? undefined : 0.6,
       }}
     >
@@ -252,14 +252,14 @@ function EntryRow(props: EntryRowProps) {
             <Text fz="sm" fw={500} truncate>
               {title}
               {edited && selectable && (
-                <Text span c="blue.9" fz="xs" fw={400}>
+                <Text span c="var(--app-color-accent)" fz="xs" fw={400}>
                   {' '}
                   · edited
                 </Text>
               )}
             </Text>
             {duration && (
-              <Text fz="xs" c="gray.7" visibleFrom="sm" style={{ flex: 'none' }}>
+              <Text fz="xs" c="var(--app-color-muted)" visibleFrom="sm" style={{ flex: 'none' }}>
                 {duration}
               </Text>
             )}
@@ -276,14 +276,14 @@ function SecondLine(props: EntryRowProps & { duration: string | null }) {
   const { entry, name, duration } = props
   // On narrow screens the duration moves from the first line to here.
   const narrowDuration = duration && (
-    <Text span fz="xs" c="gray.7" hiddenFrom="sm" style={{ flex: 'none' }}>
+    <Text span fz="xs" c="var(--app-color-muted)" hiddenFrom="sm" style={{ flex: 'none' }}>
       {duration} ·{' '}
     </Text>
   )
 
   if (entry.existingFile) {
     return (
-      <Group gap={4} wrap="nowrap" c="gray.7">
+      <Group gap={4} wrap="nowrap" c="var(--app-color-muted)">
         <IconCircleCheck size={14} aria-hidden style={{ flex: 'none' }} />
         <Text fz="xs" truncate>
           In library as “{displayPath(entry.existingFile)}”
@@ -293,7 +293,7 @@ function SecondLine(props: EntryRowProps & { duration: string | null }) {
   }
   if (entry.unavailable) {
     return (
-      <Group gap={4} wrap="nowrap" c="gray.7">
+      <Group gap={4} wrap="nowrap" c="var(--app-color-muted)">
         <IconLock size={14} aria-hidden style={{ flex: 'none' }} />
         <Text fz="xs">{entry.unavailable}</Text>
       </Group>
@@ -301,10 +301,10 @@ function SecondLine(props: EntryRowProps & { duration: string | null }) {
   }
   return (
     <Group gap={4} wrap="nowrap">
-      <Text fz="xs" c="gray.7" truncate>
+      <Text fz="xs" c="var(--app-color-muted)" truncate>
         {narrowDuration}
         {props.folder !== props.batchFolder && (
-          <Text span fz="xs" c="blue.9">
+          <Text span fz="xs" c="var(--app-color-accent)">
             <IconFolder size={12} style={{ verticalAlign: -1, marginRight: 3 }} aria-hidden />
             {props.folder === null ? 'No folder' : folderLabel(props.folder)} /{' '}
           </Text>

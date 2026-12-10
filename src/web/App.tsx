@@ -1,6 +1,7 @@
 import { ActionIcon, AppShell, Badge, Button, Group, Tabs, Text, Tooltip } from '@mantine/core'
 import { IconBrandGithub, IconDownload } from '@tabler/icons-react'
 import classes from './App.module.css'
+import { ThemeMenu } from './components/ThemeMenu.tsx'
 import { ApiError } from './data/client.ts'
 import { useJobs, useLibrarySync, useUpdateYtdlp, useYtdlpStatus } from './data/queries.ts'
 import { DownloadsPage } from './downloads/DownloadsPage.tsx'
@@ -14,7 +15,7 @@ export function App() {
   const jobCount = data?.jobs.length ?? 0
 
   return (
-    <AppShell header={{ height: { base: 96, sm: 60 } }} padding="md" bg="gray.0">
+    <AppShell header={{ height: { base: 96, sm: 60 } }} padding="md" bg="var(--app-color-page)">
       <AppShell.Header>
         <Tabs
           value={route}
@@ -24,13 +25,14 @@ export function App() {
         >
           <div className={classes.bar}>
             <div className={classes.brand}>
-              <IconDownload size={24} color="var(--mantine-color-blue-8)" aria-hidden />
+              <IconDownload size={24} color="var(--app-color-accent-icon)" aria-hidden />
               <Text fw={700} fz="lg">
                 yt-dl
               </Text>
               <Group gap="xs" ml="auto" className={classes.mobileVersion}>
-                <YtdlpVersion />
+                <YtdlpVersion className={classes.mobileVersionText} />
                 <YtdlpUpdateButton compact />
+                <ThemeMenu />
                 <SourceLink />
               </Group>
             </div>
@@ -52,6 +54,7 @@ export function App() {
             <div className={classes.tools}>
               <YtdlpVersion />
               <YtdlpUpdateButton />
+              <ThemeMenu />
               <SourceLink />
             </div>
           </div>
@@ -81,11 +84,11 @@ function SourceLink() {
   )
 }
 
-function YtdlpVersion() {
+function YtdlpVersion({ className }: { className?: string }) {
   const { data } = useYtdlpStatus()
   if (!data) return null
   return (
-    <Text fz="sm" c="gray.7">
+    <Text fz="sm" c="var(--app-color-muted)" className={className}>
       yt-dlp {data.version}
     </Text>
   )
@@ -99,7 +102,7 @@ function YtdlpUpdateButton({ compact = false }: { compact?: boolean }) {
   if (!status.data) return null
   if (update.isSuccess && last && !last.error) {
     return (
-      <Text fz="sm" c="green.9" fw={600}>
+      <Text fz="sm" c="var(--app-color-success)" fw={600}>
         {last.toVersion === last.fromVersion ? 'Up to date' : `Updated to ${last.toVersion}`}
       </Text>
     )

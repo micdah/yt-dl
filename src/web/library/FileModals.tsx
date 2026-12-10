@@ -44,7 +44,7 @@ export function PlayerModal({ file, onClose }: ModalProps) {
   const detailsId = useId()
   const extension = fileExtension(file)
   const meta = (
-    <Text fz="sm" c="gray.7">
+    <Text fz="sm" c="var(--app-color-muted)">
       {[extension, formatBytes(file.size), formatDate(file.createdAt)].join(' · ')}
     </Text>
   )
@@ -56,12 +56,12 @@ export function PlayerModal({ file, onClose }: ModalProps) {
       title={
         <>
           {file.folder !== null && (
-            <Text span c="gray.7">
+            <Text span c="var(--app-color-muted)">
               {folderLabel(file.folder)} /{' '}
             </Text>
           )}
           {file.baseName}
-          <Text span c="gray.7">
+          <Text span c="var(--app-color-muted)">
             {file.suffix}
           </Text>
         </>
@@ -111,7 +111,7 @@ export function PlayerModal({ file, onClose }: ModalProps) {
           <>
             <Group gap={8}>
               {meta}
-              <Text fz="sm" c="gray.7" aria-hidden>
+              <Text fz="sm" c="var(--app-color-muted)" aria-hidden>
                 ·
               </Text>
               <Anchor
@@ -260,7 +260,7 @@ function FailureSummary({
 function Progress({ verb, finished, total }: { verb: string; finished: number; total: number }) {
   return (
     <>
-      <Loader size={14} color="gray.7" mr={8} />
+      <Loader size={14} color="var(--app-color-muted)" mr={8} />
       {`${verb} ${finished} of ${total}…`}
     </>
   )
@@ -328,7 +328,7 @@ export function DeleteModal({ files, onClose, onSuccess, onPartialFailure }: Bul
         </Text>
         {!single && <FileList files={files.map((file) => ({ file }))} />}
         {single && result && (
-          <Text c="red.9" fz="sm">
+          <Text c="var(--app-color-error)" fz="sm">
             {result.failed[0]?.message}
           </Text>
         )}
@@ -473,7 +473,7 @@ export function MoveModal({
     >
       <form onSubmit={submit}>
         <Stack gap="md">
-          <Text fz="sm" c="gray.7">
+          <Text fz="sm" c="var(--app-color-muted)">
             {sourceSummary(files)}
           </Text>
           <FolderInput

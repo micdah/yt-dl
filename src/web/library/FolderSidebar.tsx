@@ -99,7 +99,7 @@ export function FolderSidebar(props: FolderSidebarProps) {
       />
       <div className={classes.divider} />
       {props.folders.length === 0 && (
-        <Text fz="sm" c="gray.7" px={10} py={4}>
+        <Text fz="sm" c="var(--app-color-muted)" px={10} py={4}>
           No folders yet.
         </Text>
       )}
@@ -108,7 +108,7 @@ export function FolderSidebar(props: FolderSidebarProps) {
           key={folder.name}
           icon={
             splitPlaylistSuffix(folder.name).playlistId ? (
-              <IconFolderPlaylist size={18} color="var(--mantine-color-blue-8)" />
+              <IconFolderPlaylist size={18} color="var(--app-color-accent-icon)" />
             ) : (
               <IconFolder size={18} />
             )
@@ -179,7 +179,13 @@ function FolderMenu({
               Unlink from playlist
             </Menu.Item>
             {labelTaken && (
-              <Menu.Label fz="xs" fw={400} c="gray.7" pt={0} style={{ textTransform: 'none' }}>
+              <Menu.Label
+                fz="xs"
+                fw={400}
+                c="var(--app-color-muted)"
+                pt={0}
+                style={{ textTransform: 'none' }}
+              >
                 Another folder is called “{label}”. Rename one of them first.
               </Menu.Label>
             )}
@@ -191,7 +197,7 @@ function FolderMenu({
         )}
         <Menu.Divider />
         <Menu.Item
-          color="red.9"
+          color="var(--app-color-error)"
           leftSection={<IconTrash size={16} />}
           disabled={!folder.empty}
           onClick={() => onDelete(folder.name)}
@@ -200,7 +206,13 @@ function FolderMenu({
         </Menu.Item>
         {/* Outside the disabled item, which keyboard navigation skips. */}
         {!folder.empty && (
-          <Menu.Label fz="xs" fw={400} c="gray.7" pt={0} style={{ textTransform: 'none' }}>
+          <Menu.Label
+            fz="xs"
+            fw={400}
+            c="var(--app-color-muted)"
+            pt={0}
+            style={{ textTransform: 'none' }}
+          >
             {count > 0
               ? 'Only empty folders can be deleted. Move or delete its files first.'
               : 'It holds files the library doesn’t show, like hidden or non-media files.'}

@@ -167,7 +167,7 @@
 
 .tile[data-preview="remove"][data-selected],
 .tile[data-preview="remove"][data-selected]:hover {
-  background: var(--mantine-color-gray-2);
+  background: var(--app-color-card-hover);
 }
 
 .tile[data-preview="remove"][data-selected] .frame {
@@ -219,7 +219,7 @@
   font-size: var(--mantine-font-size-sm);
   font-weight: 600;
   line-height: 1.35;
-  color: var(--mantine-color-dark-9);
+  color: var(--app-color-strong);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
@@ -254,7 +254,7 @@
 @media (hover: hover) {
   .tile:hover,
   .tile:has(:focus-visible) {
-    background: var(--mantine-color-gray-2);
+    background: var(--app-color-card-hover);
   }
 
   .tile:not(:hover, :focus-within) .menu,

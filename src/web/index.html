@@ -4,6 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>yt-dl</title>
+    <!-- Applies the stored colour scheme before first paint, as Mantine's ColorSchemeScript does (ADR 0017). -->
+    <script>
+      try {
+        const stored = localStorage.getItem('mantine-color-scheme-value')
+        const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches
+        const scheme = stored === 'light' || stored === 'dark' ? stored : prefersDark ? 'dark' : 'light'
+        document.documentElement.setAttribute('data-mantine-color-scheme', scheme)
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
