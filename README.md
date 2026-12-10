@@ -37,9 +37,9 @@
       Close the tab, downloads keep going. Several run at once, and cancelling one also removes its temporary files.
     </td>
     <td width="33%" valign="top">
-      <img src="docs/readme/icons/playlist.svg" width="32" height="32" alt=""><br>
-      <b>Whole playlists</b><br>
-      Tick the videos you want and rename any of them before they download.
+      <img src="docs/readme/icons/folder-playlist.svg" width="32" height="32" alt=""><br>
+      <b>Playlists that keep up</b><br>
+      Tick the videos you want and they land in a folder linked to the playlist. One click later fetches whatever was added since.
     </td>
     <td width="33%" valign="top">
       <img src="docs/readme/icons/copy-check.svg" width="32" height="32" alt=""><br>
@@ -51,7 +51,7 @@
     <td width="33%" valign="top">
       <img src="docs/readme/icons/folder.svg" width="32" height="32" alt=""><br>
       <b>Tidy by default</b><br>
-      <code>Uploader - Title [id].mp4</code>, filed in the uploader's folder. Change either before you start.
+      <code>Uploader - Title [id].mp4</code>, filed in the uploader's or the playlist's folder. Change either before you start.
     </td>
     <td width="33%" valign="top">
       <img src="docs/readme/icons/layout-grid.svg" width="32" height="32" alt=""><br>
@@ -79,6 +79,12 @@ The title, folder and file name are filled in before you start, ready to tweak. 
 Tick the videos you want. The ones you already have are greyed out and skipped, so filling in a series never leaves duplicates. The playlist goes into one folder, and any video can be renamed or sent to a folder of its own.
 
 ![Playlist: a pasted playlist lists its videos to pick from, with one being renamed and given its own folder, and those already downloaded or private greyed out](docs/screenshots/playlist.jpg)
+
+### Playlists that keep up
+
+A playlist goes into a folder of its own, linked to the playlist. When new videos appear, open the folder and click **Check for new videos**: only the ones you don't have yet are downloaded, straight into that folder. The folder stays yours. Rename it, move videos in or out, or link any folder to a playlist later.
+
+![Linked folder: a folder linked to a YouTube playlist, with its Check for new videos button and a notification that two new videos were queued](docs/screenshots/linked-folder.jpg)
 
 ### Your folder as a gallery
 

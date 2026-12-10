@@ -5,10 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeMedia } from '../../../test/support/fakeMedia.ts'
 import { FAKE_YTDLP } from '../../../test/support/fakeYtdlp.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
-import type { Job, JobState } from '../../shared/api.ts'
+import { type Job, type JobState, MAX_BATCH_JOBS } from '../../shared/api.ts'
 import { openDatabase } from '../db.ts'
 import { Library } from '../library/library.ts'
 import { createYtdlp } from '../ytdlp/client.ts'
+import type { EntryInfo } from '../ytdlp/probe.ts'
 import { JobManager } from './manager.ts'
 
 let dirs: TempDirs
@@ -463,6 +464,7 @@ describe('JobManager edge cases', () => {
               (release = (fileName) => resolve({ folder: null, fileName, skipped: false })),
           ),
         existingByVideoId: async () => new Map(),
+        folders: async () => [],
       },
       incompleteDir: dirs.incomplete,
       maxConcurrent: 1,
@@ -505,5 +507,97 @@ describe('JobManager edge cases', () => {
     }
     expect(download?.[download.indexOf('-f') + 1]).toBe('bv*+ba/b')
     expect(download?.[download.indexOf('--merge-output-format') + 1]).toBe('mp4')
+  })
+})
+
+describe('JobManager playlist-linked folders', () => {
+  const ID = 'PLfakeLinked01'
+  const LINKED = `Fake list [${ID}]`
+  const entryUrl = (suffix: string) => `https://www.youtube.com/watch?v=${ID}${suffix}`
+
+  it('queues the videos not in the library into the folder, then counts them as pending', async () => {
+    await mkdir(join(dirs.downloads, LINKED))
+    await writeFile(join(dirs.downloads, 'Moved out [PLfakeLinked01b].mp4'), 'x')
+
+    const first = await manager.checkPlaylistFolder(LINKED)
+    expect(first).toMatchObject({ playlistTitle: `Playlist ${ID}`, pending: 0, remaining: 0 })
+    expect(first.queued.map((item) => [item.url, item.folder, item.playlistTitle])).toEqual([
+      [entryUrl('a'), LINKED, `Playlist ${ID}`],
+    ])
+
+    const second = await manager.checkPlaylistFolder(LINKED)
+    expect(second).toMatchObject({ queued: [], pending: 1, remaining: 0 })
+  })
+
+  it('queues into the folder as it is on disk, even if the sanitiser would change its name', async () => {
+    const outside = `My  show: live [${ID}]`
+    await mkdir(join(dirs.downloads, outside))
+    const { queued } = await manager.checkPlaylistFolder(outside)
+    expect(queued.map((item) => item.folder)).toEqual([outside, outside])
+  })
+
+  it('refuses folders that are missing or not linked', async () => {
+    await mkdir(join(dirs.downloads, 'Plain'))
+    await expect(manager.checkPlaylistFolder('Nope')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    await expect(manager.checkPlaylistFolder('Plain')).rejects.toMatchObject({
+      code: 'invalid_request',
+    })
+  })
+
+  it("reports yt-dlp's error when the playlist can't be read", async () => {
+    const gone = 'Gone [PLprobefail0001]'
+    await mkdir(join(dirs.downloads, gone))
+    await expect(manager.checkPlaylistFolder(gone)).rejects.toMatchObject({
+      code: 'probe_failed',
+      message: 'ERROR: [fake] probefail: Video unavailable',
+    })
+  })
+
+  it('queues one batch at most and reports the rest', async () => {
+    await mkdir(join(dirs.downloads, LINKED))
+    const entries = Array.from(
+      { length: MAX_BATCH_JOBS + 5 },
+      (_, index): EntryInfo => ({
+        videoId: `v${index}`,
+        url: `https://www.youtube.com/watch?v=v${index}`,
+        title: null,
+        uploader: null,
+        channel: null,
+        durationSec: null,
+        thumbnailUrl: null,
+        unavailable: null,
+      }),
+    )
+    manager = new JobManager({
+      db,
+      ytdlp: {
+        probe: async (url) => ({
+          kind: 'playlist',
+          playlistId: ID,
+          title: 'Long list',
+          uploader: null,
+          channel: null,
+          webpageUrl: url,
+          linkable: true,
+          entries,
+        }),
+        download: () => {
+          throw new Error('not downloading')
+        },
+      },
+      library: new Library({
+        downloadsDir: dirs.downloads,
+        thumbsDir: dirs.thumbs,
+        db,
+        media: createFakeMedia(),
+      }),
+      incompleteDir: dirs.incomplete,
+      maxConcurrent: 1,
+    })
+    const result = await manager.checkPlaylistFolder(LINKED)
+    expect(result.queued).toHaveLength(MAX_BATCH_JOBS)
+    expect(result.remaining).toBe(5)
   })
 })

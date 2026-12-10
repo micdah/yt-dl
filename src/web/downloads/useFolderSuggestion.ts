@@ -1,28 +1,66 @@
 import { useState } from 'react'
+import { folderLabel, splitPlaylistSuffix } from '../../shared/names.ts'
+import { useFolders } from '../data/queries.ts'
+import {
+  choiceFolder,
+  type FolderChoice,
+  type PlaylistLink,
+  resolveFolderChoice,
+  sameName,
+} from '../lib/library.ts'
 import type { PreviewState } from './useNameSuggestion.ts'
 
 /**
- * Folder field state for the download form (ADR 0015). It follows the preview's suggested folder
- * (the uploader's) until the user edits it. An edit belongs to the URL it was made for, so a URL
- * change resets the field, and a preview that arrives late never overwrites an edit.
+ * Folder field state for the download form (ADR 0015, 0016). It follows the preview's suggested
+ * folder (the uploader's, or the playlist's) until the user edits it. An edit belongs to the URL
+ * it was made for, so a URL change resets the field, and a preview that arrives late never
+ * overwrites an edit. The field shows labels; `folder` is the on-disk folder it resolves to.
  */
 export function useFolderSuggestion(url: string, preview: PreviewState) {
-  const [edit, setEdit] = useState<{ url: string; value: string } | null>(null)
-  const suggested = preview.status === 'ready' ? (preview.preview.suggestedFolder ?? '') : null
+  const [edit, setEdit] = useState<{ url: string; value: string; picked: string | null } | null>(
+    null,
+  )
+  const names = (useFolders().data?.folders ?? []).map((folder) => folder.name)
+  const ready = preview.status === 'ready' ? preview.preview : null
+  // undefined until the preview arrives; null means outside any folder.
+  const suggested = ready ? ready.suggestedFolder : undefined
+  const playlist: PlaylistLink | undefined =
+    ready?.kind === 'playlist'
+      ? { playlistId: ready.playlistId, linkable: ready.linkable }
+      : undefined
   const touched = edit !== null && edit.url === url
-  const folder = touched ? edit.value : (suggested ?? '')
-  const trimmed = folder.trim()
+  const value = touched ? edit.value : suggested ? folderLabel(suggested) : ''
+  const picked = touched ? edit.picked : (suggested ?? null)
+  // Untouched, the field is exactly the server's suggestion, even where labels would match others.
+  const choice: FolderChoice =
+    touched || suggested === undefined
+      ? resolveFolderChoice(value, picked, names, playlist)
+      : suggested === null
+        ? { kind: 'root' }
+        : {
+            kind: names.some((name) => sameName(name, suggested)) ? 'existing' : 'new',
+            name: suggested,
+            playlistId: splitPlaylistSuffix(suggested).playlistId,
+          }
+  const folder = choiceFolder(choice)
   // Without a suggestion (still loading, or failed) any edit is a choice, clearing included.
-  const edited = touched && (suggested === null || trimmed !== suggested)
+  const edited = touched && (suggested === undefined || folder !== suggested)
 
   return {
+    /** The text in the field. */
+    value,
+    picked,
+    choice,
+    playlist,
+    /** The on-disk folder the field resolves to; null is outside any folder. */
     folder,
-    setFolder: (value: string) => setEdit({ url, value }),
+    setValue: (next: string, nextPicked: string | null) =>
+      setEdit({ url, value: next, picked: nextPicked }),
     /** No folder is known yet; the server picks the uploader's unless the user picks one. */
-    pending: !touched && suggested === null,
+    pending: !touched && suggested === undefined,
     edited,
     reset: () => setEdit(null),
     /** Sent only when edited; otherwise the job's own probe picks the uploader's folder. */
-    request: edited ? (trimmed === '' ? null : trimmed) : undefined,
+    request: edited ? folder : undefined,
   }
 }

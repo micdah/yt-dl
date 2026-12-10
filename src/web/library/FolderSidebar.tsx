@@ -6,11 +6,17 @@ import {
   IconFolderPlus,
   IconFolders,
   IconLayoutSidebarLeftCollapse,
+  IconLink,
+  IconLinkOff,
   IconPencil,
+  IconPlaylistAdd,
   IconTrash,
 } from '@tabler/icons-react'
 import { type DragEvent, type ReactNode, useEffect, useState } from 'react'
 import type { LibraryFile, LibraryFolder } from '../../shared/api.ts'
+import { splitPlaylistSuffix } from '../../shared/names.ts'
+import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
+import { sameName } from '../lib/library.ts'
 import type { FolderView } from '../useRoute.ts'
 import classes from './FolderSidebar.module.css'
 
@@ -25,6 +31,10 @@ export interface FolderSidebarProps {
   onNew: () => void
   onRename: (folder: string) => void
   onDelete: (folder: string) => void
+  /** Checks a playlist-linked folder for new videos (ADR 0016). */
+  onCheck: (folder: string) => void
+  onLink: (folder: string) => void
+  onUnlink: (folder: string) => void
   /** Hides the column on wide screens; absent in the drawer. */
   onCollapse?: () => void
   /** Closes the drawer on narrow screens. */
@@ -96,8 +106,17 @@ export function FolderSidebar(props: FolderSidebarProps) {
       {props.folders.map((folder) => (
         <Row
           key={folder.name}
-          icon={<IconFolder size={18} />}
-          label={folder.name}
+          icon={
+            splitPlaylistSuffix(folder.name).playlistId ? (
+              <IconFolderPlaylist size={18} color="var(--mantine-color-blue-8)" />
+            ) : (
+              <IconFolder size={18} />
+            )
+          }
+          label={splitPlaylistSuffix(folder.name).label}
+          hint={
+            splitPlaylistSuffix(folder.name).playlistId ? 'Linked to a YouTube playlist' : undefined
+          }
           count={counts.get(folder.name) ?? 0}
           active={view.kind === 'folder' && view.name === folder.name}
           onClick={() => props.onSelect({ kind: 'folder', name: folder.name })}
@@ -112,9 +131,17 @@ export function FolderSidebar(props: FolderSidebarProps) {
 function FolderMenu({
   folder,
   count,
+  folders,
   onRename,
   onDelete,
+  onCheck,
+  onLink,
+  onUnlink,
 }: { folder: LibraryFolder; count: number } & FolderSidebarProps) {
+  const { label, playlistId } = splitPlaylistSuffix(folder.name)
+  // Unlinking renames the folder to its label, which another folder may already use.
+  const labelTaken =
+    playlistId !== null && folders.some((other) => other !== folder && sameName(other.name, label))
   return (
     <Menu position="bottom-start" width={260} withinPortal>
       <Menu.Target>
@@ -122,15 +149,46 @@ function FolderMenu({
           variant="subtle"
           color="gray"
           size="sm"
-          aria-label={`Actions for folder ${folder.name}`}
+          aria-label={`Actions for folder ${label}${playlistId ? ' (linked to a playlist)' : ''}`}
         >
           <IconDots size={16} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
+        {playlistId && (
+          <>
+            <Menu.Item
+              leftSection={<IconPlaylistAdd size={16} />}
+              onClick={() => onCheck(folder.name)}
+            >
+              Check for new videos
+            </Menu.Item>
+            <Menu.Divider />
+          </>
+        )}
         <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => onRename(folder.name)}>
           Rename folder…
         </Menu.Item>
+        {playlistId ? (
+          <>
+            <Menu.Item
+              leftSection={<IconLinkOff size={16} />}
+              disabled={labelTaken}
+              onClick={() => onUnlink(folder.name)}
+            >
+              Unlink from playlist
+            </Menu.Item>
+            {labelTaken && (
+              <Menu.Label fz="xs" fw={400} c="gray.7" pt={0} style={{ textTransform: 'none' }}>
+                Another folder is called “{label}”. Rename one of them first.
+              </Menu.Label>
+            )}
+          </>
+        ) : (
+          <Menu.Item leftSection={<IconLink size={16} />} onClick={() => onLink(folder.name)}>
+            Link to playlist…
+          </Menu.Item>
+        )}
         <Menu.Divider />
         <Menu.Item
           color="red.9"
@@ -165,6 +223,8 @@ function Row(props: {
   active: boolean
   onClick: () => void
   menu?: ReactNode
+  /** Extra tooltip text, e.g. that the folder is linked to a playlist. */
+  hint?: string
   /** Set while files are dragged over the column. */
   drop?: DropTarget
 }) {
@@ -199,7 +259,7 @@ function Row(props: {
         className={classes.button}
         onClick={props.onClick}
         aria-current={props.active ? 'true' : undefined}
-        title={props.label}
+        title={props.hint ? `${props.label} · ${props.hint}` : props.label}
         onDragOver={drop ? dragOver : undefined}
         onDragLeave={drop ? dragLeave : undefined}
         onDrop={

@@ -9,6 +9,7 @@ import {
 } from '@tabler/icons-react'
 import { type FormEvent, useId, useState } from 'react'
 import type { LibraryFile } from '../../shared/api.ts'
+import { folderLabel } from '../../shared/names.ts'
 import { FolderInput } from '../components/FolderInput.tsx'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useApi } from '../data/context.tsx'
@@ -20,7 +21,13 @@ import {
   useRenameFile,
 } from '../data/queries.ts'
 import { formatBytes, formatDate } from '../lib/format.ts'
-import { filesToMove, resolveFolder, sameName, totalSize } from '../lib/library.ts'
+import {
+  choiceFolder,
+  filesToMove,
+  resolveFolder,
+  resolveFolderChoice,
+  totalSize,
+} from '../lib/library.ts'
 import classes from './FileModals.module.css'
 import { MediaChips, MediaDetailsGrid } from './MediaDetails.tsx'
 import { fileExtension, hasSourceLink } from './Tile.tsx'
@@ -50,7 +57,7 @@ export function PlayerModal({ file, onClose }: ModalProps) {
         <>
           {file.folder !== null && (
             <Text span c="gray.7">
-              {file.folder} /{' '}
+              {folderLabel(file.folder)} /{' '}
             </Text>
           )}
           {file.baseName}
@@ -190,17 +197,20 @@ function listOf(parts: string[]): string {
 function sourceSummary(files: readonly LibraryFile[]): string {
   if (files.length === 1) {
     const [file] = files as [LibraryFile]
-    return `“${file.baseName}” is ${file.folder === null ? 'outside any folder' : `in “${file.folder}”`}.`
+    return `“${file.baseName}” is ${file.folder === null ? 'outside any folder' : `in “${folderLabel(file.folder)}”`}.`
   }
   const counts = new Map<string | null, number>()
   for (const file of files) counts.set(file.folder, (counts.get(file.folder) ?? 0) + 1)
   if (counts.size === 1) {
     const [folder] = counts.keys()
-    return `All ${files.length} are ${folder === null ? 'outside any folder' : `in “${folder}”`}.`
+    return `All ${files.length} are ${folder == null ? 'outside any folder' : `in “${folderLabel(folder)}”`}.`
   }
   const parts = [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([folder, count]) => `${folder === null ? 'no folder' : `“${folder}”`} (${count})`)
+    .map(
+      ([folder, count]) =>
+        `${folder === null ? 'no folder' : `“${folderLabel(folder)}”`} (${count})`,
+    )
   return `From ${listOf(parts)}.`
 }
 
@@ -210,7 +220,9 @@ function FileList({ files }: { files: readonly { file: LibraryFile; reason?: str
       {files.map(({ file, reason }) => (
         <li key={`${file.folder}\n${file.name}`}>
           <span className={classes.fileName}>
-            {file.folder !== null && <span className={classes.filePrefix}>{file.folder} / </span>}
+            {file.folder !== null && (
+              <span className={classes.filePrefix}>{folderLabel(file.folder)} / </span>
+            )}
             {file.name}
             {reason && <span className={classes.reason}>{reason}</span>}
           </span>
@@ -353,7 +365,11 @@ export function MoveModal({
 }: BulkModalProps) {
   const [files, setFiles] = useState(initial)
   const shared = new Set(initial.map((file) => file.folder))
-  const [folder, setFolder] = useState(shared.size === 1 ? (initial[0]?.folder ?? '') : '')
+  const sharedFolder = shared.size === 1 ? (initial[0]?.folder ?? null) : null
+  const [field, setField] = useState({
+    value: sharedFolder === null ? '' : folderLabel(sharedFolder),
+    picked: sharedFolder,
+  })
   const [progress, setProgress] = useState(0)
   const [result, setResult] = useState<{
     done: number
@@ -364,11 +380,13 @@ export function MoveModal({
   const move = useMoveFiles()
   const busy = move.isPending
   const single = files.length === 1
-  const target = folder.trim() === '' ? null : folder.trim()
+  const choice = resolveFolderChoice(field.value, field.picked, folderNames)
+  const target = choiceFolder(choice)
   const resolved = resolveFolder(target, folderNames)
   const moving = filesToMove(files, target, folderNames)
   const staying = files.length - moving.length
-  const isNew = target !== null && !folderNames.some((name) => sameName(name, target))
+  const isNew = choice.kind === 'new'
+  const shown = resolved === null ? null : folderLabel(resolved)
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -404,7 +422,9 @@ export function MoveModal({
             done={result.done}
             failed={result.failed}
             outcome={
-              result.folder === null ? 'moved out of any folder' : `moved to “${result.folder}”`
+              result.folder === null
+                ? 'moved out of any folder'
+                : `moved to “${folderLabel(result.folder)}”`
             }
           />
           <Group justify="flex-end" gap="xs">
@@ -415,7 +435,7 @@ export function MoveModal({
               leftSection={<IconFolderSymlink size={16} />}
               onClick={() => {
                 setFiles(failedFiles)
-                setFolder('')
+                setField({ value: '', picked: null })
                 setResult(null)
               }}
             >
@@ -431,12 +451,12 @@ export function MoveModal({
     resolved === null
       ? 'out of any folder'
       : isNew
-        ? `to the new folder “${resolved}”`
-        : `to “${resolved}”`
+        ? `to the new folder “${shown}”`
+        : `to “${shown}”`
   const consequence =
     moving.length === 0
       ? `${single ? 'The file is' : `All ${files.length} are`} already ${
-          resolved === null ? 'outside any folder' : `in “${resolved}”`
+          resolved === null ? 'outside any folder' : `in “${shown}”`
         }.`
       : `${plural(moving.length, 'file', 'files')} will move ${where}.${
           staying > 0
@@ -459,8 +479,10 @@ export function MoveModal({
           <FolderInput
             label="Folder"
             description={`Pick a folder or type a new name. Leave it empty to move the ${single ? 'file' : 'files'} out of any folder.`}
-            value={folder}
-            onChange={setFolder}
+            value={field.value}
+            picked={field.picked}
+            choice={choice}
+            onChange={(value, picked) => setField({ value, picked })}
             error={single ? result?.failed[0]?.message : undefined}
             autoFocus
             disabled={busy}

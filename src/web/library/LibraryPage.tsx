@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Anchor,
   Box,
   Button,
   CloseButton,
@@ -16,17 +17,28 @@ import {
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import {
+  IconExternalLink,
   IconFolder,
   IconFolderOff,
   IconFolders,
   IconLayoutSidebarLeftExpand,
+  IconPlaylistAdd,
   IconRefresh,
   IconSearch,
   IconTrash,
 } from '@tabler/icons-react'
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
-import type { LibraryFile, LibraryFolder } from '../../shared/api.ts'
-import { type BulkFailure, useFolders, useLibrary, useMoveFiles } from '../data/queries.ts'
+import type { CheckFolderResponse, LibraryFile, LibraryFolder } from '../../shared/api.ts'
+import { folderLabel, splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
+import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
+import {
+  type BulkFailure,
+  useCheckFolder,
+  useFolders,
+  useLibrary,
+  useMoveFiles,
+  useRenameFolder,
+} from '../data/queries.ts'
 import { formatBytes } from '../lib/format.ts'
 import {
   displayPath,
@@ -39,9 +51,14 @@ import {
   sortFolderNames,
   totalSize,
 } from '../lib/library.ts'
-import { type FolderView, useFolderView } from '../useRoute.ts'
+import { type FolderView, routeHref, useFolderView } from '../useRoute.ts'
 import { DeleteModal, MoveModal, PlayerModal, RenameModal } from './FileModals.tsx'
-import { DeleteFolderModal, NewFolderModal, RenameFolderModal } from './FolderModals.tsx'
+import {
+  DeleteFolderModal,
+  LinkFolderModal,
+  NewFolderModal,
+  RenameFolderModal,
+} from './FolderModals.tsx'
 import { FolderSidebar } from './FolderSidebar.tsx'
 import classes from './LibraryPage.module.css'
 import { SelectionBar } from './SelectionBar.tsx'
@@ -58,7 +75,7 @@ const GRID = {
 const SIDEBAR_WIDTH = 240
 const HIDDEN_KEY = 'yt-dl.library.foldersHidden'
 
-type FolderDialog = { kind: 'new' } | { kind: 'rename' | 'delete'; folder: string } | null
+type FolderDialog = { kind: 'new' } | { kind: 'rename' | 'delete' | 'link'; folder: string } | null
 type BulkDialog = {
   action: 'move' | 'delete'
   files: LibraryFile[]
@@ -94,7 +111,7 @@ function inView(file: LibraryFile, view: FolderView): boolean {
 
 function viewLabel(view: FolderView): string {
   if (view.kind === 'all') return 'All folders'
-  return view.kind === 'root' ? 'No folder' : view.name
+  return view.kind === 'root' ? 'No folder' : folderLabel(view.name)
 }
 
 function viewKey(view: FolderView): string {
@@ -111,7 +128,34 @@ function isTyping(target: EventTarget | null): boolean {
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 function movedTo(folder: string | null): string {
-  return folder === null ? 'out of any folder' : `to “${folder}”`
+  return folder === null ? 'out of any folder' : `to “${folderLabel(folder)}”`
+}
+
+/** What checking a playlist-linked folder did (ADR 0016). */
+function notifyChecked(folder: string, result: CheckFolderResponse) {
+  const label = folderLabel(folder)
+  const queued = result.queued.length
+  const message =
+    queued > 0
+      ? `Queued ${plural(queued, 'new video', 'new videos')} into “${label}”.${
+          result.remaining > 0
+            ? ` ${result.remaining} more ${result.remaining === 1 ? 'is' : 'are'} waiting: check again when these are done.`
+            : ''
+        }`
+      : result.pending > 0
+        ? `No new videos for “${label}”. ${plural(result.pending, 'video', 'videos')} from an earlier check ${result.pending === 1 ? 'is' : 'are'} still downloading.`
+        : `“${label}” is up to date: every video in the playlist is in the library.`
+  notifications.show({
+    color: queued > 0 ? 'blue' : 'teal',
+    message:
+      queued > 0 ? (
+        <>
+          {message} <Anchor href={routeHref('downloads')}>View downloads</Anchor>
+        </>
+      ) : (
+        message
+      ),
+  })
 }
 
 function notifyDone(action: 'move' | 'delete', count: number, folder: string | null) {
@@ -182,6 +226,9 @@ export function LibraryPage() {
   const shiftDown = useRef(false)
   const [rangeEnd, setRangeEnd] = useState<LibraryFile | null>(null)
   const moveFiles = useMoveFiles()
+  const check = useCheckFolder()
+  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set())
+  const renameFolder = useRenameFolder()
   const filterInput = useRef<HTMLInputElement>(null)
 
   const folders = useMemo(() => {
@@ -351,8 +398,78 @@ export function LibraryPage() {
   }
 
   const sidebarInline = wide && !hidden
+  const linkedPlaylist = current ? splitPlaylistSuffix(current.name).playlistId : null
   const ViewIcon =
-    view.kind === 'all' ? IconFolders : view.kind === 'root' ? IconFolderOff : IconFolder
+    view.kind === 'all'
+      ? IconFolders
+      : view.kind === 'root'
+        ? IconFolderOff
+        : linkedPlaylist
+          ? IconFolderPlaylist
+          : IconFolder
+
+  // Per call rather than mutate's callbacks, which a second call would replace.
+  function checkFolder(folder: string) {
+    if (checking.has(folder)) return
+    setChecking((current) => new Set(current).add(folder))
+    check
+      .mutateAsync(folder)
+      .then(
+        (result) => notifyChecked(folder, result),
+        (error: Error) =>
+          notifications.show({
+            color: 'red',
+            autoClose: 10_000,
+            message: `Couldn’t check “${folderLabel(folder)}” for new videos. ${error.message}`,
+          }),
+      )
+      .finally(() =>
+        setChecking((current) => {
+          const next = new Set(current)
+          next.delete(folder)
+          return next
+        }),
+      )
+  }
+
+  /** Renames a folder for Link, Unlink and Undo, keeping it selected if it was. */
+  function followRename(from: string, to: string) {
+    if (view.kind === 'folder' && view.name === from) select({ kind: 'folder', name: to }, true)
+  }
+
+  function unlink(folder: string) {
+    const label = folderLabel(folder)
+    renameFolder.mutateAsync({ folder, name: label }).then(
+      (renamed) => {
+        followRename(folder, renamed.name)
+        const id = `unlink-${folder}`
+        notifications.show({
+          id,
+          color: 'teal',
+          message: (
+            <>
+              “{label}” is no longer linked to its playlist. Its files stay where they are.{' '}
+              <Anchor
+                component="button"
+                type="button"
+                fz="sm"
+                onClick={() => {
+                  notifications.hide(id)
+                  renameFolder.mutateAsync({ folder: renamed.name, name: folder }).then(
+                    (restored) => followRename(renamed.name, restored.name),
+                    (error: Error) => notifications.show({ color: 'red', message: error.message }),
+                  )
+                }}
+              >
+                Undo
+              </Anchor>
+            </>
+          ),
+        })
+      },
+      (error: Error) => notifications.show({ color: 'red', message: error.message }),
+    )
+  }
   const sidebar = (inDrawer: boolean) => (
     <FolderSidebar
       folders={folders}
@@ -366,6 +483,12 @@ export function LibraryPage() {
       onNew={() => setFolderDialog({ kind: 'new' })}
       onRename={(folder) => setFolderDialog({ kind: 'rename', folder })}
       onDelete={(folder) => setFolderDialog({ kind: 'delete', folder })}
+      onCheck={(folder) => {
+        if (inDrawer) setDrawerOpen(false)
+        checkFolder(folder)
+      }}
+      onLink={(folder) => setFolderDialog({ kind: 'link', folder })}
+      onUnlink={unlink}
       onCollapse={inDrawer ? undefined : () => setHidden(true)}
       onClose={inDrawer ? () => setDrawerOpen(false) : undefined}
       dragging={inDrawer ? null : dragged}
@@ -471,6 +594,17 @@ export function LibraryPage() {
             >
               <IconRefresh size={18} />
             </ActionIcon>
+            {current && linkedPlaylist && (
+              <Button
+                variant="default"
+                leftSection={<IconPlaylistAdd size={18} />}
+                loading={checking.has(current.name)}
+                onClick={() => checkFolder(current.name)}
+                style={{ flex: wide ? 'none' : '1 1 auto' }}
+              >
+                Check for new videos
+              </Button>
+            )}
             <Box style={{ flex: 1 }} />
             {data && (
               <Text fz="sm" c="gray.7">
@@ -480,6 +614,22 @@ export function LibraryPage() {
           </Group>
         )}
 
+        {current && linkedPlaylist && !selecting && (
+          <Group gap={6} c="gray.7" fz="sm" mt={-6}>
+            <IconFolderPlaylist size={16} color="var(--mantine-color-blue-8)" aria-hidden />
+            <Text fz="sm" c="gray.7">
+              Linked to a YouTube playlist ·
+            </Text>
+            <Anchor
+              href={youtubePlaylistUrl(linkedPlaylist)}
+              target="_blank"
+              rel="noreferrer"
+              fz="sm"
+            >
+              Open on YouTube <IconExternalLink size={13} style={{ verticalAlign: -1 }} />
+            </Anchor>
+          </Group>
+        )}
         {error && (
           <Text c="red.9" fz="sm">
             Couldn't load the library: {error.message}
@@ -504,23 +654,38 @@ export function LibraryPage() {
                 ? `No files match “${query}”.`
                 : current
                   ? current.empty
-                    ? `“${current.name}” is empty. Move files here with Move to…${
+                    ? `“${folderLabel(current.name)}” is empty. ${
+                        linkedPlaylist
+                          ? 'Check for new videos to download its playlist, or move'
+                          : 'Move'
+                      } files here with Move to…${
                         sidebarInline && hasPointer ? ', or by dragging them onto the folder' : ''
                       }.`
-                    : `No media files in “${current.name}”.`
+                    : `No media files in “${folderLabel(current.name)}”.`
                   : view.kind === 'root'
                     ? 'Every file is in a folder.'
                     : 'No media files in the download folder yet.'}
             </Text>
             {!query && current?.empty && (
-              <Button
-                variant="outline"
-                color="red.9"
-                leftSection={<IconTrash size={16} />}
-                onClick={() => setFolderDialog({ kind: 'delete', folder: current.name })}
-              >
-                Delete folder
-              </Button>
+              <Group gap="xs" justify="center">
+                {linkedPlaylist && (
+                  <Button
+                    leftSection={<IconPlaylistAdd size={16} />}
+                    loading={checking.has(current.name)}
+                    onClick={() => checkFolder(current.name)}
+                  >
+                    Check for new videos
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  color="red.9"
+                  leftSection={<IconTrash size={16} />}
+                  onClick={() => setFolderDialog({ kind: 'delete', folder: current.name })}
+                >
+                  Delete folder
+                </Button>
+              </Group>
             )}
           </Stack>
         )}
@@ -605,6 +770,31 @@ export function LibraryPage() {
             if (view.kind === 'folder' && view.name === folderDialog.folder) {
               select({ kind: 'folder', name }, true)
             }
+          }}
+        />
+      )}
+      {folderDialog?.kind === 'link' && (
+        <LinkFolderModal
+          folder={folderDialog.folder}
+          onClose={() => setFolderDialog(null)}
+          onLinked={(name, playlistTitle) => {
+            followRename(folderDialog.folder, name)
+            notifications.show({
+              color: 'teal',
+              message: (
+                <>
+                  “{folderLabel(name)}” is linked to “{playlistTitle ?? 'the playlist'}”.{' '}
+                  <Anchor
+                    component="button"
+                    type="button"
+                    fz="sm"
+                    onClick={() => checkFolder(name)}
+                  >
+                    Check for new videos
+                  </Anchor>
+                </>
+              ),
+            })
           }}
         />
       )}

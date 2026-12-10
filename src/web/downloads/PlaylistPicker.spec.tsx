@@ -33,6 +33,7 @@ const PLAYLIST: PlaylistProbe = {
   playlistId: 'PL1',
   title: 'My list',
   uploader: 'Blender',
+  linkable: false,
   suggestedFolder: 'Blender',
   entries: [
     entry('aaa'),
@@ -47,7 +48,13 @@ function setup() {
   const createJobs = vi.spyOn(client, 'createJobs')
   const onQueued = vi.fn()
   renderWithProviders(
-    <PlaylistPicker playlist={PLAYLIST} folder="Blender" onQueued={onQueued} />,
+    <PlaylistPicker
+      playlist={PLAYLIST}
+      folder="Blender"
+      folderText="Blender"
+      folderChoice={{ kind: 'existing', name: 'Blender', playlistId: null }}
+      onQueued={onQueued}
+    />,
     client,
   )
   return { createJobs, onQueued, user: userEvent.setup() }
@@ -150,7 +157,13 @@ describe('PlaylistPicker', () => {
     }
     const user = userEvent.setup()
     renderWithProviders(
-      <PlaylistPicker playlist={big} folder="" onQueued={() => {}} />,
+      <PlaylistPicker
+        playlist={big}
+        folder={null}
+        folderText=""
+        folderChoice={{ kind: 'root' }}
+        onQueued={() => {}}
+      />,
       createMockClient(),
     )
     const selectAll = checkbox(`Select the first ${MAX_BATCH_JOBS} new (of ${MAX_BATCH_JOBS + 2})`)

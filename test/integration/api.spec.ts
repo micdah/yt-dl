@@ -186,7 +186,8 @@ describe('probe over HTTP', () => {
       playlistId: 'PL1',
       title: 'Playlist PL1',
       uploader: 'List Owner',
-      suggestedFolder: 'List Owner',
+      linkable: false,
+      suggestedFolder: 'Playlist PL1',
     })
     expect(body.entries).toEqual([
       {
@@ -262,6 +263,45 @@ describe('batch downloads over HTTP', () => {
         ),
       { timeout: 5_000 },
     )
+  })
+
+  it('suggests a linked folder for a YouTube playlist, and checks it for new videos', async () => {
+    const id = 'PLfakeLinked01'
+    const probe = async () =>
+      (await (
+        await app.request(
+          '/api/probe',
+          json({ url: `https://www.youtube.com/playlist?list=${id}` }),
+        )
+      ).json()) as { linkable: boolean; suggestedFolder: string }
+    expect(await probe()).toMatchObject({
+      linkable: true,
+      suggestedFolder: `Playlist ${id} [${id}]`,
+    })
+
+    await mkdir(join(dirs.downloads, `Renamed [${id}]`))
+    expect((await probe()).suggestedFolder).toBe(`Renamed [${id}]`)
+
+    const check = await app.request(`/api/folders/${encodeURIComponent(`Renamed [${id}]`)}/check`, {
+      method: 'POST',
+    })
+    expect(check.status).toBe(200)
+    expect(await check.json()).toMatchObject({
+      playlistTitle: `Playlist ${id}`,
+      pending: 0,
+      remaining: 0,
+      queued: [
+        expect.objectContaining({ folder: `Renamed [${id}]` }),
+        expect.objectContaining({ folder: `Renamed [${id}]` }),
+      ],
+    })
+    await vi.waitFor(
+      async () => expect(await readdir(join(dirs.downloads, `Renamed [${id}]`))).toHaveLength(2),
+      { timeout: 5_000 },
+    )
+
+    const notLinked = await app.request('/api/folders/Nope/check', { method: 'POST' })
+    expect(notLinked.status).toBe(404)
   })
 
   it('rejects a batch with contract error codes, naming the bad item', async () => {

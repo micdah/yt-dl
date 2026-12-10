@@ -5,13 +5,16 @@ import { join, resolve, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import {
   CANCELLABLE_JOB_STATES,
+  type CheckFolderResponse,
   type CreateJobRequest,
   type CreateJobsRequest,
   type FileRef,
   type Job,
   type JobState,
+  type LibraryFolder,
   MAX_BATCH_JOBS,
 } from '../../shared/api.ts'
+import { splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { FinaliseRequest, FinaliseResult } from '../library/library.ts'
@@ -26,9 +29,10 @@ import {
 import type { RunningProcess } from '../process.ts'
 import type { Ytdlp } from '../ytdlp/client.ts'
 import { ProgressTracker } from '../ytdlp/output.ts'
-import type { ProbeInfo, VideoInfo } from '../ytdlp/probe.ts'
+import { ProbeError, type ProbeInfo, type VideoInfo } from '../ytdlp/probe.ts'
 
 const SLOT_STATES: readonly JobState[] = ['probing', 'downloading', 'processing', 'cancelling']
+const UNFINISHED_STATES: readonly JobState[] = ['queued', ...SLOT_STATES]
 const INTERRUPTED_MESSAGE = 'The server restarted during this download.'
 const MAX_PLAYLIST_TITLE_LENGTH = 300
 
@@ -38,6 +42,7 @@ export interface JobManagerOptions {
   library: {
     finalise(request: FinaliseRequest): Promise<FinaliseResult>
     existingByVideoId(): Promise<Map<string, FileRef>>
+    folders(): Promise<LibraryFolder[]>
   }
   incompleteDir: string
   maxConcurrent: number
@@ -92,6 +97,7 @@ interface Tracked {
 export class JobManager {
   readonly #options: JobManagerOptions
   readonly #jobs = new Map<string, Tracked>()
+  readonly #checks = new Map<string, Promise<CheckFolderResponse>>()
   #nextSeq = 1
   #accepting = false
   #stopping = false
@@ -166,6 +172,66 @@ export class JobManager {
       }
     })
     return this.#add(valid, playlistTitle?.trim().slice(0, MAX_PLAYLIST_TITLE_LENGTH) || null)
+  }
+
+  /**
+   * Queues the videos of a playlist-linked folder's playlist that aren't in the library and have
+   * no unfinished job, into that folder (ADR 0016). A check already running for it is joined.
+   */
+  checkPlaylistFolder(folder: string): Promise<CheckFolderResponse> {
+    const running = this.#checks.get(folder)
+    if (running) return running
+    const check = this.#checkPlaylistFolder(folder).finally(() => this.#checks.delete(folder))
+    this.#checks.set(folder, check)
+    return check
+  }
+
+  async #checkPlaylistFolder(folder: string): Promise<CheckFolderResponse> {
+    const { library, ytdlp } = this.#options
+    if (!(await library.folders()).some((item) => item.name === folder)) {
+      throw new AppError('not_found', 'Folder not found.')
+    }
+    const { label, playlistId } = splitPlaylistSuffix(folder)
+    if (!playlistId) {
+      throw new AppError('invalid_request', `“${label}” isn't linked to a playlist.`)
+    }
+    let info: ProbeInfo
+    try {
+      info = await ytdlp.probe(youtubePlaylistUrl(playlistId))
+    } catch (error) {
+      if (error instanceof ProbeError) throw new AppError('probe_failed', error.message)
+      throw error
+    }
+    if (info.kind !== 'playlist') {
+      throw new AppError('probe_failed', "The linked playlist doesn't list videos anymore.")
+    }
+    const existing = await library.existingByVideoId()
+    const unfinished = [...this.#jobs.values()]
+      .map(({ job }) => job)
+      .filter((job) => UNFINISHED_STATES.includes(job.state))
+    const pendingUrls = new Set(unfinished.map((job) => job.url))
+    const pendingIds = new Set(unfinished.map((job) => job.videoId))
+    const missing = info.entries.filter(
+      (entry) => !entry.unavailable && !existing.has(sanitiseId(entry.videoId)),
+    )
+    const isPending = (entry: (typeof missing)[number]) =>
+      pendingUrls.has(entry.url) || pendingIds.has(sanitiseId(entry.videoId))
+    const fresh = missing.filter((entry) => !isPending(entry))
+    const batch = fresh.slice(0, MAX_BATCH_JOBS)
+    // The folder as it is on disk: sanitising a name made outside the app could change it.
+    const queued =
+      batch.length === 0
+        ? []
+        : this.#add(
+            batch.map((entry) => ({ url: entry.url, folder })),
+            info.title?.trim().slice(0, MAX_PLAYLIST_TITLE_LENGTH) || null,
+          )
+    return {
+      playlistTitle: info.title,
+      queued,
+      pending: missing.length - fresh.length,
+      remaining: fresh.length - batch.length,
+    }
   }
 
   #validate(request: CreateJobRequest): CreateJobRequest {

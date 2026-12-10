@@ -143,6 +143,12 @@ describe('JobCard', () => {
     )
   })
 
+  it('shows a playlist-linked folder by its label', () => {
+    const folder = 'Blender Open Movies [PLblenderOpenMovies]'
+    renderJob({ state: 'queued', folder, folderFromUploader: false })
+    expect(screen.getByText(/^Into “Blender Open Movies” ·/)).toBeInTheDocument()
+  })
+
   it('names the playlist a job came from', () => {
     renderJob({ playlistTitle: 'Blender Open Movies' })
     expect(screen.getByText('From playlist “Blender Open Movies”')).toBeInTheDocument()

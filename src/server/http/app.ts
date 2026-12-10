@@ -4,6 +4,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import type {
+  CheckFolderResponse,
   CreateJobsRequest,
   CreateJobsResponse,
   FileRef,
@@ -15,7 +16,13 @@ import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { JobManager } from '../jobs/manager.ts'
 import type { Library } from '../library/library.ts'
-import { defaultFolder, inferredBaseName, sanitiseId, type VideoIdentity } from '../naming.ts'
+import {
+  defaultFolder,
+  inferredBaseName,
+  playlistFolder,
+  sanitiseId,
+  type VideoIdentity,
+} from '../naming.ts'
 import type { YtdlpBinary } from '../ytdlp/binary.ts'
 import { ProbeError, type Ytdlp } from '../ytdlp/client.ts'
 import { sendFile } from './sendFile.ts'
@@ -137,7 +144,11 @@ export function createApp(deps: AppDependencies): Hono {
         playlistId: info.playlistId,
         title: info.title,
         uploader: info.uploader ?? info.channel,
-        suggestedFolder: defaultFolder(info),
+        linkable: info.linkable,
+        suggestedFolder: playlistFolder(
+          info,
+          (await library.folders()).map((folder) => folder.name),
+        ),
         entries: info.entries.map((entry) => ({
           videoId: entry.videoId,
           url: entry.url,
@@ -205,6 +216,10 @@ export function createApp(deps: AppDependencies): Hono {
     const name = stringField(await jsonBody(c), 'name')
     return c.json(await library.renameFolder(c.req.param('folder'), name))
   })
+
+  app.post('/api/folders/:folder/check', async (c) =>
+    c.json<CheckFolderResponse>(await jobs.checkPlaylistFolder(c.req.param('folder'))),
+  )
 
   app.delete('/api/folders/:folder', async (c) => {
     await library.deleteFolder(c.req.param('folder'))

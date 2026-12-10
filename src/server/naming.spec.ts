@@ -4,6 +4,7 @@ import {
   fileNameFor,
   inferredBaseName,
   pickFreeName,
+  playlistFolder,
   sanitiseBaseName,
   sanitiseFolderName,
   sanitiseId,
@@ -126,6 +127,27 @@ describe('folder names', () => {
   it('truncates to 100 UTF-8 bytes', () => {
     const name = sanitiseFolderName('é'.repeat(80)) ?? ''
     expect(Buffer.byteLength(name)).toBe(100)
+  })
+
+  it("keeps a playlist link's ` [<id>]` whole and truncates the label instead", () => {
+    const id = 'PLav6Lh0OmQlT1T6r9dmtH1oSz7d0rCvGm'
+    expect(sanitiseFolderName(` Open: Movies  [${id}]`)).toBe(`Open： Movies [${id}]`)
+    const long = sanitiseFolderName(`${'é'.repeat(80)} [${id}]`) ?? ''
+    expect(long.endsWith(` [${id}]`)).toBe(true)
+    expect(Buffer.byteLength(long)).toBeLessThanOrEqual(100)
+    expect(sanitiseFolderName(`.. [${id}]`)).toBeNull()
+    expect(sanitiseFolderName('Photos [2024]')).toBe('Photos [2024]')
+  })
+
+  it('defaults a playlist to its linked folder, else a new one named after it', () => {
+    const id = 'PLav6Lh0OmQlT1T6r9dmtH1oSz7d0rCvGm'
+    const playlist = { playlistId: id, linkable: true, title: 'Open: Movies' }
+    expect(playlistFolder(playlist, ['Blender', `Renamed [${id}]`])).toBe(`Renamed [${id}]`)
+    expect(playlistFolder(playlist, ['Blender'])).toBe(`Open： Movies [${id}]`)
+    expect(playlistFolder({ ...playlist, linkable: false }, [`Renamed [${id}]`])).toBe(
+      'Open： Movies',
+    )
+    expect(playlistFolder({ ...playlist, title: null }, [])).toBeNull()
   })
 
   it('defaults to the uploader, else the channel, else no folder', () => {
