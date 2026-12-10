@@ -59,6 +59,7 @@ import {
   NewFolderModal,
   RenameFolderModal,
 } from './FolderModals.tsx'
+import { FolderResizeHandle } from './FolderResizeHandle.tsx'
 import { FolderSidebar } from './FolderSidebar.tsx'
 import classes from './LibraryPage.module.css'
 import { SelectionBar } from './SelectionBar.tsx'
@@ -72,8 +73,12 @@ const GRID = {
   rowGap: 24,
 } as const
 
-const SIDEBAR_WIDTH = 240
+const GRID_MAX_WIDTH = 1232
+const GAP = 16
+const FOLDERS_MIN_WIDTH = 240
+const FOLDERS_MAX_WIDTH = 360
 const HIDDEN_KEY = 'yt-dl.library.foldersHidden'
+const WIDTH_KEY = 'yt-dl.library.foldersWidth'
 
 type FolderDialog = { kind: 'new' } | { kind: 'rename' | 'delete' | 'link'; folder: string } | null
 type BulkDialog = {
@@ -98,6 +103,24 @@ function readHidden(): boolean {
 function writeHidden(hidden: boolean) {
   try {
     localStorage.setItem(HIDDEN_KEY, hidden ? '1' : '0')
+  } catch {
+    // Not remembered, but still applied for this visit.
+  }
+}
+
+function readWidth(): number {
+  try {
+    const stored = Number.parseInt(localStorage.getItem(WIDTH_KEY) ?? '', 10)
+    if (Number.isNaN(stored)) return FOLDERS_MIN_WIDTH
+    return Math.min(FOLDERS_MAX_WIDTH, Math.max(FOLDERS_MIN_WIDTH, stored))
+  } catch {
+    return FOLDERS_MIN_WIDTH
+  }
+}
+
+function writeWidth(width: number) {
+  try {
+    localStorage.setItem(WIDTH_KEY, String(width))
   } catch {
     // Not remembered, but still applied for this visit.
   }
@@ -211,6 +234,8 @@ export function LibraryPage() {
   // The app header's breakpoint; below it the folders open in a drawer.
   const wide = useMediaQuery('(min-width: 48em)', true)
   const [hidden, setHiddenState] = useState(readHidden)
+  const [width, setWidth] = useState(readWidth)
+  const layout = useRef<HTMLDivElement>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<LibrarySort>('name-asc')
@@ -496,33 +521,69 @@ export function LibraryPage() {
     />
   )
 
+  const commitWidth = (next: number) => {
+    setWidth(next)
+    writeWidth(next)
+  }
+
+  // The page is centred and grows with the column, so the column's edge can move by half as much.
+  const measureFolderEdge = () => {
+    const parent = layout.current?.parentElement
+    const style = parent && getComputedStyle(parent)
+    const available =
+      parent && style
+        ? parent.clientWidth -
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight)
+        : Number.NaN
+    if (!(available > 0)) return (columnWidth: number) => columnWidth
+    return (columnWidth: number) =>
+      columnWidth - Math.min(available, GRID_MAX_WIDTH + columnWidth + GAP) / 2
+  }
+
   return (
     <Box
-      maw={1232 + SIDEBAR_WIDTH + 16}
+      ref={layout}
       mx="auto"
+      // A drag sets the variable directly, so the grid reflows without re-rendering the page.
+      __vars={{ '--folders-width': `${width}px` }}
       style={{
+        maxWidth: sidebarInline
+          ? `calc(${GRID_MAX_WIDTH + GAP}px + var(--folders-width))`
+          : GRID_MAX_WIDTH + FOLDERS_MIN_WIDTH + GAP,
         display: 'grid',
-        gridTemplateColumns: sidebarInline ? `${SIDEBAR_WIDTH}px minmax(0, 1fr)` : 'minmax(0, 1fr)',
-        gap: 16,
+        gridTemplateColumns: sidebarInline
+          ? 'var(--folders-width) minmax(0, 1fr)'
+          : 'minmax(0, 1fr)',
+        gap: GAP,
         alignItems: 'start',
       }}
     >
       {sidebarInline && (
-        <Paper
-          withBorder
-          radius="md"
-          p={6}
-          pt={10}
-          style={{
-            position: 'sticky',
-            top: 'calc(var(--app-shell-header-offset, 60px) + var(--mantine-spacing-md))',
-            maxHeight:
-              'calc(100dvh - var(--app-shell-header-offset, 60px) - 2 * var(--mantine-spacing-md))',
-            overflowY: 'auto',
-          }}
-        >
-          {sidebar(false)}
-        </Paper>
+        <div className={classes.folderColumn}>
+          <Paper
+            withBorder
+            radius="md"
+            p={6}
+            pt={10}
+            style={{
+              maxHeight:
+                'calc(100dvh - var(--app-shell-header-offset, 60px) - 2 * var(--mantine-spacing-md))',
+              overflowY: 'auto',
+            }}
+          >
+            {sidebar(false)}
+          </Paper>
+          <FolderResizeHandle
+            width={width}
+            min={FOLDERS_MIN_WIDTH}
+            max={FOLDERS_MAX_WIDTH}
+            measureEdge={measureFolderEdge}
+            onResize={(next) => layout.current?.style.setProperty('--folders-width', `${next}px`)}
+            onCommit={commitWidth}
+            onReset={() => commitWidth(FOLDERS_MIN_WIDTH)}
+          />
+        </div>
       )}
 
       <Stack gap="md" miw={0}>

@@ -295,6 +295,134 @@ describe('LibraryPage', () => {
       expect(folders()).toBeInTheDocument()
     })
 
+    describe('column width', () => {
+      const handle = () => screen.getByRole('separator', { name: 'Resize folders' })
+      const columnWidth = () =>
+        folders()
+          .closest<HTMLElement>('[style*="--folders-width"]')
+          ?.style.getPropertyValue('--folders-width')
+      const savedWidth = () => localStorage.getItem('yt-dl.library.foldersWidth')
+      const pointer = { pointerId: 1, isPrimary: true }
+      const press = (init = {}) =>
+        fireEvent.pointerDown(handle(), { ...pointer, button: 0, clientX: 500, ...init })
+      const moveBy = (dx: number, init = {}) =>
+        fireEvent.pointerMove(handle(), { ...pointer, clientX: 500 + dx, ...init })
+      const release = () => fireEvent.pointerUp(handle(), pointer)
+      const selectStartPrevented = () =>
+        !document.dispatchEvent(new Event('selectstart', { cancelable: true }))
+
+      it('starts at 240 px', async () => {
+        await setup()
+        expect(columnWidth()).toBe('240px')
+      })
+
+      it.each([
+        ['300', '300px'],
+        ['abc', '240px'],
+        ['100', '240px'],
+        ['900', '360px'],
+      ])('reads a remembered %s as %s', async (stored, expected) => {
+        localStorage.setItem('yt-dl.library.foldersWidth', stored)
+        await setup()
+        expect(columnWidth()).toBe(expected)
+      })
+
+      it('resizes by dragging its edge and remembers the width', async () => {
+        await setup()
+        press()
+        moveBy(60)
+        expect(columnWidth()).toBe('300px')
+        expect(savedWidth()).toBeNull()
+        release()
+        expect(columnWidth()).toBe('300px')
+        expect(savedWidth()).toBe('300')
+      })
+
+      it('stops at 240 and 360 px when dragged past them', async () => {
+        await setup()
+        press()
+        moveBy(500)
+        expect(columnWidth()).toBe('360px')
+        moveBy(-500)
+        expect(columnWidth()).toBe('240px')
+        moveBy(500)
+        release()
+        expect(savedWidth()).toBe('360')
+      })
+
+      it('remembers the width when the drag is cancelled', async () => {
+        await setup()
+        press()
+        moveBy(60)
+        fireEvent.pointerCancel(handle(), pointer)
+        expect(document.documentElement).not.toHaveAttribute('data-resizing')
+        expect(savedWidth()).toBe('300')
+      })
+
+      it('ignores other buttons and a second pointer', async () => {
+        await setup()
+        press({ button: 2 })
+        expect(document.documentElement).not.toHaveAttribute('data-resizing')
+
+        press()
+        press({ pointerId: 2, isPrimary: false, clientX: 100 })
+        moveBy(-400, { pointerId: 2 })
+        expect(columnWidth()).toBe('240px')
+        moveBy(40)
+        expect(columnWidth()).toBe('280px')
+        fireEvent.pointerUp(handle(), { pointerId: 2, isPrimary: false })
+        expect(document.documentElement).toHaveAttribute('data-resizing')
+        release()
+        expect(document.documentElement).not.toHaveAttribute('data-resizing')
+        expect(selectStartPrevented()).toBe(false)
+      })
+
+      it('cleans up and remembers the width when the column goes away mid-drag', async () => {
+        await setup()
+        press()
+        moveBy(40)
+        fireEvent.click(screen.getByRole('button', { name: 'Hide folders' }))
+        expect(screen.queryByRole('separator', { name: 'Resize folders' })).toBeNull()
+        expect(document.documentElement).not.toHaveAttribute('data-resizing')
+        expect(selectStartPrevented()).toBe(false)
+        expect(savedWidth()).toBe('280')
+      })
+
+      it('selects no text while dragging', async () => {
+        await setup()
+        press()
+        expect(document.documentElement).toHaveAttribute('data-resizing')
+        expect(selectStartPrevented()).toBe(true)
+        release()
+        expect(document.documentElement).not.toHaveAttribute('data-resizing')
+        expect(selectStartPrevented()).toBe(false)
+      })
+
+      it('resets to 240 px on double-click', async () => {
+        localStorage.setItem('yt-dl.library.foldersWidth', '320')
+        await setup()
+        fireEvent.doubleClick(handle())
+        expect(columnWidth()).toBe('240px')
+        expect(savedWidth()).toBe('240')
+      })
+
+      it('keeps the width when the column is hidden and shown again', async () => {
+        localStorage.setItem('yt-dl.library.foldersWidth', '320')
+        const { user } = await setup()
+        await user.click(screen.getByRole('button', { name: 'Hide folders' }))
+        await user.click(screen.getByRole('button', { name: 'Folders: All folders' }))
+        expect(columnWidth()).toBe('320px')
+      })
+
+      it('has no resize handle in the narrow-screen drawer', async () => {
+        setWide(false)
+        const { user } = await setup()
+        await user.click(screen.getByRole('button', { name: 'Folders: All folders' }))
+        await screen.findByRole('navigation', { name: 'Folders' })
+        expect(screen.queryByRole('separator', { name: 'Resize folders' })).toBeNull()
+      })
+    })
+
     it('opens the folders in a drawer on a narrow screen', async () => {
       setWide(false)
       const { user } = await setup()

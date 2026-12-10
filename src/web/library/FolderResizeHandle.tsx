@@ -1,0 +1,121 @@
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import classes from './LibraryPage.module.css'
+
+export interface FolderResizeHandleProps {
+  width: number
+  min: number
+  max: number
+  /**
+   * Called when a drag starts. Returns where the column's right edge sits for a given width,
+   * up to a constant, for layouts where the edge doesn't move one-for-one with the width.
+   */
+  measureEdge?: () => (width: number) => number
+  /** Called on every move while dragging. */
+  onResize: (width: number) => void
+  /** Called once the drag ends, with the final width. */
+  onCommit: (width: number) => void
+  onReset: () => void
+}
+
+interface Drag {
+  pointerId: number
+  /** The pointer's x when the edge sat at `edgeAt(from)`. */
+  x: number
+  from: number
+  width: number
+  edgeAt: (width: number) => number
+  finish: () => void
+}
+
+const limitOf = (width: number, min: number, max: number) =>
+  width <= min ? 'min' : width >= max ? 'max' : undefined
+
+/** The width, within the limits, whose edge lands nearest `target`; `edgeAt` rises with the width. */
+function widthAt(target: number, edgeAt: (width: number) => number, min: number, max: number) {
+  let low = min
+  let high = max
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (edgeAt(mid) < target) low = mid + 1
+    else high = mid
+  }
+  return low > min && target - edgeAt(low - 1) < edgeAt(low) - target ? low - 1 : low
+}
+
+/** The folder column's right edge: drag to resize, double-click to reset. */
+export function FolderResizeHandle({
+  width,
+  min,
+  max,
+  measureEdge,
+  onResize,
+  onCommit,
+  onReset,
+}: FolderResizeHandleProps) {
+  const drag = useRef<Drag | null>(null)
+  // The live width, kept here so a drag only re-renders the handle.
+  const [live, setLive] = useState<number | null>(null)
+
+  useEffect(() => () => drag.current?.finish(), [])
+
+  function start(event: PointerEvent<HTMLHRElement>) {
+    if (drag.current || !event.isPrimary || event.button !== 0) return
+    event.preventDefault()
+    window.getSelection()?.removeAllRanges()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    // Dragging past a limit moves the pointer off the handle; this keeps it from selecting text.
+    const root = document.documentElement
+    root.dataset.resizing = limitOf(width, min, max) ?? ''
+    const preventSelect = (selectEvent: Event) => selectEvent.preventDefault()
+    document.addEventListener('selectstart', preventSelect)
+    const current: Drag = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      from: width,
+      width,
+      edgeAt: measureEdge?.() ?? ((columnWidth) => columnWidth),
+      finish: () => {
+        document.removeEventListener('selectstart', preventSelect)
+        delete root.dataset.resizing
+        drag.current = null
+        setLive(null)
+        onCommit(current.width)
+      },
+    }
+    drag.current = current
+    setLive(width)
+  }
+
+  function move(event: PointerEvent<HTMLHRElement>) {
+    const current = drag.current
+    if (current?.pointerId !== event.pointerId) return
+    const target = current.edgeAt(current.from) + event.clientX - current.x
+    const next = widthAt(target, current.edgeAt, min, max)
+    if (next === current.width) return
+    current.width = next
+    document.documentElement.dataset.resizing = limitOf(next, min, max) ?? ''
+    setLive(next)
+    onResize(next)
+  }
+
+  function end(event: PointerEvent<HTMLHRElement>) {
+    if (drag.current?.pointerId === event.pointerId) drag.current.finish()
+  }
+
+  return (
+    <hr
+      aria-orientation="vertical"
+      aria-label="Resize folders"
+      className={classes.resizeHandle}
+      data-active={live !== null || undefined}
+      data-limit={limitOf(live ?? width, min, max)}
+      onPointerDown={start}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      // Safari starts a text selection from mousedown even when pointerdown was cancelled.
+      onMouseDown={(event) => event.preventDefault()}
+      onDoubleClick={onReset}
+    />
+  )
+}
