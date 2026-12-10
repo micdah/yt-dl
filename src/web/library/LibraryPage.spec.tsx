@@ -103,6 +103,17 @@ describe('LibraryPage', () => {
     expect(within(old).getByText(/^AVI · /)).toBeInTheDocument()
   })
 
+  it('shows the title on the card and opens the player from its play button', async () => {
+    const { user } = await setup()
+    const sintel = screen.getByRole('article', { name: SINTEL })
+    expect(within(sintel).getByText('Blender - Sintel')).toBeInTheDocument()
+
+    const play = within(sintel).getByRole('button', { name: 'Play Blender - Sintel' })
+    expect(play).toHaveAttribute('title', 'Blender - Sintel')
+    await user.click(play)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
   it('opens the player paused, with summary chips and collapsed details', async () => {
     const { user } = await setup()
 
