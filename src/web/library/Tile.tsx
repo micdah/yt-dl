@@ -3,6 +3,8 @@ import {
   IconDots,
   IconDownload,
   IconExternalLink,
+  IconFolder,
+  IconFolderSymlink,
   IconMusic,
   IconPencil,
   IconPhotoOff,
@@ -16,7 +18,7 @@ import { formatBytes, formatDate, formatDuration, isHttpUrl } from '../lib/forma
 import { codecLabel, resolutionLabel, summaryVideo } from '../lib/media.ts'
 import classes from './Tile.module.css'
 
-export type TileAction = 'play' | 'rename' | 'delete'
+export type TileAction = 'play' | 'rename' | 'move' | 'delete'
 
 /** Source URLs can come from tags in files added outside the app, so only http(s) links render. */
 export function hasSourceLink(file: LibraryFile): boolean {
@@ -38,9 +40,12 @@ function fileMeta(file: LibraryFile): string {
 
 export function Tile({
   file,
+  showFolder = false,
   onAction,
 }: {
   file: LibraryFile
+  /** Shows the file's folder under its title, as YouTube shows a channel (ADR 0015). */
+  showFolder?: boolean
   onAction: (action: TileAction, file: LibraryFile) => void
 }) {
   const api = useApi()
@@ -80,6 +85,12 @@ export function Tile({
         </div>
       </div>
       <div className={classes.title}>{file.baseName}</div>
+      {showFolder && file.folder !== null && (
+        <div className={classes.folder}>
+          <IconFolder size={14} aria-hidden />
+          <span>{file.folder}</span>
+        </div>
+      )}
       <button
         type="button"
         className={classes.play}
@@ -110,7 +121,7 @@ export function Tile({
             </Menu.Item>
             <Menu.Item
               component="a"
-              href={api.fileUrl(file.name, { download: true })}
+              href={api.fileUrl(file, { download: true })}
               download
               leftSection={<IconDownload size={16} />}
             >
@@ -132,6 +143,12 @@ export function Tile({
               onClick={() => onAction('rename', file)}
             >
               Rename…
+            </Menu.Item>
+            <Menu.Item
+              leftSection={<IconFolderSymlink size={16} />}
+              onClick={() => onAction('move', file)}
+            >
+              Move to folder…
             </Menu.Item>
             <Menu.Divider />
             <Menu.Item

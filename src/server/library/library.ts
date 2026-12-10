@@ -1,19 +1,26 @@
-// The library: the download directory as truth, SQLite as cache (ADR 0010).
+// The library: the download directory as truth, SQLite as cache (ADR 0010, 0015).
 import { createHash, randomUUID } from 'node:crypto'
-import type { Stats } from 'node:fs'
-import { readdir, rename, rm, stat, unlink } from 'node:fs/promises'
+import type { Dirent, Stats } from 'node:fs'
+import { mkdir, readdir, rename, rm, rmdir, stat, unlink } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { LibraryFile, LibraryResponse } from '../../shared/api.ts'
+import type { FileRef, LibraryFile, LibraryFolder, LibraryResponse } from '../../shared/api.ts'
 import { splitIdSuffix, splitProtectedSuffix } from '../../shared/names.ts'
 import { AppError } from '../errors.ts'
-import { AUDIO_EXTENSIONS, MEDIA_EXTENSIONS, pickFreeName, sanitiseBaseName } from '../naming.ts'
-import { resolveLibraryFile } from '../paths.ts'
+import {
+  AUDIO_EXTENSIONS,
+  MEDIA_EXTENSIONS,
+  pickFreeName,
+  sanitiseBaseName,
+  sanitiseFolderName,
+} from '../naming.ts'
+import { resolveLibraryFile, resolveLibraryFolder } from '../paths.ts'
 import { Limiter, SerialQueue } from '../queue.ts'
 import type { MediaInfo, MediaTool } from './media.ts'
 
 interface FileRow {
-  name: string
+  /** Relative to the download root: "name", or "folder/name" for a file in a folder. */
+  path: string
   size: number
   mtime_ms: number
   created_ms: number
@@ -31,11 +38,15 @@ export interface FinaliseRequest {
   sourcePath: string
   baseName: string
   videoId: string
+  /** Sanitised target folder, created when missing; null is the download root. */
+  folder: string | null
   sourceUrl: string | null
   durationSec: number | null
 }
 
 export interface FinaliseResult {
+  /** The folder as it is spelled on disk, which may differ in case from the request. */
+  folder: string | null
   fileName: string
   /** True when a file for the same video was already there; the new download was discarded. */
   skipped: boolean
@@ -64,11 +75,24 @@ const PROBE_ANNOUNCE_INTERVAL_MS = 2_000
 const isMediaFile = (name: string) =>
   !name.startsWith('.') && MEDIA_EXTENSIONS.has(extname(name).toLowerCase())
 
+// Dirent types come from lstat, so symlinked folders are left out.
+const isFolder = (entry: Dirent) => entry.isDirectory() && !entry.name.startsWith('.')
+
 const createdMs = (stats: Stats) =>
   Math.trunc(stats.birthtimeMs > 0 ? stats.birthtimeMs : stats.mtimeMs)
 
-function thumbFileName(name: string, size: number, mtimeMs: number): string {
-  return `${createHash('sha1').update(`${name}\0${size}\0${mtimeMs}`).digest('hex')}.jpg`
+const keyOf = ({ folder, name }: FileRef) => (folder === null ? name : `${folder}/${name}`)
+
+/** Neither folder nor file names contain "/", so the first one separates them. */
+function refOf(path: string): FileRef {
+  const slash = path.indexOf('/')
+  return slash < 0
+    ? { folder: null, name: path }
+    : { folder: path.slice(0, slash), name: path.slice(slash + 1) }
+}
+
+function thumbFileName(path: string, size: number, mtimeMs: number): string {
+  return `${createHash('sha1').update(`${path}\0${size}\0${mtimeMs}`).digest('hex')}.jpg`
 }
 
 export class Library {
@@ -80,7 +104,7 @@ export class Library {
   readonly #thumbnailLimiter = new Limiter(2)
   /** Keyed by file version, so a changed file never shares an older version's probe. */
   readonly #probesInFlight = new Map<string, Promise<Probed>>()
-  /** Names waiting for a background probe slot, in arrival order. */
+  /** Paths waiting for a background probe slot, in arrival order. */
   readonly #probeBacklog = new Set<string>()
   #backgroundProbes = 0
   #unannouncedProbes = false
@@ -99,7 +123,7 @@ export class Library {
     this.#media = options.media
   }
 
-  /** Bumped whenever the index changes (ADR 0010); polled by clients via GET /api/jobs. */
+  /** Bumped whenever the index or the folders change (ADR 0010); polled via GET /api/jobs. */
   get rev(): number {
     return this.#rev
   }
@@ -127,46 +151,57 @@ export class Library {
     return scan.promise
   }
 
-  /** Maps each sanitised video id found in a file name to that file (ADR 0007), read from disk. */
-  async existingByVideoId(): Promise<Map<string, string>> {
-    const byId = new Map<string, string>()
-    const entries = await readdir(this.#dir, { withFileTypes: true })
-    for (const name of entries
-      .filter((entry) => entry.isFile())
-      .map((entry) => entry.name)
-      .sort()) {
-      if (!isMediaFile(name)) continue
-      const { idSuffix } = splitIdSuffix(name.slice(0, -extname(name).length))
+  /** The folders on disk, empty ones included; read in the queue so no mutation is half-done. */
+  folders(): Promise<LibraryFolder[]> {
+    return this.#queue.run(async () => {
+      const folders: LibraryFolder[] = []
+      for (const name of await this.#folderNames()) {
+        const entries = await readdir(join(this.#dir, name)).catch(() => null)
+        if (entries) folders.push({ name, empty: entries.length === 0 })
+      }
+      return folders
+    })
+  }
+
+  /**
+   * Maps each sanitised video id found in a file name to that file (ADR 0007), read from disk.
+   * The root and every folder count: the library keeps one copy per video wherever it is.
+   */
+  async existingByVideoId(): Promise<Map<string, FileRef>> {
+    const byId = new Map<string, FileRef>()
+    for (const { ref } of await this.#mediaOnDisk()) {
+      const { idSuffix } = splitIdSuffix(ref.name.slice(0, -extname(ref.name).length))
       // Ids are case-sensitive: YouTube ids that differ only by case are different videos.
       const id = idSuffix.slice(2, -1)
-      if (id && !byId.has(id)) byId.set(id, name)
+      if (id && !byId.has(id)) byId.set(id, ref)
     }
     return byId
   }
 
   /**
-   * Moves a finished download into the directory under a free name (ADR 0001, 0007), unless a
-   * file for the same video is already there: then the download is discarded (one copy per id).
+   * Moves a finished download into its folder under a free name (ADR 0001, 0007, 0015), unless a
+   * file for the same video is already in the library: then the download is discarded.
    */
   finalise(request: FinaliseRequest): Promise<FinaliseResult> {
     return this.#mutate(async () => {
       const existing = (await this.existingByVideoId()).get(request.videoId)
       if (existing) {
         await rm(request.sourcePath, { force: true })
-        return { fileName: existing, skipped: true }
+        return { folder: existing.folder, fileName: existing.name, skipped: true }
       }
+      const folder = request.folder === null ? null : await this.#ensureFolder(request.folder)
       const ext = extname(request.sourcePath)
       const fileName = pickFreeName(
         request.baseName,
         request.videoId,
         ext,
-        await this.#takenNames(),
+        await this.#takenNames(folder),
       )
-      const target = join(this.#dir, fileName)
+      const target = join(this.#folderPath(folder), fileName)
       await rename(request.sourcePath, target)
       const stats = await stat(target)
       this.#upsert({
-        name: fileName,
+        path: keyOf({ folder, name: fileName }),
         size: stats.size,
         mtime_ms: Math.trunc(stats.mtimeMs),
         created_ms: createdMs(stats),
@@ -178,57 +213,171 @@ export class Library {
       })
       this.#rev += 1
       this.#probePending()
-      return { fileName, skipped: false }
+      return { folder, fileName, skipped: false }
     })
   }
 
-  rename(name: string, baseName: string): Promise<LibraryFile> {
+  rename(ref: FileRef, baseName: string): Promise<LibraryFile> {
     return this.#mutate(async () => {
-      const path = await this.#requireFile(name)
+      const path = await this.#requireFile(ref)
       const base = sanitiseBaseName(baseName)
       if (!base) throw new AppError('invalid_name', 'Enter a name.')
+      const { folder, name } = ref
       const newName = base + splitProtectedSuffix(name).suffix
-      const existing = this.#row(name) ?? (await this.#rowFromDisk(name, path))
+      const existing = this.#row(keyOf(ref)) ?? (await this.#rowFromDisk(keyOf(ref), path))
       if (newName === name) return toLibraryFile(existing)
 
-      const taken = await this.#takenNames()
+      const taken = await this.#takenNames(folder)
       taken.delete(name.toLowerCase())
       if (taken.has(newName.toLowerCase())) {
         throw new AppError('conflict', `A file named “${newName}” already exists.`)
       }
-      if (newName.toLowerCase() === name.toLowerCase()) await this.#renameCaseOnly(path, newName)
-      else await rename(path, join(this.#dir, newName))
+      const parent = this.#folderPath(folder)
+      if (newName.toLowerCase() === name.toLowerCase()) {
+        await this.#renameCaseOnly(parent, name, newName)
+      } else await rename(path, join(parent, newName))
 
-      let thumb = existing.thumb
-      if (thumb) {
-        const moved = thumbFileName(newName, existing.size, existing.mtime_ms)
-        await rename(join(this.#thumbsDir, thumb), join(this.#thumbsDir, moved)).then(
-          () => {
-            thumb = moved
-          },
-          () => {
-            thumb = null
-          },
-        )
-      }
-      const renamed = { ...existing, name: newName, thumb }
-      this.#db.prepare('DELETE FROM files WHERE name = ?').run(name)
-      this.#upsert(renamed)
+      const renamed = await this.#reindex(existing, { folder, name: newName })
       this.#rev += 1
       return toLibraryFile(renamed)
     })
   }
 
+  /** Moves a file to another folder, creating it when missing; null is the download root. */
+  move(ref: FileRef, target: string | null): Promise<LibraryFile> {
+    return this.#mutate(async () => {
+      const path = await this.#requireFile(ref)
+      let folder: string | null = null
+      if (target !== null) {
+        const wanted = sanitiseFolderName(target)
+        if (!wanted) throw new AppError('invalid_name', 'Enter a folder name.')
+        folder = await this.#ensureFolder(wanted)
+      }
+      const existing = this.#row(keyOf(ref)) ?? (await this.#rowFromDisk(keyOf(ref), path))
+      if (folder === ref.folder) return toLibraryFile(existing)
+      if ((await this.#takenNames(folder)).has(ref.name.toLowerCase())) {
+        const where = folder === null ? 'outside any folder' : `in “${folder}”`
+        throw new AppError('conflict', `A file named “${ref.name}” is already ${where}.`)
+      }
+      await rename(path, join(this.#folderPath(folder), ref.name))
+      const moved = await this.#reindex(existing, { folder, name: ref.name })
+      this.#rev += 1
+      this.#probePending()
+      return toLibraryFile(moved)
+    })
+  }
+
+  delete(ref: FileRef): Promise<void> {
+    return this.#mutate(async () => {
+      const path = await this.#requireFile(ref)
+      await unlink(path)
+      await this.#forget(keyOf(ref))
+      this.#rev += 1
+    })
+  }
+
+  createFolder(name: string): Promise<LibraryFolder> {
+    return this.#mutate(async () => {
+      const wanted = sanitiseFolderName(name)
+      if (!wanted) throw new AppError('invalid_name', 'Enter a folder name.')
+      const clash = await this.#rootEntry(wanted)
+      if (clash) throw new AppError('conflict', `“${clash.name}” already exists.`)
+      await this.#makeFolder(wanted)
+      return { name: wanted, empty: true }
+    })
+  }
+
+  /** Renames a folder; another folder with that name is a conflict, never a merge (ADR 0015). */
+  renameFolder(folder: string, name: string): Promise<LibraryFolder> {
+    return this.#mutate(async () => {
+      const path = await this.#requireFolder(folder)
+      const wanted = sanitiseFolderName(name)
+      if (!wanted) throw new AppError('invalid_name', 'Enter a folder name.')
+      const empty = (await readdir(path)).length === 0
+      if (wanted === folder) return { name: folder, empty }
+      // Another entry may differ from this folder only by case, on a case-sensitive volume.
+      const clash = (await readdir(this.#dir)).find(
+        (entry) => entry !== folder && entry.toLowerCase() === wanted.toLowerCase(),
+      )
+      if (clash) throw new AppError('conflict', `“${clash}” already exists.`)
+      if (wanted.toLowerCase() === folder.toLowerCase()) {
+        await this.#renameCaseOnly(this.#dir, folder, wanted)
+      } else await rename(path, join(this.#dir, wanted))
+
+      const prefix = `${folder}/`
+      const rows = this.#db
+        .prepare('SELECT * FROM files WHERE substr(path, 1, ?) = ?')
+        .all(prefix.length, prefix) as unknown as FileRow[]
+      for (const row of rows) await this.#reindex(row, { ...refOf(row.path), folder: wanted })
+      this.#rev += 1
+      this.#probePending()
+      return { name: wanted, empty }
+    })
+  }
+
+  /** Deletes a folder only when nothing at all is in it on disk (ADR 0015). */
+  deleteFolder(folder: string): Promise<void> {
+    return this.#mutate(async () => {
+      const path = await this.#requireFolder(folder)
+      const entries = await readdir(path)
+      if (entries.length > 0) {
+        throw new AppError(
+          'conflict',
+          entries.some(isMediaFile)
+            ? `“${folder}” isn't empty. Move or delete its files first.`
+            : `“${folder}” holds files the library doesn't show, like hidden or non-media files.`,
+        )
+      }
+      await rmdir(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOTEMPTY' || error.code === 'EEXIST') {
+          throw new AppError('conflict', `“${folder}” isn't empty.`)
+        }
+        throw error
+      })
+      this.#rev += 1
+    })
+  }
+
+  /** Validated absolute path for streaming, or null. */
+  filePath(ref: FileRef): Promise<string | null> {
+    return resolveLibraryFile(this.#dir, ref.folder, ref.name)
+  }
+
+  /** Path of the file's JPEG thumbnail, generating it on first use; null when none can be made. */
+  async thumbnail(ref: FileRef): Promise<string | null> {
+    const key = keyOf(ref)
+    const path = await this.filePath(ref)
+    const row = path ? this.#row(key) : null
+    if (!path || !row || row.thumb === '') return null
+    if (row.thumb) {
+      const existing = join(this.#thumbsDir, row.thumb)
+      if (await stat(existing).catch(() => null)) return existing
+    }
+    let pending = this.#thumbnailsInFlight.get(key)
+    if (!pending) {
+      pending = this.#makeThumbnail(key).finally(() => this.#thumbnailsInFlight.delete(key))
+      this.#thumbnailsInFlight.set(key, pending)
+    }
+    return pending
+  }
+
   /**
    * On the case-insensitive share a direct case-only rename is a silent no-op, so it goes through
    * a hidden temporary name. A stale kernel lookup of the new name can still turn the second step
-   * into a no-op; that is detected, and the file is put back under its old name.
+   * into a no-op; that is detected, and the entry is put back under its old name.
    */
-  async #renameCaseOnly(path: string, newName: string) {
-    const temporary = join(this.#dir, `.rename-${randomUUID()}`)
+  async #renameCaseOnly(parent: string, name: string, newName: string) {
+    const path = join(parent, name)
+    const hidden = `.rename-${randomUUID()}`
+    const temporary = join(parent, hidden)
     await rename(path, temporary)
-    await rename(temporary, join(this.#dir, newName)).catch(() => {})
-    if ((await readdir(this.#dir)).includes(newName)) return
+    const renamed = await rename(temporary, join(parent, newName)).then(
+      () => true,
+      () => false,
+    )
+    // Applied only when the temporary name is gone and the new one is listed.
+    const entries = await readdir(parent)
+    if (renamed && !entries.includes(hidden) && entries.includes(newName)) return
     await rename(temporary, path)
     throw new AppError(
       'conflict',
@@ -236,47 +385,37 @@ export class Library {
     )
   }
 
-  delete(name: string): Promise<void> {
-    return this.#mutate(async () => {
-      const path = await this.#requireFile(name)
-      await unlink(path)
-      await this.#forget(name)
-      this.#rev += 1
-    })
-  }
-
-  /** Validated absolute path for streaming, or null. */
-  filePath(name: string): Promise<string | null> {
-    return resolveLibraryFile(this.#dir, name)
-  }
-
-  /** Path of the file's JPEG thumbnail, generating it on first use; null when none can be made. */
-  async thumbnail(name: string): Promise<string | null> {
-    const path = await resolveLibraryFile(this.#dir, name)
-    const row = path ? this.#row(name) : null
-    if (!path || !row || row.thumb === '') return null
-    if (row.thumb) {
-      const existing = join(this.#thumbsDir, row.thumb)
-      if (await stat(existing).catch(() => null)) return existing
+  /** Moves a row, and its thumbnail, to a file's new location. */
+  async #reindex(row: FileRow, to: FileRef): Promise<FileRow> {
+    const path = keyOf(to)
+    let thumb = row.thumb
+    if (thumb) {
+      const moved = thumbFileName(path, row.size, row.mtime_ms)
+      await rename(join(this.#thumbsDir, thumb), join(this.#thumbsDir, moved)).then(
+        () => {
+          thumb = moved
+        },
+        () => {
+          thumb = null
+        },
+      )
     }
-    let pending = this.#thumbnailsInFlight.get(name)
-    if (!pending) {
-      pending = this.#makeThumbnail(name).finally(() => this.#thumbnailsInFlight.delete(name))
-      this.#thumbnailsInFlight.set(name, pending)
-    }
-    return pending
+    const next = { ...row, path, thumb }
+    this.#db.prepare('DELETE FROM files WHERE path = ?').run(row.path)
+    this.#upsert(next)
+    return next
   }
 
   // Probes outside the thumbnail slots, so waiting for ffprobe never holds one.
-  async #makeThumbnail(name: string): Promise<string | null> {
-    const probed = await this.#currentProbe(name)
+  async #makeThumbnail(key: string): Promise<string | null> {
+    const probed = await this.#currentProbe(key)
     if (!probed) return null
-    return this.#thumbnailLimiter.run(() => this.#generateThumbnail(name, probed))
+    return this.#thumbnailLimiter.run(() => this.#generateThumbnail(key, probed))
   }
 
-  async #generateThumbnail(name: string, probed: Probed): Promise<string | null> {
+  async #generateThumbnail(key: string, probed: Probed): Promise<string | null> {
     const { path, size, mtimeMs, info } = probed
-    const fileName = thumbFileName(name, size, mtimeMs)
+    const fileName = thumbFileName(key, size, mtimeMs)
     const target = join(this.#thumbsDir, fileName)
     const temporary = `${target}.tmp`
     this.#thumbnailTemps.add(temporary)
@@ -286,7 +425,7 @@ export class Library {
         : false
       // Moved into place inside the queue, so a concurrent rescan never sees it as an orphan.
       return await this.#queue.run(async () => {
-        const current = this.#row(name)
+        const current = this.#row(key)
         if (!current || current.size !== size || current.mtime_ms !== mtimeMs) return null
         if (made) await rename(temporary, target)
         this.#upsert({ ...current, thumb: made ? fileName : '' })
@@ -299,44 +438,44 @@ export class Library {
   }
 
   /** The file as it is on disk now, through the path-safety helper (ADR 0011). */
-  async #version(name: string): Promise<FileVersion | null> {
-    const path = await resolveLibraryFile(this.#dir, name)
+  async #version(key: string): Promise<FileVersion | null> {
+    const path = await this.filePath(refOf(key))
     const stats = path ? await stat(path).catch(() => null) : null
     if (!path || !stats) return null
     return { path, size: stats.size, mtimeMs: Math.trunc(stats.mtimeMs) }
   }
 
   /** The stored probe when it matches the file on disk, otherwise a probe started now. */
-  async #currentProbe(name: string): Promise<Probed | null> {
-    const version = await this.#version(name)
+  async #currentProbe(key: string): Promise<Probed | null> {
+    const version = await this.#version(key)
     if (!version) return null
-    const row = this.#row(name)
+    const row = this.#row(key)
     if (row?.meta_done && row.size === version.size && row.mtime_ms === version.mtimeMs) {
       return { ...version, info: storedInfo(row) }
     }
-    return this.#probe(name, version)
+    return this.#probe(key, version)
   }
 
   /** Probes one file version; concurrent callers share the run. `info` is null when unreadable. */
-  #probe(name: string, version: FileVersion): Promise<Probed> {
-    this.#probeBacklog.delete(name)
-    const key = `${name}\0${version.size}\0${version.mtimeMs}`
-    let pending = this.#probesInFlight.get(key)
+  #probe(key: string, version: FileVersion): Promise<Probed> {
+    this.#probeBacklog.delete(key)
+    const flightKey = `${key}\0${version.size}\0${version.mtimeMs}`
+    let pending = this.#probesInFlight.get(flightKey)
     if (!pending) {
-      pending = this.#probeAndStore(name, version).finally(() => {
-        this.#probesInFlight.delete(key)
+      pending = this.#probeAndStore(key, version).finally(() => {
+        this.#probesInFlight.delete(flightKey)
         this.#announceProbesIfIdle()
       })
-      this.#probesInFlight.set(key, pending)
+      this.#probesInFlight.set(flightKey, pending)
     }
     return pending
   }
 
-  async #probeAndStore(name: string, version: FileVersion): Promise<Probed> {
+  async #probeAndStore(key: string, version: FileVersion): Promise<Probed> {
     const info = await this.#media.probe(version.path).catch(() => null)
-    // Stored inside the queue, so it never overwrites a rename, delete or rescan.
+    // Stored inside the queue, so it never overwrites a rename, move, delete or rescan.
     await this.#queue.run(() => {
-      const current = this.#row(name)
+      const current = this.#row(key)
       if (!current || current.size !== version.size || current.mtime_ms !== version.mtimeMs) {
         return
       }
@@ -357,21 +496,21 @@ export class Library {
 
   /** Queues every file not probed yet for a background probe. */
   #probePending() {
-    const rows = this.#db.prepare('SELECT name FROM files WHERE meta_done = 0').all() as {
-      name: string
+    const rows = this.#db.prepare('SELECT path FROM files WHERE meta_done = 0').all() as {
+      path: string
     }[]
-    for (const { name } of rows) this.#probeBacklog.add(name)
+    for (const { path } of rows) this.#probeBacklog.add(path)
     this.#pumpProbes()
   }
 
   // Never awaited by its callers: probes store through the queue, which may be running them.
   #pumpProbes() {
     while (this.#backgroundProbes < BACKGROUND_PROBES) {
-      const [name] = this.#probeBacklog
-      if (name === undefined) return
-      this.#probeBacklog.delete(name)
+      const [key] = this.#probeBacklog
+      if (key === undefined) return
+      this.#probeBacklog.delete(key)
       this.#backgroundProbes += 1
-      this.#probeInBackground(name)
+      this.#probeInBackground(key)
         .catch(() => {})
         .finally(() => {
           this.#backgroundProbes -= 1
@@ -381,11 +520,11 @@ export class Library {
     }
   }
 
-  async #probeInBackground(name: string) {
-    const version = await this.#version(name)
-    const row = this.#row(name)
+  async #probeInBackground(key: string) {
+    const version = await this.#version(key)
+    const row = this.#row(key)
     if (!version || !row || row.meta_done) return
-    await this.#probe(name, version)
+    await this.#probe(key, version)
   }
 
   /** Probe results bump libraryRev at most every few seconds, and once probing is done. */
@@ -405,32 +544,55 @@ export class Library {
     return this.#queue.run(task)
   }
 
+  /** Visible, non-symlink directories directly in the download root (ADR 0015). */
+  async #folderNames(): Promise<string[]> {
+    const entries = await readdir(this.#dir, { withFileTypes: true })
+    return entries.filter(isFolder).map((entry) => entry.name)
+  }
+
+  /** Media files in the root and one level of folders; anything deeper is ignored. */
+  async #mediaOnDisk(): Promise<{ ref: FileRef; path: string }[]> {
+    const found: { ref: FileRef; path: string }[] = []
+    const collect = async (folder: string | null) => {
+      const parent = this.#folderPath(folder)
+      const entries = await readdir(parent, { withFileTypes: true }).catch(() => [])
+      for (const name of entries
+        .filter((entry) => entry.isFile() && isMediaFile(entry.name))
+        .map((entry) => entry.name)
+        .sort()) {
+        found.push({ ref: { folder, name }, path: join(parent, name) })
+      }
+    }
+    await collect(null)
+    for (const folder of (await this.#folderNames()).sort()) await collect(folder)
+    return found
+  }
+
   async #reconcile() {
     const onDisk = new Map<string, Stats>()
-    for (const entry of await readdir(this.#dir, { withFileTypes: true })) {
-      if (!entry.isFile() || !isMediaFile(entry.name)) continue
-      const stats = await stat(join(this.#dir, entry.name)).catch(() => null)
-      if (stats) onDisk.set(entry.name, stats)
+    for (const { ref, path } of await this.#mediaOnDisk()) {
+      const stats = await stat(path).catch(() => null)
+      if (stats) onDisk.set(keyOf(ref), stats)
     }
 
     let changed = false
     const rows = this.#db.prepare('SELECT * FROM files').all() as unknown as FileRow[]
     const known = new Set<string>()
     for (const row of rows) {
-      known.add(row.name)
-      const stats = onDisk.get(row.name)
+      known.add(row.path)
+      const stats = onDisk.get(row.path)
       if (!stats) {
-        await this.#forget(row.name, row)
+        await this.#forget(row.path, row)
         changed = true
       } else if (stats.size !== row.size || Math.trunc(stats.mtimeMs) !== row.mtime_ms) {
         await this.#removeThumb(row)
-        this.#upsert(newRow(row.name, stats))
+        this.#upsert(newRow(row.path, stats))
         changed = true
       }
     }
-    for (const [name, stats] of onDisk) {
-      if (known.has(name)) continue
-      this.#upsert(newRow(name, stats))
+    for (const [key, stats] of onDisk) {
+      if (known.has(key)) continue
+      this.#upsert(newRow(key, stats))
       changed = true
     }
     if (changed) this.#rev += 1
@@ -453,23 +615,56 @@ export class Library {
     }
   }
 
-  async #takenNames(): Promise<Set<string>> {
-    return new Set((await readdir(this.#dir)).map((name) => name.toLowerCase()))
+  /** Only called with a folder that was validated or created, so no path checks here. */
+  #folderPath(folder: string | null): string {
+    return folder === null ? this.#dir : join(this.#dir, folder)
   }
 
-  async #requireFile(name: string): Promise<string> {
-    const path = await resolveLibraryFile(this.#dir, name)
+  async #takenNames(folder: string | null): Promise<Set<string>> {
+    return new Set((await readdir(this.#folderPath(folder))).map((name) => name.toLowerCase()))
+  }
+
+  /** Any entry in the root whose name matches case-insensitively, as on the share. */
+  async #rootEntry(name: string): Promise<Dirent | null> {
+    const entries = await readdir(this.#dir, { withFileTypes: true })
+    return entries.find((entry) => entry.name.toLowerCase() === name.toLowerCase()) ?? null
+  }
+
+  async #makeFolder(name: string): Promise<string> {
+    await mkdir(join(this.#dir, name))
+    this.#rev += 1
+    return name
+  }
+
+  /** The folder to save into: an existing one matched case-insensitively, else a new one. */
+  async #ensureFolder(name: string): Promise<string> {
+    const entry = await this.#rootEntry(name)
+    if (!entry) return this.#makeFolder(name)
+    if (!isFolder(entry)) {
+      throw new AppError('conflict', `“${entry.name}” already exists and isn't a folder.`)
+    }
+    return entry.name
+  }
+
+  async #requireFile(ref: FileRef): Promise<string> {
+    const path = await this.filePath(ref)
     if (!path) throw new AppError('not_found', 'File not found.')
     return path
   }
 
-  async #rowFromDisk(name: string, path: string): Promise<FileRow> {
-    return newRow(name, await stat(path))
+  async #requireFolder(folder: string): Promise<string> {
+    const path = await resolveLibraryFolder(this.#dir, folder)
+    if (!path) throw new AppError('not_found', 'Folder not found.')
+    return path
   }
 
-  #row(name: string): FileRow | null {
+  async #rowFromDisk(key: string, path: string): Promise<FileRow> {
+    return newRow(key, await stat(path))
+  }
+
+  #row(key: string): FileRow | null {
     return (
-      (this.#db.prepare('SELECT * FROM files WHERE name = ?').get(name) as unknown as FileRow) ??
+      (this.#db.prepare('SELECT * FROM files WHERE path = ?').get(key) as unknown as FileRow) ??
       null
     )
   }
@@ -477,15 +672,15 @@ export class Library {
   #upsert(row: FileRow) {
     this.#db
       .prepare(
-        `INSERT INTO files (name, size, mtime_ms, created_ms, duration_sec, source_url, meta_done, media, thumb)
+        `INSERT INTO files (path, size, mtime_ms, created_ms, duration_sec, source_url, meta_done, media, thumb)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (name) DO UPDATE SET size = excluded.size, mtime_ms = excluded.mtime_ms,
+         ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime_ms = excluded.mtime_ms,
            created_ms = excluded.created_ms, duration_sec = excluded.duration_sec,
            source_url = excluded.source_url, meta_done = excluded.meta_done,
            media = excluded.media, thumb = excluded.thumb`,
       )
       .run(
-        row.name,
+        row.path,
         row.size,
         row.mtime_ms,
         row.created_ms,
@@ -497,8 +692,8 @@ export class Library {
       )
   }
 
-  async #forget(name: string, row = this.#row(name)) {
-    this.#db.prepare('DELETE FROM files WHERE name = ?').run(name)
+  async #forget(key: string, row = this.#row(key)) {
+    this.#db.prepare('DELETE FROM files WHERE path = ?').run(key)
     if (row) await this.#removeThumb(row).catch(() => {})
   }
 
@@ -507,9 +702,9 @@ export class Library {
   }
 }
 
-function newRow(name: string, stats: Stats): FileRow {
+function newRow(path: string, stats: Stats): FileRow {
   return {
-    name,
+    path,
     size: stats.size,
     mtime_ms: Math.trunc(stats.mtimeMs),
     created_ms: createdMs(stats),
@@ -526,19 +721,22 @@ function storedInfo(row: FileRow): MediaInfo | null {
 }
 
 function toLibraryFile(row: FileRow): LibraryFile {
-  const { baseName, suffix } = splitProtectedSuffix(row.name)
+  const { folder, name } = refOf(row.path)
+  const { baseName, suffix } = splitProtectedSuffix(name)
   const version = `${row.size.toString(36)}-${row.mtime_ms.toString(36)}`
+  const inFolder = folder === null ? '' : `folder=${encodeURIComponent(folder)}&`
   return {
-    name: row.name,
+    folder,
+    name,
     baseName,
     suffix,
-    kind: AUDIO_EXTENSIONS.has(extname(row.name).toLowerCase()) ? 'audio' : 'video',
+    kind: AUDIO_EXTENSIONS.has(extname(name).toLowerCase()) ? 'audio' : 'video',
     size: row.size,
     createdAt: new Date(row.created_ms).toISOString(),
     durationSec: row.duration_sec,
     sourceUrl: row.source_url,
     // Relative to the app's base URL, like every URL the UI uses (ADR 0004).
-    thumbnailUrl: `api/library/${encodeURIComponent(row.name)}/thumbnail?v=${version}`,
+    thumbnailUrl: `api/library/${encodeURIComponent(name)}/thumbnail?${inFolder}v=${version}`,
     media: storedInfo(row)?.details ?? null,
   }
 }

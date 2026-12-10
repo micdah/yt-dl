@@ -40,15 +40,17 @@ yt-dlp does not sanitise literal `-o` text (path traversal is possible) and expa
 
 **yt-dlp never sees the name:** it writes a fixed `media.<ext>` in the job dir and the finalise move applies the name (ADR 0001), so `%` and `$` in names need no escaping.
 
-**One copy per video:** the library keeps at most one file per video id. A file holds a video when its name, minus the extension, parses to that id with the parse rule above, whatever its base name, so renamed files and files added outside the app count too. The id comparison is case-sensitive (YouTube ids that differ only by case are different videos). The download directory itself is read, not the index, so the check always reflects the share.
+**One copy per video:** the library keeps at most one file per video id. A file holds a video when its name, minus the extension, parses to that id with the parse rule above, whatever its base name, so renamed files and files added outside the app count too. The id comparison is case-sensitive (YouTube ids that differ only by case are different videos). The download directory itself is read, not the index, so the check always reflects the share. It covers the root and every folder (ADR 0015): a video in any folder counts as in the library.
 
-- The preview reports the file already holding the video (ADR 0008).
+- The preview reports the file already holding the video, with its folder (ADR 0008).
 - A job checks after its probe. If the video is already there, it downloads nothing and ends as `skipped` (ADR 0009).
 - Finalise checks again, inside the library's serialised mutation, so two jobs for the same video (queued twice, or from a playlist and a single link) still leave one file. The later download is deleted and its job ends as `skipped`.
 
-**Collisions (downloads):** decided at finalise time (ADR 0001). If the full name exists (**case-insensitive** comparison), insert ` (2)`, ` (3)`, … before ` [<id>]`, keeping the id last. Because of the one-copy rule this only happens for two different videos whose ids differ only by case and whose base names match case-insensitively.
+**Collisions (downloads):** decided at finalise time (ADR 0001), within the target folder (ADR 0015). If the full name exists there (**case-insensitive** comparison), insert ` (2)`, ` (3)`, … before ` [<id>]`, keeping the id last. Because of the one-copy rule this only happens for two different videos whose ids differ only by case and whose base names match case-insensitively.
 
-**Collisions (library rename):** rejected with an error (ADR 0010).
+**Collisions (library rename and move):** rejected with an error (ADR 0010, 0015), judged within the folder the file ends up in.
+
+**Folder names** use the same sanitiser with their own byte budget (ADR 0015).
 
 ## Consequences
 

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeMedia, UNREADABLE } from '../../../test/support/fakeMedia.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
+import type { FileRef } from '../../shared/api.ts'
 import { openDatabase } from '../db.ts'
 import { Library } from './library.ts'
 
@@ -12,6 +13,7 @@ let library: Library
 
 const SINTEL = 'Blender - Sintel [eRsGyueVLvQ].mp4'
 const put = (name: string, content = 'x') => writeFile(join(dirs.downloads, name), content)
+const root = (name: string): FileRef => ({ folder: null, name })
 const names = async () => (await library.list()).files.map((file) => file.name).sort()
 const fileNamed = async (name: string) =>
   (await library.list()).files.find((file) => file.name === name)
@@ -80,9 +82,9 @@ describe('Library thumbnails', () => {
     await put(SINTEL)
     await library.list()
 
-    const path = await library.thumbnail(SINTEL)
+    const path = await library.thumbnail(root(SINTEL))
     expect(path).toMatch(/\.jpg$/)
-    expect(await library.thumbnail(SINTEL)).toBe(path)
+    expect(await library.thumbnail(root(SINTEL))).toBe(path)
     expect(media.probes).toHaveLength(1)
     expect((await library.list()).files[0]).toMatchObject({
       durationSec: 42,
@@ -93,22 +95,22 @@ describe('Library thumbnails', () => {
   it('remembers files without a picture instead of retrying', async () => {
     await put('song.m4a')
     await library.list()
-    expect(await library.thumbnail('song.m4a')).toBeNull()
-    expect(await library.thumbnail('song.m4a')).toBeNull()
+    expect(await library.thumbnail(root('song.m4a'))).toBeNull()
+    expect(await library.thumbnail(root('song.m4a'))).toBeNull()
     expect(media.probes).toHaveLength(1)
   })
 
   it('prunes the thumbnail of a file deleted outside the app', async () => {
     await put(SINTEL)
     await library.list()
-    await library.thumbnail(SINTEL)
+    await library.thumbnail(root(SINTEL))
     await rm(join(dirs.downloads, SINTEL))
     await library.list()
     expect(await readdir(dirs.thumbs)).toEqual([])
   })
 
   it('refuses names outside the library', async () => {
-    expect(await library.thumbnail('../config/yt-dl.db')).toBeNull()
+    expect(await library.thumbnail(root('../config/yt-dl.db'))).toBeNull()
   })
 })
 
@@ -131,7 +133,7 @@ describe('Library media details', () => {
     await put(SINTEL)
     await library.list()
     await vi.waitFor(async () => expect((await fileNamed(SINTEL))?.media).not.toBeNull())
-    expect(await library.thumbnail(SINTEL)).toMatch(/\.jpg$/)
+    expect(await library.thumbnail(root(SINTEL))).toMatch(/\.jpg$/)
     expect(media.probes).toHaveLength(1)
   })
 
@@ -141,7 +143,7 @@ describe('Library media details', () => {
     await vi.waitFor(async () =>
       expect((await library.list()).libraryRev).toBeGreaterThan(libraryRev),
     )
-    expect(await library.thumbnail('broken.mp4')).toBeNull()
+    expect(await library.thumbnail(root('broken.mp4'))).toBeNull()
     await library.list()
     expect((await fileNamed('broken.mp4'))?.media).toBeNull()
     expect(media.probes).toHaveLength(1)
@@ -152,7 +154,7 @@ describe('Library media details', () => {
     await library.list()
     await vi.waitFor(async () => expect((await fileNamed(SINTEL))?.media).not.toBeNull())
 
-    const renamed = await library.rename(SINTEL, 'Sintel')
+    const renamed = await library.rename(root(SINTEL), 'Sintel')
     expect(renamed.media?.video?.codec).toBe('av1')
 
     await put(renamed.name, 'changed')
@@ -169,7 +171,7 @@ describe('Library media details', () => {
 
     await put(SINTEL, 'the complete download')
     await library.list()
-    const thumbnail = library.thumbnail(SINTEL)
+    const thumbnail = library.thumbnail(root(SINTEL))
     release()
 
     expect(await thumbnail).toMatch(/\.jpg$/)
@@ -182,7 +184,7 @@ describe('Library media details', () => {
     await library.list()
     await vi.waitFor(() => expect(media.probes).toHaveLength(2))
 
-    const thumbnail = library.thumbnail('c.mp4')
+    const thumbnail = library.thumbnail(root('c.mp4'))
     await vi.waitFor(() => expect(media.probes).toContain(join(dirs.downloads, 'c.mp4')))
     release()
     expect(await thumbnail).toMatch(/\.jpg$/)
@@ -191,13 +193,14 @@ describe('Library media details', () => {
 })
 
 describe('Library mutations', () => {
-  async function finalise(baseName: string, videoId = 'eRsGyueVLvQ') {
+  async function finalise(baseName: string, videoId = 'eRsGyueVLvQ', folder: string | null = null) {
     const source = join(dirs.incomplete, `${videoId}.mp4`)
     await writeFile(source, 'video')
     return library.finalise({
       sourcePath: source,
       baseName,
       videoId,
+      folder,
       sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
       durationSec: 888,
     })
@@ -230,6 +233,7 @@ describe('Library mutations', () => {
     )
     const revBefore = library.rev
     expect(await finalise('Blender - Sintel')).toEqual({
+      folder: null,
       fileName: 'My own name (2) [eRsGyueVLvQ].mp4',
       skipped: true,
     })
@@ -246,15 +250,15 @@ describe('Library mutations', () => {
     await mkdir(join(dirs.downloads, 'folder [xyz].mp4'))
     expect(await library.existingByVideoId()).toEqual(
       new Map([
-        ['eRsGyueVLvQ', SINTEL],
-        ['ersgyuevlvq', 'Other [ersgyuevlvq].mp4'],
+        ['eRsGyueVLvQ', root(SINTEL)],
+        ['ersgyuevlvq', root('Other [ersgyuevlvq].mp4')],
       ]),
     )
   })
 
   it('renames, keeping the protected suffix and the cached metadata', async () => {
     await finalise('Blender - Sintel')
-    const renamed = await library.rename(SINTEL, '  Sintel: the movie ')
+    const renamed = await library.rename(root(SINTEL), '  Sintel: the movie ')
     expect(renamed.name).toBe('Sintel： the movie [eRsGyueVLvQ].mp4')
     expect(renamed.sourceUrl).toBe('https://www.youtube.com/watch?v=eRsGyueVLvQ')
     expect(await readdir(dirs.downloads)).toContain('Sintel： the movie [eRsGyueVLvQ].mp4')
@@ -263,32 +267,34 @@ describe('Library mutations', () => {
   it('rejects a taken name, an empty name and a missing file', async () => {
     await put(SINTEL)
     await put('Other [eRsGyueVLvQ].mp4')
-    await expect(library.rename(SINTEL, 'other')).rejects.toMatchObject({ code: 'conflict' })
-    await expect(library.rename(SINTEL, ' .. ')).rejects.toMatchObject({ code: 'invalid_name' })
-    await expect(library.rename('nope.mp4', 'x')).rejects.toMatchObject({ code: 'not_found' })
+    await expect(library.rename(root(SINTEL), 'other')).rejects.toMatchObject({ code: 'conflict' })
+    await expect(library.rename(root(SINTEL), ' .. ')).rejects.toMatchObject({
+      code: 'invalid_name',
+    })
+    await expect(library.rename(root('nope.mp4'), 'x')).rejects.toMatchObject({ code: 'not_found' })
   })
 
   it('allows a case-only rename', async () => {
     await put(SINTEL)
-    const renamed = await library.rename(SINTEL, 'blender - sintel')
+    const renamed = await library.rename(root(SINTEL), 'blender - sintel')
     expect(renamed.name).toBe('blender - sintel [eRsGyueVLvQ].mp4')
   })
 
   it('deletes the file, its row and its thumbnail', async () => {
     await put(SINTEL)
     await library.list()
-    await library.thumbnail(SINTEL)
-    await library.delete(SINTEL)
+    await library.thumbnail(root(SINTEL))
+    await library.delete(root(SINTEL))
     expect(await names()).toEqual([])
     expect(await readdir(dirs.thumbs)).toEqual([])
-    await expect(library.delete(SINTEL)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(library.delete(root(SINTEL))).rejects.toMatchObject({ code: 'not_found' })
   })
 
   it('never prunes a file renamed or finalised while a rescan was pending', async () => {
     await put(SINTEL)
     await library.list()
     const staleScan = library.rescan()
-    const renamed = library.rename(SINTEL, 'Sintel')
+    const renamed = library.rename(root(SINTEL), 'Sintel')
     const finalised = finalise('Blender - Agent 327', 'mN0zPOpADL4')
     await Promise.all([staleScan, renamed, finalised])
 
@@ -303,7 +309,7 @@ describe('Library robustness', () => {
   it('shares one generation between concurrent thumbnail requests', async () => {
     await put(SINTEL)
     await library.list()
-    const paths = await Promise.all([1, 2, 3].map(() => library.thumbnail(SINTEL)))
+    const paths = await Promise.all([1, 2, 3].map(() => library.thumbnail(root(SINTEL))))
     expect(new Set(paths).size).toBe(1)
     expect(media.probes).toHaveLength(1)
   })
@@ -314,5 +320,225 @@ describe('Library robustness', () => {
     await mkdir(dirs.downloads)
     await put(SINTEL)
     expect(await names()).toEqual([SINTEL])
+  })
+})
+
+describe('Library folders', () => {
+  const putIn = async (folder: string, name: string, content = 'x') => {
+    await mkdir(join(dirs.downloads, folder), { recursive: true })
+    await writeFile(join(dirs.downloads, folder, name), content)
+  }
+  const inFolder = (folder: string | null, name: string): FileRef => ({ folder, name })
+  const refs = async () =>
+    (await library.list()).files
+      .map((file) => `${file.folder ?? '-'}/${file.name}`)
+      .sort((a, b) => a.localeCompare(b))
+  const folderList = async () =>
+    (await library.folders()).sort((a, b) => a.name.localeCompare(b.name))
+
+  async function finaliseInto(folder: string | null, videoId = 'eRsGyueVLvQ') {
+    const source = join(dirs.incomplete, `${videoId}.mp4`)
+    await writeFile(source, 'video')
+    return library.finalise({
+      sourcePath: source,
+      baseName: 'Blender - Sintel',
+      videoId,
+      folder,
+      sourceUrl: null,
+      durationSec: null,
+    })
+  }
+
+  it('lists one level of folders, ignoring deeper, hidden and symlinked ones', async () => {
+    await put('root.mp4')
+    await putIn('Blender', SINTEL)
+    await putIn('Blender/Extras', 'deeper.mp4')
+    await putIn('.hidden', 'secret.mp4')
+    await mkdir(join(dirs.downloads, 'Empty'))
+    await putIn('../outside-folder', 'outside.mp4')
+    await symlink(join(dirs.root, 'outside-folder'), join(dirs.downloads, 'Linked'))
+
+    expect(await refs()).toEqual([`-/root.mp4`, `Blender/${SINTEL}`])
+    expect(await folderList()).toEqual([
+      { name: 'Blender', empty: false },
+      { name: 'Empty', empty: true },
+    ])
+  })
+
+  it('describes a file in a folder, with the folder in its thumbnail URL', async () => {
+    await putIn('Blender Studio', SINTEL)
+    const [file] = (await library.list()).files
+    expect(file).toMatchObject({ folder: 'Blender Studio', name: SINTEL })
+    expect(file?.thumbnailUrl).toMatch(/\/thumbnail\?folder=Blender%20Studio&v=/)
+    expect(await library.thumbnail(inFolder('Blender Studio', SINTEL))).toMatch(/\.jpg$/)
+  })
+
+  it('finds a video already in the library in any folder', async () => {
+    await putIn('Blender', SINTEL)
+    expect(await library.existingByVideoId()).toEqual(
+      new Map([['eRsGyueVLvQ', inFolder('Blender', SINTEL)]]),
+    )
+  })
+
+  it('finalises into a new folder, or an existing one that differs only by case', async () => {
+    expect(await finaliseInto('Blender')).toEqual({
+      folder: 'Blender',
+      fileName: SINTEL,
+      skipped: false,
+    })
+    await mkdir(join(dirs.downloads, 'Blender Studio'))
+    expect(await finaliseInto('blender studio', 'mN0zPOpADL4')).toMatchObject({
+      folder: 'Blender Studio',
+      skipped: false,
+    })
+    expect(await readdir(dirs.downloads)).toEqual(
+      expect.arrayContaining(['Blender', 'Blender Studio']),
+    )
+  })
+
+  it('skips a download whose video is in another folder, without making the target', async () => {
+    await putIn('Blender', SINTEL)
+    expect(await finaliseInto('Elsewhere')).toEqual({
+      folder: 'Blender',
+      fileName: SINTEL,
+      skipped: true,
+    })
+    expect(await readdir(dirs.downloads)).not.toContain('Elsewhere')
+  })
+
+  it('fails to finalise into a folder name taken by a file', async () => {
+    await put('Blender')
+    await expect(finaliseInto('Blender')).rejects.toMatchObject({ code: 'conflict' })
+  })
+
+  it('scopes name collisions to the file’s own folder', async () => {
+    await putIn('Clips', 'clip.mp4')
+    await put('other.mp4')
+    expect(await library.rename(root('other.mp4'), 'clip')).toMatchObject({
+      folder: null,
+      name: 'clip.mp4',
+    })
+  })
+
+  it('moves a file, keeping its metadata and thumbnail', async () => {
+    await put(SINTEL)
+    await library.list()
+    await vi.waitFor(async () => expect((await fileNamed(SINTEL))?.media).not.toBeNull())
+    await library.thumbnail(root(SINTEL))
+
+    const moved = await library.move(root(SINTEL), 'Blender')
+    expect(moved).toMatchObject({ folder: 'Blender', name: SINTEL })
+    expect(moved.media?.video?.codec).toBe('av1')
+    expect(await readdir(join(dirs.downloads, 'Blender'))).toEqual([SINTEL])
+    expect(await library.thumbnail(inFolder('Blender', SINTEL))).toMatch(/\.jpg$/)
+    expect(await readdir(dirs.thumbs)).toHaveLength(1)
+    expect(media.probes).toHaveLength(1)
+    expect(await refs()).toEqual([`Blender/${SINTEL}`])
+  })
+
+  it('moves into an existing folder by any case, and back to the root', async () => {
+    await mkdir(join(dirs.downloads, 'Blender'))
+    await put(SINTEL)
+    expect(await library.move(root(SINTEL), 'BLENDER')).toMatchObject({ folder: 'Blender' })
+    expect(await library.move(inFolder('Blender', SINTEL), null)).toMatchObject({ folder: null })
+    expect(await refs()).toEqual([`-/${SINTEL}`])
+  })
+
+  it('rejects a move onto a taken name, into a file, or with an empty folder name', async () => {
+    await putIn('Blender', 'clip.mp4')
+    await put('clip.mp4')
+    await put('Notes')
+    await expect(library.move(root('clip.mp4'), 'Blender')).rejects.toMatchObject({
+      code: 'conflict',
+    })
+    await expect(library.move(root('clip.mp4'), 'notes')).rejects.toMatchObject({
+      code: 'conflict',
+    })
+    await expect(library.move(root('clip.mp4'), ' .. ')).rejects.toMatchObject({
+      code: 'invalid_name',
+    })
+    await expect(library.move(root('missing.mp4'), null)).rejects.toMatchObject({
+      code: 'not_found',
+    })
+  })
+
+  it('creates, renames and deletes folders, bumping libraryRev each time', async () => {
+    let rev = library.rev
+    const bumped = () => {
+      expect(library.rev).toBeGreaterThan(rev)
+      rev = library.rev
+    }
+    expect(await library.createFolder(' Music: live ')).toEqual({
+      name: 'Music： live',
+      empty: true,
+    })
+    bumped()
+    await expect(library.createFolder('music： LIVE')).rejects.toMatchObject({ code: 'conflict' })
+    await expect(library.createFolder('...')).rejects.toMatchObject({ code: 'invalid_name' })
+
+    expect(await library.renameFolder('Music： live', 'Songs')).toEqual({
+      name: 'Songs',
+      empty: true,
+    })
+    bumped()
+    await library.deleteFolder('Songs')
+    bumped()
+    expect(await library.folders()).toEqual([])
+  })
+
+  it('renames a folder by letter case only, moving its files’ rows along', async () => {
+    await putIn('blender', SINTEL)
+    await library.list()
+    await library.thumbnail(inFolder('blender', SINTEL))
+
+    expect(await library.renameFolder('blender', 'Blender')).toEqual({
+      name: 'Blender',
+      empty: false,
+    })
+    expect(await readdir(dirs.downloads)).toContain('Blender')
+    expect(await refs()).toEqual([`Blender/${SINTEL}`])
+    expect(await library.thumbnail(inFolder('Blender', SINTEL))).toMatch(/\.jpg$/)
+    expect(media.probes).toHaveLength(1)
+  })
+
+  it('rejects renaming a folder onto another folder, never merging them', async () => {
+    await putIn('A', 'a.mp4')
+    await putIn('B', 'b.mp4')
+    await expect(library.renameFolder('A', 'b')).rejects.toMatchObject({ code: 'conflict' })
+    expect(await refs()).toEqual(['A/a.mp4', 'B/b.mp4'])
+  })
+
+  it('deletes a folder only when nothing at all is in it', async () => {
+    await putIn('Media', 'clip.mp4')
+    await putIn('Extras', '.DS_Store')
+    await expect(library.deleteFolder('Media')).rejects.toMatchObject({
+      code: 'conflict',
+      message: "“Media” isn't empty. Move or delete its files first.",
+    })
+    await expect(library.deleteFolder('Extras')).rejects.toThrow(/doesn't show/)
+    expect(await readdir(dirs.downloads)).toEqual(expect.arrayContaining(['Media', 'Extras']))
+  })
+
+  it('refuses folder names outside the library', async () => {
+    await expect(library.renameFolder('../config', 'x')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    await expect(library.deleteFolder('.incomplete')).rejects.toMatchObject({ code: 'not_found' })
+    expect(await library.thumbnail(inFolder('..', 'config/yt-dl.db'))).toBeNull()
+  })
+})
+
+describe('Library folders differing only by case', () => {
+  it('rejects a case-only rename onto a folder that already has that spelling', async () => {
+    await mkdir(join(dirs.downloads, 'Foo'))
+    await writeFile(join(dirs.downloads, 'Foo', 'a.mp4'), 'x')
+    await mkdir(join(dirs.downloads, 'foo'))
+    await writeFile(join(dirs.downloads, 'foo', 'b.mp4'), 'x')
+
+    await expect(library.renameFolder('Foo', 'foo')).rejects.toMatchObject({ code: 'conflict' })
+    expect((await readdir(dirs.downloads)).sort()).toEqual(['.incomplete', 'Foo', 'foo'])
+    expect(
+      (await library.list()).files.map((file) => `${file.folder}/${file.name}`).sort(),
+    ).toEqual(['Foo/a.mp4', 'foo/b.mp4'])
   })
 })

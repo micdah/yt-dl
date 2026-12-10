@@ -6,6 +6,8 @@ import { compress } from 'hono/compress'
 import type {
   CreateJobsRequest,
   CreateJobsResponse,
+  FileRef,
+  FoldersResponse,
   JobsResponse,
   ProbeResponse,
 } from '../../shared/api.ts'
@@ -13,7 +15,7 @@ import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { JobManager } from '../jobs/manager.ts'
 import type { Library } from '../library/library.ts'
-import { inferredBaseName, sanitiseId, type VideoIdentity } from '../naming.ts'
+import { defaultFolder, inferredBaseName, sanitiseId, type VideoIdentity } from '../naming.ts'
 import type { YtdlpBinary } from '../ytdlp/binary.ts'
 import { ProbeError, type Ytdlp } from '../ytdlp/client.ts'
 import { sendFile } from './sendFile.ts'
@@ -47,6 +49,19 @@ function stringField(body: Record<string, unknown>, key: string): string {
   return value
 }
 
+function nullableStringField(body: Record<string, unknown>, key: string): string | null {
+  const value = body[key]
+  if (value !== null && typeof value !== 'string') {
+    throw new AppError('invalid_request', `“${key}” must be text or null.`)
+  }
+  return value
+}
+
+/** The file a library route names: `:name`, in the folder given by `?folder=` or the root. */
+function fileRef(c: Context): FileRef {
+  return { folder: c.req.query('folder') ?? null, name: c.req.param('name') ?? '' }
+}
+
 export function createApp(deps: AppDependencies): Hono {
   const { jobs, library } = deps
   const app = new Hono()
@@ -69,7 +84,8 @@ export function createApp(deps: AppDependencies): Hono {
   app.post('/api/jobs', async (c) => {
     const body = await jsonBody(c)
     const customName = body.customName === undefined ? undefined : stringField(body, 'customName')
-    return c.json(jobs.create({ url: stringField(body, 'url'), customName }), 201)
+    const folder = body.folder === undefined ? undefined : nullableStringField(body, 'folder')
+    return c.json(jobs.create({ url: stringField(body, 'url'), customName, folder }), 201)
   })
 
   app.post(BATCH_PATH, async (c) => {
@@ -101,6 +117,7 @@ export function createApp(deps: AppDependencies): Hono {
         return {
           suggestedName: inferredBaseName(video),
           suffix: ` [${id}].mp4`,
+          suggestedFolder: defaultFolder(video),
           existingFile: existing.get(id) ?? null,
         }
       }
@@ -120,6 +137,7 @@ export function createApp(deps: AppDependencies): Hono {
         playlistId: info.playlistId,
         title: info.title,
         uploader: info.uploader ?? info.channel,
+        suggestedFolder: defaultFolder(info),
         entries: info.entries.map((entry) => ({
           videoId: entry.videoId,
           url: entry.url,
@@ -140,7 +158,7 @@ export function createApp(deps: AppDependencies): Hono {
   app.get('/api/library', async (c) => c.json(await library.list()))
 
   app.get('/api/library/:name/thumbnail', async (c) => {
-    const path = await library.thumbnail(c.req.param('name'))
+    const path = await library.thumbnail(fileRef(c))
     if (!path) throw new AppError('not_found', 'No thumbnail.')
     return sendFile(path, {
       cacheControl: 'private, max-age=31536000, immutable',
@@ -149,23 +167,47 @@ export function createApp(deps: AppDependencies): Hono {
   })
 
   app.get('/api/library/:name/file', async (c) => {
-    const name = c.req.param('name')
-    const path = await library.filePath(name)
+    const ref = fileRef(c)
+    const path = await library.filePath(ref)
     if (!path) throw new AppError('not_found', 'File not found.')
     return sendFile(path, {
       rangeHeader: c.req.header('range'),
-      downloadAs: c.req.query('download') === '1' ? name : undefined,
+      downloadAs: c.req.query('download') === '1' ? ref.name : undefined,
       head: c.req.method === 'HEAD',
     })
   })
 
   app.patch('/api/library/:name', async (c) => {
     const baseName = stringField(await jsonBody(c), 'baseName')
-    return c.json(await library.rename(c.req.param('name'), baseName))
+    return c.json(await library.rename(fileRef(c), baseName))
+  })
+
+  app.post('/api/library/:name/move', async (c) => {
+    const folder = nullableStringField(await jsonBody(c), 'folder')
+    return c.json(await library.move(fileRef(c), folder))
   })
 
   app.delete('/api/library/:name', async (c) => {
-    await library.delete(c.req.param('name'))
+    await library.delete(fileRef(c))
+    return c.body(null, 204)
+  })
+
+  app.get('/api/folders', async (c) =>
+    c.json<FoldersResponse>({ folders: await library.folders() }),
+  )
+
+  app.post('/api/folders', async (c) => {
+    const name = stringField(await jsonBody(c), 'name')
+    return c.json(await library.createFolder(name), 201)
+  })
+
+  app.patch('/api/folders/:folder', async (c) => {
+    const name = stringField(await jsonBody(c), 'name')
+    return c.json(await library.renameFolder(c.req.param('folder'), name))
+  })
+
+  app.delete('/api/folders/:folder', async (c) => {
+    await library.deleteFolder(c.req.param('folder'))
     return c.body(null, 204)
   })
 

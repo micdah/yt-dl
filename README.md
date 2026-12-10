@@ -5,23 +5,24 @@ A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): p
 - **Downloads run on the server.** Close or reload the tab; nothing is lost. Several can run at once, and each can be cancelled, which also removes its temporary files.
 - **Playlists.** Paste a playlist link to see its videos, pick which to download and rename any of them.
 - **Good file names.** Names are suggested as `Uploader - Title [video-id].mp4` and can be edited before downloading.
-- **No duplicates.** A video that is already in the download folder, under any name, is skipped instead of downloaded again.
+- **Folders.** Each download goes into a folder named after its uploader, or one you pick. In the Library, browse by folder, move files between folders, and create, rename or delete folders.
+- **No duplicates.** A video that is already in the download folder, under any name and in any folder, is skipped instead of downloaded again.
 - **Library.** A gallery of every media file in the download folder, including files put there by other apps. It has thumbnails, search, sorting, playback in the browser, download to the device, rename and delete.
 - **yt-dlp stays current.** It updates itself on every start, and the UI offers an update when a newer release is out.
 
 ## Features
 
-**Paste a link, press Download.** You see what you're getting before you start, and the file name is filled in for you, ready to tweak. Downloads run on the server with live progress, several at a time, and keep going after you close the tab.
+**Paste a link, press Download.** You see what you're getting before you start, and the folder and file name are filled in for you, ready to tweak. Downloads run on the server with live progress, several at a time, and keep going after you close the tab.
 
-![Downloads: a pasted link shows the video's title and a suggested file name, above downloads in progress](docs/screenshots/downloads.png)
+![Downloads: a pasted link shows the video's title, a suggested folder and file name, above downloads in progress](docs/screenshots/downloads.png)
 
-**Whole playlists, your pick.** Paste a playlist and tick the videos you want. The ones you already have are greyed out and skipped, so filling in a series never leaves duplicates. Rename any video before it downloads.
+**Whole playlists, your pick.** Paste a playlist and tick the videos you want. The ones you already have are greyed out and skipped, so filling in a series never leaves duplicates. The playlist goes into one folder, and any video can be renamed or sent to a folder of its own before it downloads.
 
-![Playlist: a pasted playlist lists its videos to pick from, with one being renamed and those already downloaded or private greyed out](docs/screenshots/playlist.jpg)
+![Playlist: a pasted playlist lists its videos to pick from, with one being renamed and given its own folder, and those already downloaded or private greyed out](docs/screenshots/playlist.jpg)
 
-**Your folder as a gallery.** Every video in the download folder shows up with a thumbnail, including ones that didn't come from the app. Search, sort, rename and delete from the browser.
+**Your folder as a gallery.** Every video in the download folder shows up with a thumbnail, including ones that didn't come from the app. Browse by folder, search, sort, rename, move and delete from the browser.
 
-![Library: a gallery of the download folder with thumbnails, durations, search and sorting](docs/screenshots/library.jpg)
+![Library: a folder column beside a gallery of the download folder with thumbnails, durations, search and sorting](docs/screenshots/library.jpg)
 
 **Watch it right there.** Play any file in the browser or save it to your device. The video's codec, resolution and file details are one click away.
 

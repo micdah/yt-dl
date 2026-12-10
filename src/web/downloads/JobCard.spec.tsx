@@ -22,6 +22,8 @@ const baseJob: Job = {
   createdAt: '2026-12-09T12:00:00.000Z',
   updatedAt: '2026-12-09T12:00:00.000Z',
   finishedAt: null,
+  folder: null,
+  folderFromUploader: true,
 }
 
 function renderJob(overrides: Partial<Job>, client = createMockClient()) {
@@ -107,7 +109,7 @@ describe('JobCard', () => {
     })
     expect(screen.getByRole('link', { name: 'Show in Library' })).toHaveAttribute(
       'href',
-      '#/library',
+      '#/library/no-folder',
     )
     expect(screen.getByText(/saved with a number/)).toBeInTheDocument()
     expect(buttonNames()).toEqual([])
@@ -119,6 +121,26 @@ describe('JobCard', () => {
     expect(screen.getByText(/Not downloaded again/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Show in Library' })).toBeInTheDocument()
     expect(buttonNames()).toEqual([])
+  })
+
+  it('queued: says which folder it goes into', () => {
+    renderJob({ name: null, videoId: null })
+    expect(screen.getByText(/Into the uploader's folder/)).toBeInTheDocument()
+    renderJob({ name: null, videoId: null, folder: 'Mix', folderFromUploader: false })
+    expect(screen.getByText(/Into “Mix”/)).toBeInTheDocument()
+  })
+
+  it('prefixes the title with the folder and links to it in the library', () => {
+    renderJob({
+      state: 'done',
+      folder: 'Blender Studio',
+      fileName: 'Blender - Sintel [eRsGyueVLvQ].mp4',
+    })
+    expect(screen.getByText('Blender Studio /', { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Show in Library' })).toHaveAttribute(
+      'href',
+      '#/library/folder/Blender%20Studio',
+    )
   })
 
   it('names the playlist a job came from', () => {

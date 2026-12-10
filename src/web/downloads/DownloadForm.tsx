@@ -24,7 +24,10 @@ import { playlistUrlOf } from '../../shared/url.ts'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useCreateJob } from '../data/queries.ts'
 import { formatDuration, isHttpUrl } from '../lib/format.ts'
+import { displayPath, isOnlyDots } from '../lib/library.ts'
+import { FolderField } from './FolderField.tsx'
 import { PlaylistPicker, playlistCounts } from './PlaylistPicker.tsx'
+import { useFolderSuggestion } from './useFolderSuggestion.ts'
 import { useNameSuggestion } from './useNameSuggestion.ts'
 
 export function DownloadForm() {
@@ -40,6 +43,7 @@ export function DownloadForm() {
   const playlist = ready?.kind === 'playlist' ? ready : null
   const video = ready?.kind === 'video' ? ready : null
   const playlistUrl = playlistUrlOf(trimmedUrl)
+  const folder = useFolderSuggestion(trimmedUrl, preview)
 
   // Keep a URL the user started typing while the request was in flight.
   const clearUrl = (submitted: string) =>
@@ -48,10 +52,10 @@ export function DownloadForm() {
   function submit(event: FormEvent) {
     event.preventDefault()
     // A playlist is submitted by its picker; Enter in the URL field does nothing then.
-    if (!urlIsValid || playlist || video?.existingFile) return
+    if (!urlIsValid || playlist || video?.existingFile || isOnlyDots(folder.folder)) return
     const submitted = trimmedUrl
     createJob.mutate(
-      { url: submitted, customName: suggestion.customName },
+      { url: submitted, customName: suggestion.customName, folder: folder.request },
       { onSuccess: () => clearUrl(submitted) },
     )
   }
@@ -97,13 +101,18 @@ export function DownloadForm() {
           </Group>
         )}
         {playlist ? (
-          <PlaylistPicker
-            key={trimmedUrl}
-            playlist={playlist}
-            onQueued={() => clearUrl(trimmedUrl)}
-          />
+          <>
+            <FolderField state={folder} playlist />
+            <PlaylistPicker
+              key={trimmedUrl}
+              playlist={playlist}
+              folder={folder.folder}
+              onQueued={() => clearUrl(trimmedUrl)}
+            />
+          </>
         ) : (
           <>
+            <FolderField state={folder} />
             <SuffixInput
               id="file-name"
               label={
@@ -146,7 +155,7 @@ export function DownloadForm() {
                 type="submit"
                 size="md"
                 leftSection={<IconDownload size={18} />}
-                disabled={!urlIsValid || Boolean(video?.existingFile)}
+                disabled={!urlIsValid || Boolean(video?.existingFile) || isOnlyDots(folder.folder)}
                 loading={createJob.isPending}
               >
                 Download
@@ -168,7 +177,9 @@ function VideoSummary({ video }: { video: VideoProbe }) {
         video.uploader,
         video.durationSec != null ? formatDuration(video.durationSec) : null,
       ]}
-      note={video.existingFile && `Already in your library as “${video.existingFile}”.`}
+      note={
+        video.existingFile && `Already in your library as “${displayPath(video.existingFile)}”.`
+      }
     />
   )
 }

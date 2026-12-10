@@ -26,6 +26,7 @@ export const AUDIO_EXTENSIONS = new Set(['.m4a', '.mp3', '.opus', '.ogg', '.flac
 
 const BASE_BUDGET_BYTES = 200
 const ID_BUDGET_BYTES = 64
+const FOLDER_BUDGET_BYTES = 100
 const SEPARATOR = ' - '
 
 const LOOK_ALIKES: Record<string, string> = {
@@ -68,6 +69,17 @@ function finish(text: string): string | null {
 /** Sanitises a user-supplied base name (custom name or rename); null when nothing usable remains. */
 export function sanitiseBaseName(text: string): string | null {
   return finish(truncateBytes(clean(text), BASE_BUDGET_BYTES))
+}
+
+/** Sanitises a folder name (ADR 0015); null when nothing usable remains. */
+export function sanitiseFolderName(text: string): string | null {
+  return finish(truncateBytes(clean(text), FOLDER_BUDGET_BYTES))
+}
+
+/** The uploader's folder for a download: its uploader, else its channel; null with neither. */
+export function defaultFolder(video: Pick<VideoIdentity, 'uploader' | 'channel'>): string | null {
+  const who = video.uploader || video.channel
+  return who ? sanitiseFolderName(who) : null
 }
 
 export function stripMediaExtension(text: string): string {

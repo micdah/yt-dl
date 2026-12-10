@@ -14,20 +14,20 @@ import {
   IconArrowBackUp,
   IconCircleCheck,
   IconDownload,
+  IconFolder,
   IconLock,
   IconPencil,
   IconPlayerPlayFilled,
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import { MAX_BATCH_JOBS, type PlaylistEntry, type PlaylistProbe } from '../../shared/api.ts'
+import { FolderInput } from '../components/FolderInput.tsx'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useCreateJobs } from '../data/queries.ts'
 import { formatDuration } from '../lib/format.ts'
+import { displayPath, isOnlyDots } from '../lib/library.ts'
 
 const isSelectable = (entry: PlaylistEntry) => !entry.existingFile && !entry.unavailable
-// What the server's sanitiser would reject (ADR 0007); an empty name means "infer".
-const isInvalidName = (name: string) =>
-  name.trim() !== '' && name.replace(/^[\s.]+|[\s.]+$/g, '') === ''
 
 export function playlistCounts(playlist: PlaylistProbe) {
   const inLibrary = playlist.entries.filter((entry) => entry.existingFile).length
@@ -39,27 +39,35 @@ export function playlistCounts(playlist: PlaylistProbe) {
 
 /**
  * The videos of a pasted playlist (ADR 0008): new videos start ticked, up to one batch's worth;
- * videos already in the library and unavailable ones are shown but can't be picked. The parent
- * remounts it per URL.
+ * videos already in the library and unavailable ones are shown but can't be picked. Each video
+ * goes to the batch `folder` unless its row picks another (ADR 0015). The parent remounts it per
+ * URL.
  */
-export function PlaylistPicker(props: { playlist: PlaylistProbe; onQueued: () => void }) {
-  const { playlist, onQueued } = props
+export function PlaylistPicker(props: {
+  playlist: PlaylistProbe
+  folder: string
+  onQueued: () => void
+}) {
+  const { playlist, folder: batchFolder, onQueued } = props
   const selectable = playlist.entries.filter(isSelectable)
   const firstBatch = selectable.slice(0, MAX_BATCH_JOBS).map((entry) => entry.videoId)
   const [selected, setSelected] = useState(() => new Set(firstBatch))
   const [names, setNames] = useState<Record<string, string>>({})
+  const [folders, setFolders] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set())
   const [submitted, setSubmitted] = useState<PlaylistEntry[]>([])
   const createJobs = useCreateJobs()
 
   const nameOf = (entry: PlaylistEntry) => names[entry.videoId] ?? entry.suggestedName
+  const folderOf = (entry: PlaylistEntry) => folders[entry.videoId] ?? batchFolder
   const allSelected =
     firstBatch.length > 0 &&
     selected.size === firstBatch.length &&
     firstBatch.every((id) => selected.has(id))
   const tooMany = selected.size > MAX_BATCH_JOBS
   const badName = playlist.entries.some(
-    (entry) => selected.has(entry.videoId) && isInvalidName(nameOf(entry)),
+    (entry) =>
+      selected.has(entry.videoId) && (isOnlyDots(nameOf(entry)) || isOnlyDots(folderOf(entry))),
   )
   const selectAllLabel =
     selectable.length > MAX_BATCH_JOBS
@@ -82,7 +90,8 @@ export function PlaylistPicker(props: { playlist: PlaylistProbe; onQueued: () =>
       const name = nameOf(entry).trim()
       // As for a single video (ADR 0007): only a changed, non-empty name is sent.
       const customName = name === '' || name === entry.suggestedName ? undefined : name
-      return { url: entry.url, customName }
+      // Always sent: the preview already gave the folder, so the probe needn't pick one.
+      return { url: entry.url, customName, folder: folderOf(entry).trim() || null }
     })
     createJobs.mutate({ playlistTitle: playlist.title ?? undefined, jobs }, { onSuccess: onQueued })
   }
@@ -114,6 +123,14 @@ export function PlaylistPicker(props: { playlist: PlaylistProbe; onQueued: () =>
               onCheck={(on) => toggle(entry.videoId, on)}
               name={nameOf(entry)}
               onName={(name) => setNames((current) => ({ ...current, [entry.videoId]: name }))}
+              batchFolder={batchFolder}
+              folder={folderOf(entry)}
+              onFolder={(folder) =>
+                setFolders((current) => {
+                  const { [entry.videoId]: _, ...others } = current
+                  return folder === null ? others : { ...others, [entry.videoId]: folder }
+                })
+              }
               editing={editing.has(entry.videoId)}
               onEdit={() => setEditing((current) => new Set(current).add(entry.videoId))}
             />
@@ -159,6 +176,10 @@ interface EntryRowProps {
   onCheck: (on: boolean) => void
   name: string
   onName: (name: string) => void
+  batchFolder: string
+  folder: string
+  /** null puts the row back in the batch folder. */
+  onFolder: (folder: string | null) => void
   editing: boolean
   onEdit: () => void
 }
@@ -167,7 +188,8 @@ function EntryRow(props: EntryRowProps) {
   const { entry, checked, name } = props
   const selectable = isSelectable(entry)
   const title = entry.title ?? entry.videoId
-  const edited = name !== entry.suggestedName
+  const ownFolder = props.folder.trim() !== props.batchFolder.trim()
+  const edited = name !== entry.suggestedName || ownFolder
   const duration = entry.durationSec != null ? formatDuration(entry.durationSec) : null
   const showEditor = props.editing && selectable
 
@@ -210,7 +232,7 @@ function EntryRow(props: EntryRowProps) {
           {!showEditor && <SecondLine {...props} duration={duration} />}
         </Box>
       </Group>
-      {showEditor && <NameEditor {...props} edited={edited} />}
+      {showEditor && <NameEditor {...props} />}
     </Box>
   )
 }
@@ -229,7 +251,7 @@ function SecondLine(props: EntryRowProps & { duration: string | null }) {
       <Group gap={4} wrap="nowrap" c="gray.7">
         <IconCircleCheck size={14} aria-hidden style={{ flex: 'none' }} />
         <Text fz="xs" truncate>
-          In library as “{entry.existingFile}”
+          In library as “{displayPath(entry.existingFile)}”
         </Text>
       </Group>
     )
@@ -246,13 +268,19 @@ function SecondLine(props: EntryRowProps & { duration: string | null }) {
     <Group gap={4} wrap="nowrap">
       <Text fz="xs" c="gray.7" truncate>
         {narrowDuration}
+        {props.folder.trim() !== props.batchFolder.trim() && (
+          <Text span fz="xs" c="blue.9">
+            <IconFolder size={12} style={{ verticalAlign: -1, marginRight: 3 }} aria-hidden />
+            {props.folder.trim() || 'No folder'} /{' '}
+          </Text>
+        )}
         {name.trim() || entry.suggestedName}
       </Text>
       <ActionIcon
         variant="subtle"
         color="gray"
         size="sm"
-        aria-label={`Edit file name for ${entry.title ?? entry.videoId}`}
+        aria-label={`Edit folder and file name for ${entry.title ?? entry.videoId}`}
         onClick={props.onEdit}
         style={{ flex: 'none' }}
       >
@@ -262,19 +290,30 @@ function SecondLine(props: EntryRowProps & { duration: string | null }) {
   )
 }
 
-/** The row's name field, opened by its edit button. */
-function NameEditor(props: EntryRowProps & { edited: boolean }) {
-  const { entry, name, edited } = props
+/** The row's folder and name fields, opened by its edit button. */
+function NameEditor(props: EntryRowProps) {
+  const { entry, name } = props
+  const edited = name !== entry.suggestedName
+  const title = entry.title ?? entry.videoId
   return (
     // The suffix is long, so narrow screens give the editor the full row.
-    <Box mt={6} pl={{ base: 0, sm: 108 }}>
+    <Stack gap={6} mt={6} pl={{ base: 0, sm: 108 }}>
+      <FolderInput
+        ariaLabel={`Folder for ${title}`}
+        value={props.folder}
+        onChange={props.onFolder}
+        edited={props.folder.trim() !== props.batchFolder.trim()}
+        onReset={() => props.onFolder(null)}
+        resetLabel="Use the playlist's folder"
+        error={isOnlyDots(props.folder) && "The folder name can't be only dots."}
+      />
       <SuffixInput
         id={`playlist-name-${entry.videoId}`}
         ariaLabel={`File name for ${entry.title ?? entry.videoId}`}
         value={name}
         onChange={props.onName}
         suffix={entry.suffix}
-        error={isInvalidName(name) && "The file name can't be only dots."}
+        error={isOnlyDots(name) && "The file name can't be only dots."}
         autoFocus
         rightSection={
           edited && (
@@ -291,7 +330,7 @@ function NameEditor(props: EntryRowProps & { edited: boolean }) {
           )
         }
       />
-    </Box>
+    </Stack>
   )
 }
 

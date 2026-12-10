@@ -83,8 +83,8 @@ describe('downloads over HTTP', () => {
     expect(after.libraryRev).toBeGreaterThan(before.libraryRev)
 
     const library = (await (await app.request('/api/library')).json()) as LibraryResponse
-    expect(library.files.map((file) => file.name)).toEqual([
-      'Fake Uploader - Title of abc123 [abc123].mp4',
+    expect(library.files.map(({ folder, name }) => ({ folder, name }))).toEqual([
+      { folder: 'Fake Uploader', name: 'Fake Uploader - Title of abc123 [abc123].mp4' },
     ])
     expect(library.libraryRev).toBe(after.libraryRev)
   })
@@ -98,6 +98,16 @@ describe('downloads over HTTP', () => {
         'invalid_name',
       ],
       [await app.request('/api/jobs', json({ url: 42 })), 400, 'invalid_request'],
+      [
+        await app.request('/api/jobs', json({ url: 'https://youtu.be/x', folder: ' . ' })),
+        400,
+        'invalid_name',
+      ],
+      [
+        await app.request('/api/jobs', json({ url: 'https://youtu.be/x', folder: 7 })),
+        400,
+        'invalid_request',
+      ],
       [
         await app.request('/api/jobs', { method: 'POST', body: 'not json' }),
         400,
@@ -143,14 +153,24 @@ describe('probe over HTTP', () => {
       thumbnailUrl: 'https://img.example/abc123.jpg',
       suggestedName: 'Fake Uploader - Title of abc123',
       suffix: ' [abc123].mp4',
+      suggestedFolder: 'Fake Uploader',
       existingFile: null,
     })
   })
 
-  it('reports a video that is already in the library', async () => {
-    await writeFile(join(dirs.downloads, 'Mine [abc123].mp4'), 'x')
-    const response = await app.request('/api/probe', json({ url: 'https://youtu.be/abc123' }))
-    expect(await response.json()).toMatchObject({ existingFile: 'Mine [abc123].mp4' })
+  it('reports a video that is already in the library, in a folder or the root', async () => {
+    await mkdir(join(dirs.downloads, 'Archive'))
+    await writeFile(join(dirs.downloads, 'Archive', 'Mine [abc123].mp4'), 'x')
+    const inFolder = await app.request('/api/probe', json({ url: 'https://youtu.be/abc123' }))
+    expect(await inFolder.json()).toMatchObject({
+      existingFile: { folder: 'Archive', name: 'Mine [abc123].mp4' },
+    })
+
+    await writeFile(join(dirs.downloads, 'Root [def456].mp4'), 'x')
+    const inRoot = await app.request('/api/probe', json({ url: 'https://youtu.be/def456' }))
+    expect(await inRoot.json()).toMatchObject({
+      existingFile: { folder: null, name: 'Root [def456].mp4' },
+    })
   })
 
   it("lists a playlist's videos with names, library matches and unavailable ones", async () => {
@@ -166,6 +186,7 @@ describe('probe over HTTP', () => {
       playlistId: 'PL1',
       title: 'Playlist PL1',
       uploader: 'List Owner',
+      suggestedFolder: 'List Owner',
     })
     expect(body.entries).toEqual([
       {
@@ -177,10 +198,14 @@ describe('probe over HTTP', () => {
         thumbnailUrl: 'https://img.example/PL1a.jpg',
         suggestedName: 'Entry Uploader - First of PL1',
         suffix: ' [PL1a].mp4',
+        suggestedFolder: 'Entry Uploader',
         existingFile: null,
         unavailable: null,
       },
-      expect.objectContaining({ videoId: 'PL1b', existingFile: 'Have it [PL1b].mp4' }),
+      expect.objectContaining({
+        videoId: 'PL1b',
+        existingFile: { folder: null, name: 'Have it [PL1b].mp4' },
+      }),
       expect.objectContaining({ videoId: 'PL1p', unavailable: 'Private' }),
     ])
   })
@@ -218,8 +243,8 @@ describe('batch downloads over HTTP', () => {
       json({
         playlistTitle: 'Playlist PL1',
         jobs: [
-          { url: 'https://www.youtube.com/watch?v=PL1a', customName: 'Renamed' },
-          { url: 'https://www.youtube.com/watch?v=PL1b' },
+          { url: 'https://www.youtube.com/watch?v=PL1a', customName: 'Renamed', folder: 'Mix' },
+          { url: 'https://www.youtube.com/watch?v=PL1b', folder: 'Mix' },
         ],
       }),
     )
@@ -229,10 +254,12 @@ describe('batch downloads over HTTP', () => {
 
     await vi.waitFor(
       async () =>
-        expect((await listJobs()).jobs.map((job) => [job.state, job.fileName])).toEqual([
-          ['done', 'Renamed [PL1a].mp4'],
-          ['skipped', 'Have it [PL1b].mp4'],
-        ]),
+        expect((await listJobs()).jobs.map((job) => [job.state, job.folder, job.fileName])).toEqual(
+          [
+            ['done', 'Mix', 'Renamed [PL1a].mp4'],
+            ['skipped', null, 'Have it [PL1b].mp4'],
+          ],
+        ),
       { timeout: 5_000 },
     )
   })
@@ -242,6 +269,7 @@ describe('batch downloads over HTTP', () => {
       [{ jobs: [{ url: 'https://youtu.be/a' }, { url: 'nope' }] }, 'invalid_url', 'Video 2: '],
       [{ jobs: [{ url: 'https://youtu.be/a', customName: '..' }] }, 'invalid_name', 'Video 1: '],
       [{ jobs: ['https://youtu.be/a'] }, 'invalid_request', 'Video 1: '],
+      [{ jobs: [{ url: 'https://youtu.be/a', folder: '..' }] }, 'invalid_name', 'Video 1: '],
       [{ playlistTitle: 7, jobs: [{ url: 'https://youtu.be/a' }] }, 'invalid_request', ''],
       [{ jobs: 'nope' }, 'invalid_request', ''],
     ] as const
@@ -395,5 +423,99 @@ describe('web app', () => {
     const asset = await web.request('/assets/index-abc.js')
     expect(asset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
     expect((await web.request('/assets/index-old.js')).status).toBe(404)
+  })
+})
+
+describe('folders over HTTP', () => {
+  const NAME = 'Clip [id1].mp4'
+  const request = (path: string, method: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'content-type': 'application/json' },
+    })
+  const inFolder = (folder: string, rest = '') =>
+    fileUrl(NAME, `${rest}?folder=${encodeURIComponent(folder)}`)
+
+  beforeEach(async () => {
+    await mkdir(join(dirs.downloads, 'Blender Studio'))
+    await writeFile(join(dirs.downloads, 'Blender Studio', NAME), '0123456789')
+  })
+
+  it('lists folders, and files with their folder', async () => {
+    await mkdir(join(dirs.downloads, 'Empty'))
+    const { folders } = (await (await app.request('/api/folders')).json()) as {
+      folders: { name: string; empty: boolean }[]
+    }
+    expect(folders.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { name: 'Blender Studio', empty: false },
+      { name: 'Empty', empty: true },
+    ])
+    const library = (await (await app.request('/api/library')).json()) as LibraryResponse
+    expect(library.files[0]).toMatchObject({ folder: 'Blender Studio', name: NAME })
+    expect(
+      (await app.request(library.files[0]?.thumbnailUrl.replace(/^api/, '/api') ?? '')).status,
+    ).toBe(200)
+  })
+
+  it('streams, renames and deletes a file named by ?folder=', async () => {
+    const file = await app.request(inFolder('Blender Studio', '/file'))
+    expect(await file.text()).toBe('0123456789')
+    expect((await app.request(fileUrl(NAME, '/file'))).status).toBe(404)
+
+    const renamed = await request(inFolder('Blender Studio'), 'PATCH', { baseName: 'Clip one' })
+    expect(await renamed.json()).toMatchObject({
+      folder: 'Blender Studio',
+      name: 'Clip one [id1].mp4',
+    })
+    const deleted = await request(
+      `${fileUrl('Clip one [id1].mp4')}?folder=${encodeURIComponent('Blender Studio')}`,
+      'DELETE',
+    )
+    expect(deleted.status).toBe(204)
+    expect(await readdir(join(dirs.downloads, 'Blender Studio'))).toEqual([])
+  })
+
+  it('moves a file to a new folder and back to the root, rejecting clashes', async () => {
+    const moved = await request(inFolder('Blender Studio', '/move'), 'POST', { folder: 'Shorts' })
+    expect(moved.status).toBe(200)
+    expect(await moved.json()).toMatchObject({ folder: 'Shorts', name: NAME })
+
+    await writeFile(join(dirs.downloads, NAME), 'x')
+    const clash = await request(inFolder('Shorts', '/move'), 'POST', { folder: null })
+    expect(clash.status).toBe(409)
+
+    const bad = await request(inFolder('Shorts', '/move'), 'POST', { folder: 3 })
+    expect(bad.status).toBe(400)
+  })
+
+  it('creates, renames and deletes folders with contract error codes', async () => {
+    const created = await request('/api/folders', 'POST', { name: 'Music' })
+    expect(created.status).toBe(201)
+    expect(await created.json()).toEqual({ name: 'Music', empty: true })
+    expect((await request('/api/folders', 'POST', { name: 'music' })).status).toBe(409)
+    expect((await request('/api/folders', 'POST', { name: '..' })).status).toBe(400)
+
+    const renamed = await request('/api/folders/Music', 'PATCH', { name: 'Songs' })
+    expect(await renamed.json()).toEqual({ name: 'Songs', empty: true })
+    expect((await request('/api/folders/Songs', 'PATCH', { name: 'blender studio' })).status).toBe(
+      409,
+    )
+
+    expect(
+      (await request(`/api/folders/${encodeURIComponent('Blender Studio')}`, 'DELETE')).status,
+    ).toBe(409)
+    expect((await request('/api/folders/Songs', 'DELETE')).status).toBe(204)
+    expect((await request('/api/folders/Songs', 'DELETE')).status).toBe(404)
+  })
+
+  it('refuses unsafe folders with 404', async () => {
+    for (const folder of ['..', '.incomplete', '../config', '']) {
+      expect((await app.request(inFolder(folder, '/file'))).status).toBe(404)
+    }
+    expect((await request('/api/folders/.incomplete', 'DELETE')).status).toBe(404)
+    expect(
+      (await request(`/api/folders/${encodeURIComponent('..')}`, 'PATCH', { name: 'x' })).status,
+    ).toBe(404)
   })
 })

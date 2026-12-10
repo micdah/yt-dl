@@ -50,6 +50,10 @@ export interface Job {
   createdAt: string
   updatedAt: string
   finishedAt: string | null
+  /** Target folder; null is the download root. Set after the probe when `folderFromUploader`. */
+  folder: string | null
+  /** True when the request left the folder to the job's probe (the uploader's folder). */
+  folderFromUploader: boolean
 }
 
 export interface JobsResponse {
@@ -61,6 +65,8 @@ export interface JobsResponse {
 export interface CreateJobRequest {
   url: string
   customName?: string
+  /** Omitted: the uploader's folder; null: the download root (ADR 0015). */
+  folder?: string | null
 }
 
 export interface CreateJobsRequest {
@@ -88,7 +94,9 @@ export interface VideoProbe {
   thumbnailUrl: string | null
   suggestedName: string
   suffix: string
-  existingFile: string | null
+  /** The uploader's folder name, sanitised as the server would; null when there is no uploader. */
+  suggestedFolder: string | null
+  existingFile: FileRef | null
 }
 
 export interface PlaylistEntry {
@@ -100,7 +108,8 @@ export interface PlaylistEntry {
   thumbnailUrl: string | null
   suggestedName: string
   suffix: string
-  existingFile: string | null
+  suggestedFolder: string | null
+  existingFile: FileRef | null
   unavailable: string | null
 }
 
@@ -109,12 +118,21 @@ export interface PlaylistProbe {
   playlistId: string
   title: string | null
   uploader: string | null
+  suggestedFolder: string | null
   entries: PlaylistEntry[]
 }
 
 export type ProbeResponse = VideoProbe | PlaylistProbe
 
+/** A library file: its folder (null for the download root) and its file name. */
+export interface FileRef {
+  folder: string | null
+  name: string
+}
+
 export interface LibraryFile {
+  /** null for the download root. */
+  folder: string | null
   name: string
   baseName: string
   suffix: string
@@ -179,6 +197,25 @@ export interface LibraryResponse {
 
 export interface RenameRequest {
   baseName: string
+}
+
+export interface MoveRequest {
+  /** Target folder, created when missing; null moves the file to the download root. */
+  folder: string | null
+}
+
+export interface LibraryFolder {
+  name: string
+  /** Nothing at all in the directory on disk, so it can be deleted. */
+  empty: boolean
+}
+
+export interface FoldersResponse {
+  folders: LibraryFolder[]
+}
+
+export interface FolderRequest {
+  name: string
 }
 
 export interface YtdlpStatus {

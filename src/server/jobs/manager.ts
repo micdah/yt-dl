@@ -7,6 +7,7 @@ import {
   CANCELLABLE_JOB_STATES,
   type CreateJobRequest,
   type CreateJobsRequest,
+  type FileRef,
   type Job,
   type JobState,
   MAX_BATCH_JOBS,
@@ -14,7 +15,14 @@ import {
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { FinaliseRequest, FinaliseResult } from '../library/library.ts'
-import { inferredBaseName, sanitiseBaseName, sanitiseId, stripMediaExtension } from '../naming.ts'
+import {
+  defaultFolder,
+  inferredBaseName,
+  sanitiseBaseName,
+  sanitiseFolderName,
+  sanitiseId,
+  stripMediaExtension,
+} from '../naming.ts'
 import type { RunningProcess } from '../process.ts'
 import type { Ytdlp } from '../ytdlp/client.ts'
 import { ProgressTracker } from '../ytdlp/output.ts'
@@ -29,7 +37,7 @@ export interface JobManagerOptions {
   ytdlp: Pick<Ytdlp, 'probe' | 'download'>
   library: {
     finalise(request: FinaliseRequest): Promise<FinaliseResult>
-    existingByVideoId(): Promise<Map<string, string>>
+    existingByVideoId(): Promise<Map<string, FileRef>>
   }
   incompleteDir: string
   maxConcurrent: number
@@ -46,10 +54,22 @@ interface DownloadTarget {
 }
 
 type Outcome =
-  | { kind: 'done'; fileName: string; skipped: boolean }
+  | { kind: 'done'; folder: string | null; fileName: string; skipped: boolean }
   | { kind: 'failed'; message: string }
   | { kind: 'cancelled' }
   | { kind: 'stopped' }
+
+/** The request's folder: omitted (the uploader's), null (the root) or a sanitised name. */
+function validFolder(request: CreateJobRequest): string | null | undefined {
+  const { folder } = request
+  if (folder === undefined || folder === null) return folder
+  if (typeof folder !== 'string') {
+    throw new AppError('invalid_request', '“folder” must be text or null.')
+  }
+  const name = sanitiseFolderName(folder)
+  if (!name) throw new AppError('invalid_name', "The folder name can't be empty or only dots.")
+  return name
+}
 
 function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined
@@ -89,6 +109,9 @@ export class JobManager {
     for (const row of rows) {
       const job = JSON.parse(row.data) as Job
       job.playlistTitle ??= null
+      // Jobs stored before folders existed keep saving to the download root.
+      job.folder ??= null
+      job.folderFromUploader ??= false
       this.#nextSeq = Math.max(this.#nextSeq, row.seq + 1)
       // A finished or cancelled job has nothing left to show or retry.
       if (job.state === 'done' || job.state === 'skipped' || job.state === 'cancelling') {
@@ -134,7 +157,7 @@ export class JobManager {
     const valid = jobs.map((item, index) => {
       try {
         if (typeof item !== 'object' || item === null) {
-          throw new AppError('invalid_request', 'Expected a URL and an optional name.')
+          throw new AppError('invalid_request', 'Expected a URL, an optional name and folder.')
         }
         return this.#validate(item)
       } catch (error) {
@@ -156,7 +179,7 @@ export class JobManager {
           : null
       if (!name) throw new AppError('invalid_name', "The file name can't be empty or only dots.")
     }
-    return { url: request.url.trim(), customName: request.customName }
+    return { url: request.url.trim(), customName: request.customName, folder: validFolder(request) }
   }
 
   #add(requests: CreateJobRequest[], playlistTitle: string | null): Job[] {
@@ -167,6 +190,8 @@ export class JobManager {
         url: request.url,
         customName: request.customName ?? null,
         playlistTitle,
+        folder: request.folder ?? null,
+        folderFromUploader: request.folder === undefined,
         videoId: null,
         name: null,
         fileName: null,
@@ -227,6 +252,8 @@ export class JobManager {
       progress: null,
       error: null,
       finishedAt: null,
+      // The probe picks the uploader's folder again; a chosen folder is kept.
+      folder: job.folderFromUploader ? null : job.folder,
     })
     tracked.cancelRequested = false
     this.#setState(tracked, 'queued')
@@ -337,6 +364,7 @@ export class JobManager {
       name: `${target.baseName} [${target.videoId}]`,
       sourceUrl: info.webpageUrl,
     })
+    if (job.folderFromUploader) job.folder = defaultFolder(info)
 
     // One copy per video (ADR 0007): finalise checks again, in case another job got there first.
     const existing = (await this.#options.library.existingByVideoId()).get(target.videoId)
@@ -357,13 +385,14 @@ export class JobManager {
     if (outcome.kind === 'stopped') return
     if (outcome.kind === 'cancelled') return this.#settleCancel(tracked)
     if (outcome.kind === 'failed') return this.#fail(tracked, outcome.message)
-    this.#finish(tracked, outcome.fileName, outcome.skipped)
+    this.#finish(tracked, { folder: outcome.folder, name: outcome.fileName }, outcome.skipped)
   }
 
   /** `done`, or `skipped` when the video was already in the library; both clear after a while. */
-  #finish(tracked: Tracked, fileName: string, skipped: boolean) {
+  #finish(tracked: Tracked, file: FileRef, skipped: boolean) {
     const { job } = tracked
-    job.fileName = fileName
+    job.folder = file.folder
+    job.fileName = file.name
     job.progress = null
     job.finishedAt = new Date().toISOString()
     this.#setState(tracked, skipped ? 'skipped' : 'done')
@@ -416,14 +445,15 @@ export class JobManager {
 
     tracked.finalising = true
     try {
-      const { fileName, skipped } = await this.#options.library.finalise({
+      const { folder, fileName, skipped } = await this.#options.library.finalise({
         sourcePath: finalPath,
         baseName: target.baseName,
         videoId: target.videoId,
+        folder: job.folder,
         sourceUrl: target.info.webpageUrl,
         durationSec: target.info.durationSec,
       })
-      return { kind: 'done', fileName, skipped }
+      return { kind: 'done', folder, fileName, skipped }
     } catch (error) {
       return {
         kind: 'failed',

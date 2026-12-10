@@ -9,13 +9,13 @@ import {
   Stack,
   Text,
 } from '@mantine/core'
-import { IconRefresh, IconX } from '@tabler/icons-react'
+import { IconFolder, IconRefresh, IconX } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { CANCELLABLE_JOB_STATES, type Job, type JobState } from '../../shared/api.ts'
 import { splitIdSuffix, splitProtectedSuffix } from '../../shared/names.ts'
 import { useJobAction } from '../data/queries.ts'
 import { formatBytes, formatDuration, shortUrl } from '../lib/format.ts'
-import { routeHref } from '../useRoute.ts'
+import { libraryHref } from '../useRoute.ts'
 
 const STATE_BADGE: Record<JobState, { label: string; color: string }> = {
   queued: { label: 'Queued', color: 'gray' },
@@ -123,6 +123,16 @@ function displayTitle(job: Job): string {
   return job.fileName ?? job.name ?? shortUrl(job.url)
 }
 
+function queuedFolder(job: Job): string {
+  if (job.folderFromUploader) return "Into the uploader's folder"
+  return job.folder === null ? 'Outside any folder' : `Into “${job.folder}”`
+}
+
+/** The Library, opened at the job's folder. */
+function folderHref(job: Job): string {
+  return libraryHref(job.folder === null ? { kind: 'root' } : { kind: 'folder', name: job.folder })
+}
+
 function JobTitle({ job }: { job: Job }) {
   const full = job.fileName ?? job.name
   if (!full) {
@@ -138,6 +148,12 @@ function JobTitle({ job }: { job: Job }) {
     : { baseName: splitIdSuffix(full).base, suffix: splitIdSuffix(full).idSuffix }
   return (
     <Text fw={600} truncate style={{ flex: 1 }}>
+      {job.folder !== null && (
+        <Text span c="gray.7" fw={400}>
+          <IconFolder size={16} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden />
+          {job.folder} /{' '}
+        </Text>
+      )}
       {baseName}
       <Text span c="gray.7" fw={400}>
         {suffix}
@@ -160,7 +176,8 @@ function JobBody({ job }: { job: Job }) {
     case 'queued':
       return (
         <Text fz="sm" c="gray.7">
-          {job.customName ? `Custom name “${job.customName}” · ` : ''}Starts when a slot frees up
+          {job.customName ? `Custom name “${job.customName}” · ` : ''}
+          {queuedFolder(job)} · Starts when a slot frees up
         </Text>
       )
     case 'probing':
@@ -229,7 +246,7 @@ function JobBody({ job }: { job: Job }) {
           : ''
       return (
         <Text fz="sm" c="gray.7">
-          Saved{renamed} · <Anchor href={routeHref('library')}>Show in Library</Anchor>
+          Saved{renamed} · <Anchor href={folderHref(job)}>Show in Library</Anchor>
         </Text>
       )
     }
@@ -237,7 +254,7 @@ function JobBody({ job }: { job: Job }) {
       return (
         <Text fz="sm" c="gray.7">
           Not downloaded again: this video is already in your library ·{' '}
-          <Anchor href={routeHref('library')}>Show in Library</Anchor>
+          <Anchor href={folderHref(job)}>Show in Library</Anchor>
         </Text>
       )
     case 'failed':

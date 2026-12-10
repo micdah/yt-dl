@@ -1,0 +1,98 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 6px 10px;
+}
+
+.heading {
+  flex: 1;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mantine-color-gray-7);
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.row:hover {
+  background: var(--mantine-color-gray-1);
+}
+
+.row[data-active] {
+  background: var(--mantine-color-blue-light);
+}
+
+.button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-dark-9);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.row[data-active] .button {
+  color: var(--mantine-color-blue-9);
+  font-weight: 600;
+}
+
+.icon {
+  flex: none;
+  display: flex;
+  color: var(--mantine-color-gray-7);
+}
+
+.row[data-active] .icon {
+  color: var(--mantine-color-blue-8);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-gray-7);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.menu {
+  flex: none;
+  width: 28px;
+  margin-right: 2px;
+}
+
+.divider {
+  height: 1px;
+  margin: 6px 10px;
+  background: var(--mantine-color-gray-3);
+}
+
+/* The row menu shows on hover, focus or for the active row; touch screens always show it. */
+@media (hover: hover) {
+  .row:not(:hover, :focus-within, [data-active]) .menu {
+    opacity: 0;
+  }
+}
