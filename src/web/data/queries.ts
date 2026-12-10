@@ -6,6 +6,7 @@ import {
   type CreateJobsRequest,
   type FileRef,
   type JobsResponse,
+  type LibraryFile,
   type LibraryResponse,
 } from '../../shared/api.ts'
 import { ApiError } from './client.ts'
@@ -129,17 +130,55 @@ export function useRenameFile() {
   )
 }
 
-export function useMoveFile() {
+export interface BulkFailure {
+  file: LibraryFile
+  message: string
+}
+
+export interface BulkResult {
+  done: number
+  failed: BulkFailure[]
+}
+
+/** One file at a time through the per-file routes, so each failure keeps its own reason. */
+export async function forEachFile(
+  files: readonly LibraryFile[],
+  action: (file: LibraryFile) => Promise<unknown>,
+  onProgress?: (finished: number) => void,
+): Promise<BulkResult> {
+  const failed: BulkFailure[] = []
+  for (const [index, file] of files.entries()) {
+    try {
+      await action(file)
+    } catch (error) {
+      failed.push({ file, message: error instanceof Error ? error.message : String(error) })
+    }
+    onProgress?.(index + 1)
+  }
+  return { done: files.length - failed.length, failed }
+}
+
+interface BulkArgs {
+  files: readonly LibraryFile[]
+  onProgress?: (finished: number) => void
+}
+
+export function useMoveFiles() {
   const api = useApi()
   return useInvalidating(
-    ({ file, folder }: { file: FileRef; folder: string | null }) => api.moveFile(file, folder),
+    ({ files, folder, onProgress }: BulkArgs & { folder: string | null }) =>
+      forEachFile(files, (file) => api.moveFile(file, folder), onProgress),
     LIBRARY_KEYS,
   )
 }
 
-export function useDeleteFile() {
+export function useDeleteFiles() {
   const api = useApi()
-  return useInvalidating((file: FileRef) => api.deleteFile(file), LIBRARY_KEYS)
+  return useInvalidating(
+    ({ files, onProgress }: BulkArgs) =>
+      forEachFile(files, (file) => api.deleteFile(file), onProgress),
+    LIBRARY_KEYS,
+  )
 }
 
 export function useCreateFolder() {

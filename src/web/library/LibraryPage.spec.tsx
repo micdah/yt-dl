@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { notifications } from '@mantine/notifications'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockClient } from '../../../test/support/mockClient.ts'
@@ -8,12 +9,13 @@ import { LibraryPage } from './LibraryPage.tsx'
 
 const SINTEL = 'Blender - Sintel [eRsGyueVLvQ].mp4'
 
-/** Sets whether the screen is wide enough for the folder column beside the grid. */
-function setWide(wide: boolean) {
+/** Sets whether the screen is wide enough for the folder column, and whether it has a mouse. */
+function setWide(wide: boolean, hover = true) {
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query) =>
       ({
-        matches: wide && query.includes('min-width: 48em'),
+        matches:
+          (wide && query.includes('min-width: 48em')) || (hover && query.includes('hover: hover')),
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},
@@ -26,7 +28,10 @@ beforeEach(() => {
   localStorage.clear()
   setWide(true)
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  notifications.clean()
+})
 
 async function setup() {
   const client = createMockClient({ seed: true })
@@ -299,6 +304,281 @@ describe('LibraryPage', () => {
       await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Folders' })).toBeNull())
       expect(screen.getByRole('button', { name: 'Folders: Family' })).toBeInTheDocument()
       expect(tileNames()).toEqual(['Holiday 2025.mkv'])
+    })
+  })
+
+  describe('selection', () => {
+    const TEARS = 'Blender - Tears of Steel [R6MlUcmOul8].mp4'
+    const HOLIDAY = 'Holiday 2025.mkv'
+    const tile = (name: string) => screen.getByRole('article', { name })
+    const checkbox = (name: string) => within(tile(name)).getByRole('button', { name: /^Select / })
+    /** The card-wide button, which plays or, while selecting, toggles. */
+    const card = (name: string) => within(tile(name)).getByTitle(/./)
+    const bar = () => screen.getByRole('toolbar', { name: 'Selection' })
+    const folderRow = (name: RegExp) =>
+      within(screen.getByRole('navigation', { name: 'Folders' })).getByRole('button', { name })
+
+    function dataTransfer() {
+      return { setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: '', dropEffect: '' }
+    }
+
+    function touch(element: Element, type: 'pointerdown' | 'pointerup') {
+      const event = new Event(type, { bubbles: true })
+      Object.assign(event, { pointerType: 'touch', clientX: 10, clientY: 10 })
+      fireEvent(element, event)
+    }
+
+    it('selects with the checkbox and swaps the toolbar for the selection bar', async () => {
+      const { user } = await setup()
+      await user.click(checkbox(SINTEL))
+
+      expect(within(bar()).getByText('1 selected')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Filter by file name')).toBeNull()
+      expect(checkbox(SINTEL)).toHaveAttribute('aria-pressed', 'true')
+
+      // While selecting, a click on a card selects it instead of playing.
+      await user.click(card(TEARS))
+      expect(within(bar()).getByText('2 selected')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('selects a range with Shift-click and toggles one with Ctrl-click', async () => {
+      const { user } = await setup()
+      const names = tileNames() as string[]
+      await user.click(checkbox(names[0] as string))
+      await user.keyboard('{Shift>}')
+      await user.click(card(names[3] as string))
+      await user.keyboard('{/Shift}')
+      expect(within(bar()).getByText('4 selected')).toBeInTheDocument()
+
+      await user.keyboard('{Control>}')
+      await user.click(card(names[1] as string))
+      await user.keyboard('{/Control}')
+      expect(within(bar()).getByText('3 selected')).toBeInTheDocument()
+      expect(checkbox(names[1] as string)).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('selects only the filtered files with Select all, showing the filter', async () => {
+      const { user } = await setup()
+      await user.type(screen.getByLabelText('Filter by file name'), 'blender')
+      await user.click(checkbox(SINTEL))
+
+      expect(within(bar()).getByText('“blender”')).toBeInTheDocument()
+      await user.click(within(bar()).getByRole('button', { name: 'Select all 6' }))
+      expect(within(bar()).getByText('6 selected')).toBeInTheDocument()
+      expect(within(bar()).getByText('All 6 shown')).toBeInTheDocument()
+    })
+
+    it('clears the selection with Escape, the clear button and a folder change', async () => {
+      const { user } = await setup()
+      await user.click(checkbox(SINTEL))
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
+      expect(screen.getByLabelText('Filter by file name')).toBeInTheDocument()
+
+      await user.click(checkbox(SINTEL))
+      await user.click(within(bar()).getByRole('button', { name: 'Clear selection' }))
+      expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
+
+      await user.click(checkbox(SINTEL))
+      await user.click(folderRow(/^Blender5/))
+      expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
+    })
+
+    it('selects every shown file with Ctrl+A and opens Delete with the Delete key', async () => {
+      const { user } = await setup()
+      await user.keyboard('{Control>}a{/Control}')
+      expect(within(bar()).getByText('10 selected')).toBeInTheDocument()
+
+      await user.keyboard('{Delete}')
+      expect(await screen.findByRole('dialog', { name: 'Delete 10 files?' })).toBeInTheDocument()
+    })
+
+    it('starts selecting from the card menu', async () => {
+      const { user } = await setup()
+      await openAction(user, SINTEL, 'Select')
+      expect(within(bar()).getByText('1 selected')).toBeInTheDocument()
+    })
+
+    it('moves the selected files into a new folder', async () => {
+      const { user } = await setup()
+      await user.click(checkbox(SINTEL))
+      await user.click(checkbox(HOLIDAY))
+      await user.click(within(bar()).getByRole('button', { name: 'Move to…' }))
+
+      const dialog = await screen.findByRole('dialog', { name: 'Move 2 files' })
+      expect(within(dialog).getByText('From “Blender” (1) and “Family” (1).')).toBeInTheDocument()
+      await user.type(within(dialog).getByRole('combobox', { name: /^Folder/ }), 'Shorts')
+      expect(
+        within(dialog).getByText('2 files will move to the new folder “Shorts”.'),
+      ).toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Move 2 files' }))
+
+      expect(await screen.findByText('Moved 2 files to “Shorts”.')).toBeInTheDocument()
+      expect(folderRow(/^Shorts2/)).toBeInTheDocument()
+      expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
+    })
+
+    it('counts only the files a move changes', async () => {
+      const { user } = await setup()
+      await user.click(checkbox(SINTEL))
+      await user.click(checkbox(TEARS))
+      await user.click(checkbox(HOLIDAY))
+      await user.click(within(bar()).getByRole('button', { name: 'Move to…' }))
+
+      const dialog = await screen.findByRole('dialog', { name: 'Move 3 files' })
+      await user.type(within(dialog).getByRole('combobox', { name: /^Folder/ }), 'blender')
+      expect(
+        within(dialog).getByText(
+          '1 file will move to “Blender”. 2 are already there and stay put.',
+        ),
+      ).toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: 'Move' })).toBeEnabled()
+    })
+
+    it('deletes the selected files after confirmation', async () => {
+      const { user } = await setup()
+      await user.click(checkbox(SINTEL))
+      await user.click(checkbox(TEARS))
+      await user.click(within(bar()).getByRole('button', { name: 'Delete…' }))
+
+      const dialog = await screen.findByRole('dialog', { name: 'Delete 2 files?' })
+      expect(within(dialog).getByText(SINTEL)).toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Delete 2 files' }))
+
+      expect(await screen.findByText('Deleted 2 files.')).toBeInTheDocument()
+      expect(tileNames()).toHaveLength(8)
+      expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
+    })
+
+    it('keeps the files that failed selected and says why', async () => {
+      const { client, user } = await setup()
+      const move = client.moveFile.bind(client)
+      vi.spyOn(client, 'moveFile').mockImplementation((file, folder) =>
+        file.name === SINTEL
+          ? Promise.reject(new ApiError('conflict', '“Family” already has that name.', 409))
+          : move(file, folder),
+      )
+      await user.click(checkbox(SINTEL))
+      await user.click(checkbox(TEARS))
+      await user.click(within(bar()).getByRole('button', { name: 'Move to…' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Move 2 files' })
+      const input = within(dialog).getByRole('combobox', { name: /^Folder/ })
+      expect(input).toHaveValue('Blender')
+      await user.clear(input)
+      await user.type(input, 'Family')
+      await user.click(within(dialog).getByRole('button', { name: 'Move 2 files' }))
+
+      const result = await screen.findByRole('dialog', { name: 'Moved 1 of 2 files' })
+      expect(within(result).getByText('“Family” already has that name.')).toBeInTheDocument()
+      await user.click(within(result).getByRole('button', { name: 'Close' }))
+      expect(within(bar()).getByText('1 selected')).toBeInTheDocument()
+      expect(checkbox(SINTEL)).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('drags the selection onto a folder', async () => {
+      const { user } = await setup()
+      await user.click(checkbox(SINTEL))
+      await user.click(checkbox(TEARS))
+
+      const transfer = dataTransfer()
+      fireEvent.dragStart(tile(SINTEL), { dataTransfer: transfer })
+      expect(transfer.setDragImage).toHaveBeenCalled()
+      expect(await screen.findByText('Drop on a folder')).toBeInTheDocument()
+      fireEvent.dragOver(folderRow(/^Family1/), { dataTransfer: transfer })
+      expect(within(folderRow(/^Family/)).getByText('Move here')).toBeInTheDocument()
+      fireEvent.drop(folderRow(/^Family/), { dataTransfer: transfer })
+      fireEvent.dragEnd(tile(SINTEL), { dataTransfer: transfer })
+
+      expect(await screen.findByText('Moved 2 files to “Family”.')).toBeInTheDocument()
+      await waitFor(() => expect(folderRow(/^Family3/)).toBeInTheDocument())
+      expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
+    })
+
+    it('drags an unselected card on its own, but not into its own folder', async () => {
+      await setup()
+      const transfer = dataTransfer()
+      fireEvent.dragStart(tile(SINTEL), { dataTransfer: transfer })
+      await screen.findByText('Drop on a folder')
+      fireEvent.dragOver(folderRow(/^Blender5/), { dataTransfer: transfer })
+      expect(within(folderRow(/^Blender5/)).queryByText('Move here')).toBeNull()
+
+      fireEvent.dragOver(folderRow(/^No folder/), { dataTransfer: transfer })
+      fireEvent.drop(folderRow(/^No folder/), { dataTransfer: transfer })
+      expect(await screen.findByText('Moved 1 file out of any folder.')).toBeInTheDocument()
+    })
+
+    it('leaves the selection alone when a card dragged on its own fails to move', async () => {
+      const { client, user } = await setup()
+      vi.spyOn(client, 'moveFile').mockRejectedValue(
+        new ApiError('conflict', '“Family” already has that name.', 409),
+      )
+      await user.click(checkbox(TEARS))
+
+      const transfer = dataTransfer()
+      fireEvent.dragStart(tile(SINTEL), { dataTransfer: transfer })
+      await screen.findByText('Drop on a folder')
+      fireEvent.dragOver(folderRow(/^Family1/), { dataTransfer: transfer })
+      fireEvent.drop(folderRow(/^Family/), { dataTransfer: transfer })
+
+      expect(
+        await screen.findByText(
+          'Moved 0 of 1 file to “Family”. 1 wasn’t moved. “Family” already has that name.',
+        ),
+      ).toBeInTheDocument()
+      expect(within(bar()).getByText('1 selected')).toBeInTheDocument()
+      expect(checkbox(TEARS)).toHaveAttribute('aria-pressed', 'true')
+      expect(checkbox(SINTEL)).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('offers another folder for the files a move couldn’t handle', async () => {
+      const { client, user } = await setup()
+      const move = client.moveFile.bind(client)
+      vi.spyOn(client, 'moveFile').mockImplementation((file, folder) =>
+        file.name === SINTEL && folder === 'Family'
+          ? Promise.reject(new ApiError('conflict', '“Family” already has that name.', 409))
+          : move(file, folder),
+      )
+      await user.click(checkbox(SINTEL))
+      await user.click(checkbox(TEARS))
+      await user.click(within(bar()).getByRole('button', { name: 'Move to…' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Move 2 files' })
+      const input = within(dialog).getByRole('combobox', { name: /^Folder/ })
+      expect(input).toHaveValue('Blender')
+      await user.clear(input)
+      await user.type(input, 'Family')
+      await user.click(within(dialog).getByRole('button', { name: 'Move 2 files' }))
+
+      const result = await screen.findByRole('dialog', { name: 'Moved 1 of 2 files' })
+      await user.click(within(result).getByRole('button', { name: 'Pick another folder' }))
+      const retry = await screen.findByRole('dialog', { name: 'Move to folder' })
+      await user.type(within(retry).getByRole('combobox', { name: /^Folder/ }), 'Shorts')
+      await user.click(within(retry).getByRole('button', { name: 'Move' }))
+
+      expect(await screen.findByText('Moved 1 file to “Shorts”.')).toBeInTheDocument()
+      expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
+      expect(screen.getByLabelText('Filter by file name')).toHaveFocus()
+    })
+
+    it('doesn’t offer dragging without a mouse', async () => {
+      setWide(true, false)
+      await setup()
+      expect(tile(SINTEL)).toHaveAttribute('draggable', 'false')
+    })
+
+    it('starts selecting with a long-press on touch, then selects a range', async () => {
+      setWide(false, false)
+      await setup()
+      const names = tileNames() as string[]
+      touch(card(names[0] as string), 'pointerdown')
+      expect(await screen.findByText('1 selected')).toBeInTheDocument()
+      touch(card(names[0] as string), 'pointerup')
+      // The click that ends the long-press doesn't toggle the card back.
+      fireEvent.click(card(names[0] as string))
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
+
+      touch(card(names[2] as string), 'pointerdown')
+      expect(await screen.findByText('3 selected')).toBeInTheDocument()
     })
   })
 })

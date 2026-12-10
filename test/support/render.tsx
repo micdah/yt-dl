@@ -1,4 +1,5 @@
 import { MantineProvider } from '@mantine/core'
+import { Notifications } from '@mantine/notifications'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
@@ -12,6 +13,7 @@ export function Providers({ client, children }: { client: ApiClient; children: R
   })
   return (
     <MantineProvider theme={theme} env="test">
+      <Notifications />
       <QueryClientProvider client={queryClient}>
         <ApiProvider client={client}>{children}</ApiProvider>
       </QueryClientProvider>

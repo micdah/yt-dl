@@ -49,3 +49,32 @@ export function isOnlyDots(name: string): boolean {
 export function displayPath(file: FileRef): string {
   return file.folder === null ? file.name : `${file.folder} / ${file.name}`
 }
+
+/** Identifies a file across folders, since a name is only unique within its folder (ADR 0015). */
+export function fileKey(file: FileRef): string {
+  return `${file.folder ?? ''}\n${file.name}`
+}
+
+export function sameName(a: string, b: string): boolean {
+  return a.toLocaleLowerCase() === b.toLocaleLowerCase()
+}
+
+/** The folder a move lands in: an exact match, else a folder that differs by case only (ADR 0015). */
+export function resolveFolder(target: string | null, folders: readonly string[]): string | null {
+  if (target === null) return null
+  return (
+    folders.find((name) => name === target) ??
+    folders.find((name) => sameName(name, target)) ??
+    target
+  )
+}
+
+/** The files a move to `target` would actually change. */
+export function filesToMove(
+  files: readonly LibraryFile[],
+  target: string | null,
+  folders: readonly string[],
+): LibraryFile[] {
+  const resolved = resolveFolder(target, folders)
+  return files.filter((file) => file.folder !== resolved)
+}
