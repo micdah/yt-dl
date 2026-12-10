@@ -12,11 +12,27 @@ export const SORT_OPTIONS: { value: LibrarySort; label: string }[] = [
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
+/** An embedded date tag that names a whole day, "YYYY-MM-DD". */
+export function isFullDate(tag: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tag)) return false
+  // Rejects tags like "0000-00-00" or "2014-02-30" from files tagged elsewhere.
+  const day = new Date(`${tag}T00:00:00Z`)
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(tag)
+}
+
+/** The date files sort by and show: the upload date when tagged as a whole day, else Added (ADR 0010). */
+export function fileDate(file: LibraryFile): { at: string; uploaded: boolean } {
+  const tag = file.media?.date
+  // In `createdAt`'s format so they compare as strings; shown with `formatDay`.
+  if (tag && isFullDate(tag)) return { at: `${tag}T00:00:00.000Z`, uploaded: true }
+  return { at: file.createdAt, uploaded: false }
+}
+
 export function sortFiles(files: readonly LibraryFile[], sort: LibrarySort): LibraryFile[] {
   // Files in different folders may share a name; the folder breaks the tie.
   const byName = (a: LibraryFile, b: LibraryFile) =>
     collator.compare(a.name, b.name) || collator.compare(a.folder ?? '', b.folder ?? '')
-  const byDate = (a: LibraryFile, b: LibraryFile) => a.createdAt.localeCompare(b.createdAt)
+  const byDate = (a: LibraryFile, b: LibraryFile) => fileDate(a).at.localeCompare(fileDate(b).at)
   const compare = {
     'name-asc': byName,
     'name-desc': (a: LibraryFile, b: LibraryFile) => byName(b, a),

@@ -29,6 +29,18 @@ export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso))
 }
 
+const dayFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/** A calendar day ("YYYY-MM-DD", or midnight UTC), shown as that day in every time zone. */
+export function formatDay(iso: string): string {
+  return dayFormat.format(new Date(iso))
+}
+
 export { isHttpUrl } from '../../shared/url.ts'
 
 /** "https://www.youtube.com/watch?v=x" → "youtube.com/watch?v=x" */

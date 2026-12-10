@@ -36,6 +36,8 @@ interface VideoInfo {
   title: string
   uploader: string
   durationSec: number
+  /** "YYYY-MM-DD", as ffprobe reports the tag yt-dlp embeds. */
+  uploadDate: string
   /** Photo id on picsum.photos, standing in for the video thumbnail. */
   picsumId: number
   video?: Partial<VideoDetails>
@@ -45,6 +47,7 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
   'aqz-KE-bpKQ': {
     title: 'Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film',
     uploader: 'Blender',
+    uploadDate: '2014-11-10',
     durationSec: 635,
     picsumId: 17,
     video: { width: 3840, height: 2160, frameRate: 60, bitRate: 12_400_000 },
@@ -52,30 +55,35 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
   eRsGyueVLvQ: {
     title: 'Sintel',
     uploader: 'Blender',
+    uploadDate: '2010-09-27',
     durationSec: 888,
     picsumId: 29,
   },
   _cMxraX_5RE: {
     title: 'Sprite Fright',
     uploader: 'Blender Studio',
+    uploadDate: '2021-10-29',
     durationSec: 629,
     picsumId: 81,
   },
   R6MlUcmOul8: {
     title: 'Tears of Steel',
     uploader: 'Blender',
+    uploadDate: '2012-11-17',
     durationSec: 734,
     picsumId: 43,
   },
   'Y-rmzh0PI3c': {
     title: 'Cosmos Laundromat',
     uploader: 'Blender',
+    uploadDate: '2015-08-10',
     durationSec: 730,
     picsumId: 184,
   },
   jNQXAC9IVRw: {
     title: 'Me at the zoo',
     uploader: 'jawed',
+    uploadDate: '2005-04-24',
     durationSec: 19,
     picsumId: 169,
     video: { codec: 'h264', profile: 'Main', width: 320, height: 240, aspectRatio: '4:3' },
@@ -83,6 +91,7 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
   SkVqJ1SGeL0: {
     title: 'Caminandes 3 – Llamigos',
     uploader: 'Blender',
+    uploadDate: '2016-01-29',
     durationSec: 150,
     picsumId: 46,
   },
@@ -90,24 +99,28 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
   WhWc3b3KhnY: {
     title: 'Spring',
     uploader: 'Blender Studio',
+    uploadDate: '2019-10-24',
     durationSec: 464,
     picsumId: 15,
   },
   mN0zPOpADL4: {
     title: 'Agent 327: Operation Barbershop',
     uploader: 'Blender Studio',
+    uploadDate: '2017-05-15',
     durationSec: 231,
     picsumId: 28,
   },
   TLkA0RELQ1g: {
     title: 'Elephants Dream',
     uploader: 'Blender',
+    uploadDate: '2006-03-24',
     durationSec: 654,
     picsumId: 54,
   },
   UXqq0ZvbOnk: {
     title: 'Charge',
     uploader: 'Blender Studio',
+    uploadDate: '2022-11-18',
     durationSec: 234,
     picsumId: 64,
   },
@@ -115,24 +128,28 @@ const KNOWN_VIDEOS: Record<string, VideoInfo> = {
   Kc0nf26Key1: {
     title: 'Blender Conference 2026 keynote',
     uploader: 'Blender',
+    uploadDate: '2026-10-24',
     durationSec: 3482,
     picsumId: 1015,
   },
   Kc0nf26Grs2: {
     title: 'Grease Pencil in production',
     uploader: 'Blender',
+    uploadDate: '2026-10-25',
     durationSec: 1920,
     picsumId: 1016,
   },
   Kc0nf26Geo3: {
     title: 'Geometry Nodes for set dressing',
     uploader: 'Blender',
+    uploadDate: '2026-10-25',
     durationSec: 2210,
     picsumId: 1018,
   },
   Kc0nf26Lgt4: {
     title: 'Lighting a short film on a budget',
     uploader: 'Blender',
+    uploadDate: '2026-10-26',
     durationSec: 1764,
     picsumId: 1019,
   },
@@ -165,6 +182,7 @@ function infoFor(id: string): VideoInfo {
       title: `Video ${id}`,
       uploader: 'Some Channel',
       durationSec: 300,
+      uploadDate: '2024-06-01',
       picsumId: 10,
     }
   )
@@ -187,7 +205,7 @@ function youtubeMedia(info: VideoInfo): MediaDetails {
     bitRate: null,
     title: info.title,
     artist: info.uploader,
-    date: '2014-11-10',
+    date: info.uploadDate,
     chapters: 0,
     video: {
       codec: 'av1',
@@ -573,6 +591,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
           title: `Blender Conference talk ${id.slice(5, 7)}: making films with a tiny team`,
           uploader: 'Blender',
           durationSec: 1500 + id.charCodeAt(6) * 7,
+          uploadDate: '2025-10-30',
           picsumId: 1000 + id.charCodeAt(6),
         }
       : infoFor(id)

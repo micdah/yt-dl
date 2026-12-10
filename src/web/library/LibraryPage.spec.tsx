@@ -59,6 +59,20 @@ describe('LibraryPage', () => {
     expect(names.at(-1)).toBe('Old clip.avi')
   })
 
+  it('sorts newest first by upload date, falling back to the Added date', async () => {
+    const { user } = await setup()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'newest')
+    const names = tileNames()
+    // Uploaded in October 2026, then files without an upload date, added in 2025.
+    expect(names.slice(0, 4)).toEqual([
+      'Blender - Grease Pencil in production [Kc0nf26Grs2].mp4',
+      'Blender - Blender Conference 2026 keynote [Kc0nf26Key1].mp4',
+      'Holiday 2025.mkv',
+      'Interview recording.mp3',
+    ])
+    expect(names.at(-1)).toBe('jawed - Me at the zoo [jNQXAC9IVRw].mp4')
+  })
+
   it('filters by name and clears the filter', async () => {
     const { user } = await setup()
     expect(screen.getByText('12 files · 11.1 GB')).toBeInTheDocument()
@@ -160,6 +174,31 @@ describe('LibraryPage', () => {
     expect(within(video).getByText('1920 × 1080')).toBeInTheDocument()
     expect(within(dialog).getByRole('region', { name: 'Audio' })).toBeInTheDocument()
     expect(within(dialog).getByRole('region', { name: 'File' })).toBeInTheDocument()
+  })
+
+  it('shows the upload date, else the Added date, with a tooltip saying which', async () => {
+    const { user } = await setup()
+
+    await openAction(user, SINTEL, 'Play')
+    // ICU spells September "Sep" or "Sept" depending on its version.
+    // The details line comes before the collapsed details list, which also has the date.
+    const [date] = within(await screen.findByRole('dialog')).getAllByText(/^27 Sept? 2010$/)
+    await user.hover(date as HTMLElement)
+    expect(await screen.findByText(/^Uploaded 27 Sept? 2010$/)).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    await openAction(user, 'Old clip.avi', 'Play')
+    // Added is a moment, shown in the local zone: noon UTC on 3 Jan is 4 Jan east of UTC+12.
+    await user.hover(within(await screen.findByRole('dialog')).getByText(/^[34] Jan 2019$/))
+    expect(await screen.findByText(/^Added [34] Jan 2019$/)).toBeInTheDocument()
+  })
+
+  it("opens the player from the card's date, which sits above the play button", async () => {
+    const { user } = await setup()
+    await user.click(
+      within(screen.getByRole('article', { name: SINTEL })).getByText(/^27 Sept? 2010$/),
+    )
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
   it('shows no chips or details toggle for a file without details', async () => {
@@ -468,6 +507,11 @@ describe('LibraryPage', () => {
       // While selecting, a click on a card selects it instead of playing.
       await user.click(card(TEARS))
       expect(within(bar()).getByText('2 selected')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).toBeNull()
+
+      // The date sits above the card-wide button and passes its click on.
+      await user.click(within(tile(SINTEL)).getByText(/^27 Sept? 2010$/))
+      expect(within(bar()).getByText('1 selected')).toBeInTheDocument()
       expect(screen.queryByRole('dialog')).toBeNull()
     })
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LibraryFile, PlaylistEntry } from '../../shared/api.ts'
 import {
   displayPath,
+  fileDate,
   fileKey,
   filesToMove,
   filterFiles,
@@ -35,6 +36,43 @@ const files = [
 ]
 const names = (list: LibraryFile[]) => list.map((f) => f.name)
 
+/** A file whose embedded date tag is `date`, as ffprobe reported it. */
+const tagged = (name: string, createdAt: string, date: string | null): LibraryFile => ({
+  ...file(name, createdAt),
+  media: {
+    formatName: null,
+    bitRate: null,
+    title: null,
+    artist: null,
+    date,
+    chapters: 0,
+    video: null,
+    audio: null,
+  },
+})
+
+describe('fileDate', () => {
+  it('uses a whole-day date tag as the upload date, at noon UTC', () => {
+    expect(fileDate(tagged('a.mp4', '2026-12-09T10:00:00.000Z', '2014-11-10'))).toEqual({
+      at: '2014-11-10T00:00:00.000Z',
+      uploaded: true,
+    })
+  })
+
+  it('falls back to the Added date for a partial or invalid tag, no tag or no media details', () => {
+    const added = '2026-12-09T10:00:00.000Z'
+    for (const entry of [
+      tagged('a.mp3', added, '2014'),
+      tagged('d.mp4', added, '0000-00-00'),
+      tagged('e.mp4', added, '2014-02-30'),
+      tagged('b.mp4', added, null),
+      file('c.mp4', added),
+    ]) {
+      expect(fileDate(entry)).toEqual({ at: added, uploaded: false })
+    }
+  })
+})
+
 describe('sortFiles', () => {
   it('sorts by name case-insensitively', () => {
     expect(names(sortFiles(files, 'name-asc'))).toEqual([
@@ -51,6 +89,30 @@ describe('sortFiles', () => {
       'Blender - Sintel [eRsGyueVLvQ].mp4',
       'jawed - Me at the zoo [jNQXAC9IVRw].mp4',
       'Holiday 2025.mkv',
+    ])
+  })
+
+  it('sorts by upload date where known, else by the Added date', () => {
+    const mixed = [
+      tagged('zoo.mp4', '2026-12-09T10:00:00.000Z', '2005-04-24'),
+      file('fresh.mp4', '2026-12-10T08:00:00.000Z'),
+      tagged('album.mp3', '2025-08-02T12:00:00.000Z', '2014'),
+      tagged('sintel.mp4', '2026-01-01T10:00:00.000Z', '2010-09-27'),
+      tagged('b-same-day.mp4', '2020-01-01T10:00:00.000Z', '2010-09-27'),
+    ]
+    expect(names(sortFiles(mixed, 'newest'))).toEqual([
+      'fresh.mp4',
+      'album.mp3',
+      'b-same-day.mp4',
+      'sintel.mp4',
+      'zoo.mp4',
+    ])
+    expect(names(sortFiles(mixed, 'oldest'))).toEqual([
+      'zoo.mp4',
+      'b-same-day.mp4',
+      'sintel.mp4',
+      'album.mp3',
+      'fresh.mp4',
     ])
   })
 

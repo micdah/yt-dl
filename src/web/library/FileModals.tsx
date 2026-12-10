@@ -20,7 +20,7 @@ import {
   useMoveFiles,
   useRenameFile,
 } from '../data/queries.ts'
-import { formatBytes, formatDate } from '../lib/format.ts'
+import { formatBytes } from '../lib/format.ts'
 import {
   choiceFolder,
   filesToMove,
@@ -28,6 +28,7 @@ import {
   resolveFolderChoice,
   totalSize,
 } from '../lib/library.ts'
+import { FileDate } from './FileDate.tsx'
 import classes from './FileModals.module.css'
 import { MediaChips, MediaDetailsGrid } from './MediaDetails.tsx'
 import { fileExtension, hasSourceLink } from './Tile.tsx'
@@ -45,7 +46,7 @@ export function PlayerModal({ file, onClose }: ModalProps) {
   const extension = fileExtension(file)
   const meta = (
     <Text fz="sm" c="var(--app-color-muted)">
-      {[extension, formatBytes(file.size), formatDate(file.createdAt)].join(' · ')}
+      {[extension, formatBytes(file.size)].join(' · ')} · <FileDate file={file} />
     </Text>
   )
 

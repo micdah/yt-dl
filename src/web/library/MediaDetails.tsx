@@ -1,7 +1,8 @@
 import { Badge, Group, SimpleGrid, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 import type { LibraryFile, MediaDetails } from '../../shared/api.ts'
-import { formatBytes, formatDate, formatDuration } from '../lib/format.ts'
+import { formatBytes, formatDate, formatDay, formatDuration } from '../lib/format.ts'
+import { isFullDate } from '../lib/library.ts'
 import {
   channelsLabel,
   codecLabel,
@@ -154,5 +155,5 @@ export function MediaDetailsGrid({
 
 /** Full dates read like the rest of the UI; partial ones ("2014") stay as tagged. Noon UTC keeps the day in any time zone. */
 function formatTagDate(date: string): string {
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDate(`${date}T12:00:00Z`) : date
+  return isFullDate(date) ? formatDay(date) : date
 }
