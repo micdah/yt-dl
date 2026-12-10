@@ -27,7 +27,8 @@ import { Tile, type TileAction } from './Tile.tsx'
 const GRID = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-  gap: 8,
+  columnGap: 16,
+  rowGap: 24,
 } as const
 
 export function LibraryPage() {
@@ -90,7 +91,11 @@ export function LibraryPage() {
         <div style={GRID}>
           {Array.from({ length: 8 }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
-            <Skeleton key={index} style={{ aspectRatio: '16 / 9' }} radius={6} />
+            <div key={index}>
+              <Skeleton style={{ aspectRatio: '16 / 9' }} radius={6} />
+              <Skeleton height={12} width="90%" mt={10} />
+              <Skeleton height={12} width="60%" mt={6} />
+            </div>
           ))}
         </div>
       )}

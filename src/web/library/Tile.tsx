@@ -65,14 +65,6 @@ export function Tile({
           />
         )}
         <div className={classes.scrim} />
-        <button
-          type="button"
-          className={classes.play}
-          aria-label={`Play ${file.baseName}`}
-          onClick={() => onAction('play', file)}
-          style={{ background: 'none', border: 0, padding: 0 }}
-        />
-        <div className={classes.title}>{file.baseName}</div>
         <div className={classes.details}>
           <span className={classes.meta}>{fileMeta(file)}</span>
           <span className={classes.badges}>
@@ -86,63 +78,71 @@ export function Tile({
             )}
           </span>
         </div>
-        <div className={classes.menu}>
-          <Menu position="bottom-end" width={230} withinPortal>
-            <Menu.Target>
-              <ActionIcon
-                variant="filled"
-                color="dark"
-                radius="xl"
-                size="lg"
-                aria-label={`Actions for ${file.baseName}`}
-                style={{ background: 'rgb(0 0 0 / 0.6)' }}
-              >
-                <IconDots size={18} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item
-                leftSection={<IconPlayerPlay size={16} />}
-                onClick={() => onAction('play', file)}
-              >
-                Play
-              </Menu.Item>
+      </div>
+      <div className={classes.title}>{file.baseName}</div>
+      <button
+        type="button"
+        className={classes.play}
+        aria-label={`Play ${file.baseName}`}
+        title={file.baseName}
+        onClick={() => onAction('play', file)}
+      />
+      <div className={classes.menu}>
+        <Menu position="bottom-end" width={230} withinPortal>
+          <Menu.Target>
+            <ActionIcon
+              variant="filled"
+              color="dark"
+              radius="xl"
+              size="lg"
+              aria-label={`Actions for ${file.baseName}`}
+              style={{ background: 'rgb(0 0 0 / 0.6)' }}
+            >
+              <IconDots size={18} />
+            </ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item
+              leftSection={<IconPlayerPlay size={16} />}
+              onClick={() => onAction('play', file)}
+            >
+              Play
+            </Menu.Item>
+            <Menu.Item
+              component="a"
+              href={api.fileUrl(file.name, { download: true })}
+              download
+              leftSection={<IconDownload size={16} />}
+            >
+              Download to this device
+            </Menu.Item>
+            {hasSourceLink(file) && (
               <Menu.Item
                 component="a"
-                href={api.fileUrl(file.name, { download: true })}
-                download
-                leftSection={<IconDownload size={16} />}
+                href={file.sourceUrl ?? undefined}
+                target="_blank"
+                rel="noreferrer"
+                leftSection={<IconExternalLink size={16} />}
               >
-                Download to this device
+                Open source video
               </Menu.Item>
-              {hasSourceLink(file) && (
-                <Menu.Item
-                  component="a"
-                  href={file.sourceUrl ?? undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  leftSection={<IconExternalLink size={16} />}
-                >
-                  Open source video
-                </Menu.Item>
-              )}
-              <Menu.Item
-                leftSection={<IconPencil size={16} />}
-                onClick={() => onAction('rename', file)}
-              >
-                Rename…
-              </Menu.Item>
-              <Menu.Divider />
-              <Menu.Item
-                color="red.9"
-                leftSection={<IconTrash size={16} />}
-                onClick={() => onAction('delete', file)}
-              >
-                Delete…
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </div>
+            )}
+            <Menu.Item
+              leftSection={<IconPencil size={16} />}
+              onClick={() => onAction('rename', file)}
+            >
+              Rename…
+            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Item
+              color="red.9"
+              leftSection={<IconTrash size={16} />}
+              onClick={() => onAction('delete', file)}
+            >
+              Delete…
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
       </div>
     </article>
   )
