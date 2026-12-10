@@ -23,7 +23,7 @@ Simple, easy to maintain, one toolchain. Exact versions are pinned in `package.j
 - **Icons:** `@tabler/icons-react` (the set Mantine's docs use).
 - **Client data fetching:** TanStack Query (adaptive `refetchInterval`, focus refetch, mutation invalidation). This replaces hand-written polling and cache code.
 - **Tooling:** Biome 2 (lint + format), Vitest 5 (+ React Testing Library, jsdom).
-- **npm scripts:** `dev` (Vite dev server, proxying `/api` to the server on port 8080), `dev:server` (`node --watch src/server/main.ts`), `dev:mock` (UI only, against the in-memory mock API, ADR 0012), `build` (Vite), `start`, `test`, `test:watch`, `check` (Biome + tsc), `format`, `screenshots` (README screenshots from the mock UI, ADR 0012).
+- **npm scripts:** `dev` (Vite dev server, proxying `/api` to the server on port 8080), `dev:server` (`node --watch src/server/main.ts`), `dev:mock` (UI only, against the in-memory mock API, ADR 0012), `build` (Vite), `start`, `test`, `test:watch`, `check` (Biome + tsc), `format`, `screenshots` (README screenshots and demo from the mock UI, ADR 0012).
 
 ## Consequences
 

@@ -1,36 +1,129 @@
-# yt-dl
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/logo-dark.svg">
+    <img src="docs/readme/logo-light.svg" alt="yt-dl" width="318" height="110">
+  </picture>
+</p>
 
-A small self-hosted web app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste a video link, get the best available video and audio as an MP4 in a folder you choose, and browse that folder as a gallery.
+<h3 align="center">Paste a link. Keep the video.</h3>
 
-- **Downloads run on the server.** Close or reload the tab; nothing is lost. Several can run at once, and each can be cancelled, which also removes its temporary files.
-- **Playlists.** Paste a playlist link to see its videos, pick which to download and rename any of them.
-- **Good file names.** Names are suggested as `Uploader - Title [video-id].mp4` and can be edited before downloading.
-- **Folders.** Each download goes into a folder named after its uploader, or one you pick. In the Library, browse by folder, move files between folders (several at once, or by dragging them onto a folder), and create, rename or delete folders.
-- **No duplicates.** A video that is already in the download folder, under any name and in any folder, is skipped instead of downloaded again.
-- **Library.** A gallery of every media file in the download folder, including files put there by other apps. It has thumbnails, search, sorting, playback in the browser, download to the device, rename and delete.
-- **yt-dlp stays current.** It updates itself on every start, and the UI offers an update when a newer release is out.
+<p align="center">
+  A self-hosted web app around <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a>. It saves the best video and audio as a tidy MP4 in a folder you choose, then turns that folder into a gallery you can browse and watch from any browser on your network.
+</p>
 
-## Features
+<p align="center">
+  <a href="https://github.com/micdah/yt-dl/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/micdah/yt-dl/build.yml?branch=master&label=build" alt="Build status"></a>
+  <a href="https://github.com/micdah/yt-dl/tags"><img src="https://img.shields.io/github/v/tag/micdah/yt-dl?sort=semver&label=release" alt="Latest release"></a>
+  <a href="https://github.com/micdah/yt-dl/pkgs/container/yt-dl"><img src="https://img.shields.io/badge/image-ghcr.io%2Fmicdah%2Fyt--dl-1971c2" alt="Container image: ghcr.io/micdah/yt-dl"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-8957e5" alt="License: AGPL-3.0-or-later"></a>
+</p>
 
-**Paste a link, press Download.** You see what you're getting before you start, and the folder and file name are filled in for you, ready to tweak. Downloads run on the server with live progress, several at a time, and keep going after you close the tab.
+<p align="center">
+  <b><a href="#why-yt-dl">Features</a> · <a href="#take-the-tour">Tour</a> · <a href="#get-started">Get started</a> · <a href="#configuration">Configuration</a> · <a href="#development">Development</a></b>
+</p>
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/library.jpg">
+  <img src="docs/screenshots/demo.webp" alt="yt-dl in action: a pasted link shows the video's title, folder and file name, the download runs with live progress, then the video appears in the Library and plays in the browser">
+</picture>
+
+## Why yt-dl
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/readme/icons/server.svg" width="32" height="32" alt=""><br>
+      <b>Runs on your server</b><br>
+      Close the tab, downloads keep going. Several run at once, and cancelling one also removes its temporary files.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/readme/icons/playlist.svg" width="32" height="32" alt=""><br>
+      <b>Whole playlists</b><br>
+      Tick the videos you want and rename any of them before they download.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/readme/icons/copy-check.svg" width="32" height="32" alt=""><br>
+      <b>Never twice</b><br>
+      A video you already have is skipped, whatever its name or folder.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/readme/icons/folder.svg" width="32" height="32" alt=""><br>
+      <b>Tidy by default</b><br>
+      <code>Uploader - Title [id].mp4</code>, filed in the uploader's folder. Change either before you start.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/readme/icons/layout-grid.svg" width="32" height="32" alt=""><br>
+      <b>A gallery of your folder</b><br>
+      Thumbnails, search, sorting and playback, including videos that came from other apps.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/readme/icons/refresh.svg" width="32" height="32" alt=""><br>
+      <b>Always current</b><br>
+      yt-dlp updates itself on every start, and the UI offers a one-click update when a newer release is out.
+    </td>
+  </tr>
+</table>
+
+## Take the tour
+
+### Paste a link, see what you get
+
+The title, folder and file name are filled in before you start, ready to tweak. Downloads run on the server with live progress, several at a time.
 
 ![Downloads: a pasted link shows the video's title, a suggested folder and file name, above downloads in progress](docs/screenshots/downloads.png)
 
-**Whole playlists, your pick.** Paste a playlist and tick the videos you want. The ones you already have are greyed out and skipped, so filling in a series never leaves duplicates. The playlist goes into one folder, and any video can be renamed or sent to a folder of its own before it downloads.
+### Whole playlists, your pick
+
+Tick the videos you want. The ones you already have are greyed out and skipped, so filling in a series never leaves duplicates. The playlist goes into one folder, and any video can be renamed or sent to a folder of its own.
 
 ![Playlist: a pasted playlist lists its videos to pick from, with one being renamed and given its own folder, and those already downloaded or private greyed out](docs/screenshots/playlist.jpg)
 
-**Your folder as a gallery.** Every video in the download folder shows up with a thumbnail, including ones that didn't come from the app. Browse by folder, search, sort, rename, move and delete from the browser.
+### Your folder as a gallery
+
+Every video in the download folder shows up with a thumbnail, including ones that didn't come from the app. Browse by folder, search, sort, rename, move and delete files (several at once, or by dragging them onto a folder), and create, rename or delete folders, all from the browser.
 
 ![Library: a folder column beside a gallery of the download folder with thumbnails, durations, search and sorting](docs/screenshots/library.jpg)
 
-**Watch it right there.** Play any file in the browser or save it to your device. The video's codec, resolution and file details are one click away.
+### Watch it right there
+
+Play any file in the browser or save it to your device. Codec, resolution and file details are one click away.
 
 ![Player: a library video opened in the player, with its codec, resolution and file details expanded](docs/screenshots/player.jpg)
 
+## Get started
+
+You need Docker on a `linux/amd64` host and a folder for your videos.
+
+1. Save this as `compose.yaml`, with `/path/to/media` pointing at your folder:
+
+   ```yaml
+   services:
+     yt-dl:
+       image: ghcr.io/micdah/yt-dl:latest
+       restart: unless-stopped
+       ports:
+         - "8080:8080"
+       volumes:
+         - /path/to/media:/downloads
+         - yt-dl-config:/config
+
+   volumes:
+     yt-dl-config:
+   ```
+
+2. Run `docker compose up -d`.
+3. Open `http://<server>:8080` (<http://localhost:8080> on the same machine) and paste a link.
+
+New files belong to user and group `1000`. To change that, and for everything else you can set, see [Configuration](#configuration).
+
+> [!WARNING]
 > **LAN only.** There is no login. Don't expose it to the internet; put it behind a reverse proxy with authentication if you need remote access.
 
-## Running it
+## Configuration
+
+The full compose file, with the user and group that new files are written as:
 
 ```yaml
 services:
@@ -66,8 +159,6 @@ Images are `linux/amd64`, published by builds of `master`, and tagged `latest` a
 | `/downloads` | Finished downloads and the library. Must be writable by `PUID:PGID`. Work in progress lives in `/downloads/.incomplete/` and is cleared on start.                          |
 | `/config`    | Database, thumbnail cache, the working yt-dlp binary (`bin/yt-dlp`) and its cache. Owned by `PUID:PGID` (the container fixes ownership on start). Keep it on a local disk. |
 
-To download age-restricted or members-only videos, put a Netscape-format `cookies.txt` in `/config`.
-
 ### Environment
 
 | Variable         | Default | Meaning                                                                                          |
@@ -76,6 +167,10 @@ To download age-restricted or members-only videos, put a Netscape-format `cookie
 | `UMASK`          | `002`   | Permission mask for new files. Has no effect on CIFS/SMB mounts, where the mount options decide. |
 | `PORT`           | `8080`  | HTTP port inside the container.                                                                  |
 | `MAX_CONCURRENT` | `3`     | Downloads running at once; more wait in a queue.                                                 |
+
+### Cookies
+
+To download age-restricted or members-only videos, put a Netscape-format `cookies.txt` in `/config`.
 
 ### Behind a reverse proxy
 
@@ -112,15 +207,15 @@ npm run dev                                                                  # U
 
 `test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube. `--skip-download` stops after checking that the server starts and serves relative asset URLs.
 
-Pull requests run `npm run check`, `npm test` and the smoke script, and render the screenshots, linked from the `screenshots` job's summary; see [ADR 0013](docs/adr/0013-ci-and-releases.md).
+Pull requests run `npm run check`, `npm test` and the smoke script, and render the screenshots and demo, linked from the `screenshots` job's summary; see [ADR 0013](docs/adr/0013-ci-and-releases.md).
 
 ### Screenshots
 
-The screenshots above are generated from the UI running against the mock API, on a fixed clock, so they come out the same on every run. The mock's thumbnails come from [picsum.photos](https://picsum.photos), so this needs network access. Regenerate them whenever a change alters what they show, and commit the new images with that change:
+The screenshots and the animated demo (`demo.webp`) above are generated from the UI running against the mock API, on a fixed clock, so they come out the same on every run. The mock's thumbnails come from [picsum.photos](https://picsum.photos), so this needs network access. Regenerate them whenever a change alters what they show, and commit the new images with that change:
 
 ```sh
 npx playwright install chromium   # once; or set CHROMIUM_PATH to an installed Chromium
-npm run screenshots               # writes the images to docs/screenshots/
+npm run screenshots               # writes the images and demo to docs/screenshots/
 ```
 
 ## License
@@ -134,6 +229,8 @@ If you run a modified version as a network service, the AGPL requires you to off
 ### Third-party software
 
 The container image bundles [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and Alpine Linux packages, including [FFmpeg](https://ffmpeg.org) (GPL). Their sources are available from those projects.
+
+The icons in the README's logo and feature grid are from [Tabler Icons](https://tabler.io/icons) (MIT, Copyright (c) 2020-2026 Paweł Kuna).
 
 ### Responsible use
 

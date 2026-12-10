@@ -1,8 +1,10 @@
-// Renders the README screenshots from the UI running against the in-memory mock API.
+// Renders the README screenshots and animated demo from the UI running against the in-memory mock API.
 // Usage: npm run screenshots (see README "Screenshots").
 import { mkdir } from 'node:fs/promises'
+import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { chromium, type Page } from 'playwright'
+import { type Browser, chromium, type Page } from 'playwright'
+import sharp from 'sharp'
 import { createServer, type ViteDevServer } from 'vite'
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
@@ -36,10 +38,7 @@ async function captureDownloads(page: Page, url: string): Promise<void> {
   await openApp(page, url)
 
   // The seed's failed and interrupted jobs would distract from the downloads in progress.
-  for (let left = 2; left > 0; left -= 1) {
-    await page.getByRole('button', { name: 'Dismiss' }).first().click()
-    await page.clock.runFor(500)
-  }
+  await dismissSeedFailures(page)
 
   // Timed against the mock's simulated durations so the shot shows a done, a processing
   // and a downloading job, plus the name preview for a pasted link.
@@ -56,6 +55,13 @@ async function captureDownloads(page: Page, url: string): Promise<void> {
     fullPage: true,
     animations: 'disabled',
   })
+}
+
+async function dismissSeedFailures(page: Page): Promise<void> {
+  for (let left = 2; left > 0; left -= 1) {
+    await page.getByRole('button', { name: 'Dismiss' }).first().click()
+    await page.clock.runFor(500)
+  }
 }
 
 async function submitDownload(page: Page, url: string): Promise<void> {
@@ -119,12 +125,7 @@ async function capturePlayer(page: Page, url: string): Promise<void> {
   await page.getByRole('button', { name: 'Show all details' }).click()
   await page.clock.runFor(500)
 
-  // The mock serves no media: the thumbnail stands in for the video's first frame, and the
-  // native controls are hidden because they would show a loading spinner.
-  await page.locator('video').evaluate((video: HTMLVideoElement, poster) => {
-    video.poster = poster ?? ''
-    video.controls = false
-  }, thumbnail)
+  await showPosterAsVideo(page, thumbnail)
   await waitForImages(page, thumbnail)
 
   await page.screenshot({
@@ -132,6 +133,130 @@ async function capturePlayer(page: Page, url: string): Promise<void> {
     quality: 85,
     animations: 'disabled',
   })
+}
+
+/**
+ * The mock serves no media: the thumbnail stands in for the video's first frame, and the
+ * native controls are hidden because they would show a loading spinner.
+ */
+async function showPosterAsVideo(page: Page, thumbnail: string | null): Promise<void> {
+  await page.locator('video').evaluate((video: HTMLVideoElement, poster) => {
+    video.poster = poster ?? ''
+    video.controls = false
+  }, thumbnail)
+}
+
+interface DemoFrame {
+  png: Buffer
+  /** How long the frame shows, in ms. */
+  delay: number
+}
+
+/** Collects screenshots with their display time, for the animated demo. */
+function frameRecorder(page: Page) {
+  const frames: DemoFrame[] = []
+  return {
+    frames,
+    async capture(delay: number): Promise<void> {
+      await waitForImages(page)
+      frames.push({ png: await page.screenshot({ animations: 'disabled' }), delay })
+    },
+  }
+}
+
+/**
+ * Records the README's animated demo: paste a link, download it, find it in the Library
+ * and play it. Captured at 1x, as a 2x animation would be several times larger.
+ */
+async function captureDemo(browser: Browser, url: string): Promise<void> {
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  const recorder = frameRecorder(page)
+  const { capture } = recorder
+
+  await openApp(page, url)
+  await dismissSeedFailures(page)
+  // Lets the seed's downloads finish and clear, so the new one shows right under the form.
+  await page.clock.runFor(35_000)
+  await capture(1_200)
+
+  await page.getByLabel('Video or playlist URL').fill('https://www.youtube.com/watch?v=UXqq0ZvbOnk')
+  await page.clock.runFor(300)
+  await capture(500)
+  await page.clock.runFor(1_500)
+  await page.getByText('Blender Studio · 3:54').waitFor()
+  await capture(2_200)
+
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
+  await page.clock.runFor(500)
+  await capture(700)
+
+  // Probing, downloading and processing take about 19 s of mock time.
+  const job = page.getByRole('article').filter({ hasText: 'Blender Studio - Charge' })
+  const showInLibrary = job.getByRole('link', { name: 'Show in Library' })
+  for (let step = 1; ; step += 1) {
+    await page.clock.runFor(1_000)
+    if (await showInLibrary.isVisible()) break
+    if (step === 30) throw new Error('The demo download did not finish')
+    await capture(150)
+  }
+  await capture(1_800)
+
+  await showInLibrary.click()
+  await page.clock.runFor(1_000)
+  await waitForThumbnails(page)
+  await capture(1_600)
+
+  const card = page.getByRole('article').filter({ hasText: 'Charge' })
+  await card.hover()
+  await page.clock.runFor(500)
+  await capture(1_200)
+
+  const thumbnail = await card.locator('img').getAttribute('src')
+  await card.getByRole('button', { name: /^Play / }).click()
+  await page.clock.runFor(500)
+  await showPosterAsVideo(page, thumbnail)
+  await waitForImages(page, thumbnail)
+  await capture(3_000)
+
+  await context.close()
+  await writeAnimatedWebp(recorder.frames, `${outputDir}demo.webp`)
+}
+
+/**
+ * Waits in real time, with the fake clock stopped, until the Library's cards show and the
+ * thumbnails in view have loaded; decode() doesn't wait for lazy images.
+ */
+async function waitForThumbnails(page: Page): Promise<void> {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    const loaded = await page.locator('article img').evaluateAll(
+      (images) =>
+        images.length > 0 &&
+        images
+          .filter((image) => image.getBoundingClientRect().top < window.innerHeight)
+          .every((image) => {
+            const { complete, naturalWidth } = image as HTMLImageElement
+            return complete && naturalWidth > 0
+          }),
+    )
+    if (loaded) return
+    await setTimeout(200)
+  }
+  throw new Error('Library thumbnails did not load')
+}
+
+async function writeAnimatedWebp(frames: DemoFrame[], path: string): Promise<void> {
+  await sharp(
+    frames.map((frame) => frame.png),
+    { join: { animated: true } },
+  )
+    .webp({ delay: frames.map((frame) => frame.delay), loop: 0, quality: 80, effort: 6 })
+    .toFile(path)
 }
 
 /**
@@ -161,11 +286,12 @@ async function main(): Promise<void> {
     await capturePlaylist(await context.newPage(), url)
     await captureLibrary(await context.newPage(), url)
     await capturePlayer(await context.newPage(), url)
+    await captureDemo(browser, url)
   } finally {
     await browser.close()
     await server.close()
   }
-  console.log(`Screenshots written to ${outputDir}`)
+  console.log(`Screenshots and demo written to ${outputDir}`)
 }
 
 await main()
