@@ -648,6 +648,28 @@ describe('LibraryPage', () => {
       expect(screen.getByText(/Another folder is called “Blender Conference 2026”/)).toBeVisible()
     })
 
+    it('shows a folder that already holds most of the playlist without a warning', async () => {
+      const { user } = await setup()
+      await menuOf(user, 'Blender')
+      await user.click(await screen.findByRole('menuitem', { name: 'Link to playlist…' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Link “Blender” to a playlist' })
+      await user.type(
+        within(dialog).getByLabelText(/YouTube playlist link/),
+        'https://www.youtube.com/playlist?list=PLblenderOpenMovies',
+      )
+
+      expect(
+        await within(dialog).findByText('“Blender” has 5 files, all 5 from this playlist.'),
+      ).toBeInTheDocument()
+      expect(within(dialog).getByText('“Blender Studio” 1')).toBeInTheDocument()
+      expect(
+        within(dialog).getByText(
+          'The folder keeps its name. Check for new videos then downloads the 7 into this folder. The 1 in another folder is skipped and stays where it is.',
+        ),
+      ).toBeInTheDocument()
+      expect(within(dialog).queryByText('This may be the wrong folder')).not.toBeInTheDocument()
+    })
+
     it('links a plain folder to a playlist, refusing one linked elsewhere', async () => {
       const { user, client } = await setup()
       await menuOf(user, 'Family')
@@ -665,6 +687,11 @@ describe('LibraryPage', () => {
       await user.clear(input)
       await user.type(input, 'https://www.youtube.com/playlist?list=PLblenderOpenMovies')
       expect(await within(dialog).findByText('Blender Open Movies')).toBeInTheDocument()
+      expect(within(dialog).getByText('“Blender” 5 · “Blender Studio” 1')).toBeInTheDocument()
+      expect(
+        within(dialog).getByText('“Family” has 1 file, none from this playlist.'),
+      ).toBeInTheDocument()
+      expect(within(dialog).getByText('This may be the wrong folder')).toBeInTheDocument()
       await user.click(within(dialog).getByRole('button', { name: 'Link folder' }))
 
       expect(
