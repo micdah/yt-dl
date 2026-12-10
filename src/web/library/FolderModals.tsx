@@ -1,12 +1,26 @@
-import { Button, Group, Loader, Modal, Paper, Stack, Text, TextInput } from '@mantine/core'
-import { IconFolder } from '@tabler/icons-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import {
+  Alert,
+  Box,
+  Button,
+  Divider,
+  Group,
+  Loader,
+  Modal,
+  Paper,
+  Progress,
+  Stack,
+  Text,
+  TextInput,
+} from '@mantine/core'
+import { IconAlertTriangle, IconFolder } from '@tabler/icons-react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import type { PlaylistProbe, ProbeResponse } from '../../shared/api.ts'
 import { folderLabel, linkedFolderName, splitPlaylistSuffix } from '../../shared/names.ts'
 import { isHttpUrl, playlistUrlOf } from '../../shared/url.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { useApi } from '../data/context.tsx'
 import { useCreateFolder, useDeleteFolder, useFolders, useRenameFolder } from '../data/queries.ts'
+import { type PlaylistPlacement, playlistPlacement } from '../lib/library.ts'
 
 const PROBE_DEBOUNCE_MS = 400
 
@@ -157,7 +171,7 @@ type LinkProbe =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; playlist: PlaylistProbe; missing: number }
+  | { status: 'ready'; playlist: PlaylistProbe; placement: PlaylistPlacement }
 
 /** Why a probed link can't be linked to a folder, or null when it can (ADR 0016). */
 function linkProblem(probe: ProbeResponse, folders: readonly string[], folder: string) {
@@ -175,6 +189,8 @@ function linkProblem(probe: ProbeResponse, folders: readonly string[], folder: s
 /** Links a folder to a YouTube playlist by adding the playlist id to its name (ADR 0016). */
 export function LinkFolderModal(props: {
   folder: string
+  /** Files in the folder as the folder column counts them; undefined until the library loads. */
+  folderFiles: number | undefined
   onClose: () => void
   onLinked: (name: string, playlistTitle: string | null) => void
 }) {
@@ -203,10 +219,8 @@ export function LinkFolderModal(props: {
             setProbe({ status: 'error', message: problem ?? '' })
             return
           }
-          const missing = result.entries.filter(
-            (entry) => !entry.existingFile && !entry.unavailable,
-          ).length
-          setProbe({ status: 'ready', playlist: result, missing })
+          const placement = playlistPlacement(result.entries, props.folder)
+          setProbe({ status: 'ready', playlist: result, placement })
         },
         (error: Error) => {
           if (!controller.signal.aborted) setProbe({ status: 'error', message: error.message })
@@ -257,30 +271,21 @@ export function LinkFolderModal(props: {
             </Group>
           )}
           {probe.status === 'ready' && (
-            <Paper bg="gray.0" p="sm" radius="sm">
-              <Group gap="sm" wrap="nowrap">
-                <IconFolderPlaylist size={20} color="var(--mantine-color-blue-8)" />
-                <div style={{ minWidth: 0 }}>
-                  <Text fw={600} truncate>
-                    {probe.playlist.title ?? probe.playlist.playlistId}
-                  </Text>
-                  <Text fz="sm" c="gray.7">
-                    {[
-                      'Playlist',
-                      probe.playlist.uploader,
-                      `${probe.playlist.entries.length} videos`,
-                      `${probe.missing} not in the library`,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
-                </div>
-              </Group>
-              <Text fz="xs" c="gray.7" mt={6}>
-                The folder keeps its name. Check it for new videos afterwards to download the{' '}
-                {probe.missing}.
-              </Text>
-            </Paper>
+            <PlacementSummary
+              playlist={probe.playlist}
+              placement={probe.placement}
+              label={label}
+              folderFiles={props.folderFiles}
+            />
+          )}
+          {probe.status === 'ready' && probe.placement.suspect && (
+            <Alert
+              color="orange"
+              icon={<IconAlertTriangle size={20} />}
+              title="This may be the wrong folder"
+            >
+              {wrongFolderHint(probe.placement, label)}
+            </Alert>
           )}
           <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={props.onClose}>
@@ -293,5 +298,193 @@ export function LinkFolderModal(props: {
         </Stack>
       </form>
     </Modal>
+  )
+}
+
+const quoted = (folder: string | null) =>
+  folder === null ? 'No folder' : `“${folderLabel(folder)}”`
+
+export function wrongFolderHint(placement: PlaylistPlacement, label: string) {
+  if (!placement.suspect) return null
+  const other = quoted(placement.suspect.folder)
+  const here = placement.here === 0 ? 'none' : placement.here
+  const advice = splitPlaylistSuffix(placement.suspect.folder).playlistId
+    ? `${other} is linked to another playlist, so make sure this is the folder you want.`
+    : `To link ${other} instead, cancel and choose Link to playlist… on that folder.`
+  return `${other} has ${placement.suspect.count} of this playlist’s videos and “${label}” has ${here}. ${advice}`
+}
+
+/** The other folders holding the playlist's videos; past three, the top two and a count. */
+export function otherFolders(elsewhere: PlaylistPlacement['elsewhere']) {
+  const shown = elsewhere.length > 3 ? elsewhere.slice(0, 2) : elsewhere
+  const rest = elsewhere.length - shown.length
+  return [
+    ...shown.map(({ folder, count }) => `${quoted(folder)} ${count}`),
+    ...(rest ? [`and ${rest} more`] : []),
+  ].join(' · ')
+}
+
+export function folderLine(label: string, files: number, here: number) {
+  const name = `“${label}”`
+  if (files === 0) return `${name} is empty.`
+  const count = files === 1 ? '1 file' : `${files} files`
+  if (here === 0) return `${name} has ${count}, none from this playlist.`
+  if (here === files) {
+    return files === 1
+      ? `${name} has 1 file, and it’s from this playlist.`
+      : `${name} has ${count}, all ${files} from this playlist.`
+  }
+  return `${name} has ${count}, ${here} from this playlist.`
+}
+
+export function checkHint(placement: PlaylistPlacement, elsewhere: number) {
+  const parts = ['The folder keeps its name.']
+  if (placement.missing > 0) {
+    parts.push(`Check for new videos then downloads the ${placement.missing} into this folder.`)
+  } else if (placement.here > 0 && elsewhere === 0) {
+    parts.push('It already has every available video, so a check has nothing to download yet.')
+  } else if (elsewhere > 0) {
+    parts.push(
+      'Every available video is already in the library, so a check has nothing to download yet.',
+    )
+  } else {
+    parts.push('The playlist has no videos to download yet.')
+  }
+  if (elsewhere === 1) parts.push('The 1 in another folder is skipped and stays where it is.')
+  if (elsewhere > 1)
+    parts.push(`The ${elsewhere} in other folders are skipped and stay where they are.`)
+  return parts.join(' ')
+}
+
+const PLACEMENT_COLORS = {
+  here: 'blue.6',
+  elsewhere: 'orange.5',
+  missing: 'gray.5',
+  unavailable: 'gray.3',
+} as const
+
+function PlacementRow(props: {
+  color: string
+  label: string
+  count: number
+  children?: ReactNode
+}) {
+  const dimmed = props.count === 0
+  return (
+    <>
+      <Box w={8} h={8} bg={props.color} style={{ borderRadius: '50%', alignSelf: 'center' }} />
+      <Text fz="sm" c={dimmed ? 'gray.6' : undefined}>
+        {props.label}
+      </Text>
+      <Text
+        fz="sm"
+        fw={dimmed ? 400 : 600}
+        c={dimmed ? 'gray.6' : undefined}
+        ta="right"
+        style={{ fontVariantNumeric: 'tabular-nums' }}
+      >
+        {props.count}
+      </Text>
+      {props.children && (
+        <Text fz="xs" c="gray.7" mb={4} style={{ gridColumn: '2 / 4', overflowWrap: 'anywhere' }}>
+          {props.children}
+        </Text>
+      )}
+    </>
+  )
+}
+
+/** Where the playlist's videos already are, so a wrong folder stands out (ADR 0016). */
+function PlacementSummary(props: {
+  playlist: PlaylistProbe
+  placement: PlaylistPlacement
+  label: string
+  /** Undefined until the library has loaded. */
+  folderFiles: number | undefined
+}) {
+  const { playlist, placement } = props
+  const elsewhere = placement.elsewhere.reduce((sum, other) => sum + other.count, 0)
+  const total = playlist.entries.length
+  const sections = [
+    ['here', placement.here],
+    ['elsewhere', elsewhere],
+    ['missing', placement.missing],
+    ['unavailable', placement.unavailable],
+  ] as const
+  return (
+    <Paper bg="gray.0" p="sm" radius="sm">
+      <Group gap="sm" wrap="nowrap">
+        <IconFolderPlaylist
+          size={20}
+          color="var(--mantine-color-blue-8)"
+          style={{ flex: 'none' }}
+        />
+        <div style={{ minWidth: 0 }}>
+          <Text fw={600} truncate title={playlist.title ?? undefined}>
+            {playlist.title ?? playlist.playlistId}
+          </Text>
+          <Text fz="sm" c="gray.7">
+            {['Playlist', playlist.uploader, total === 1 ? '1 video' : `${total} videos`]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </div>
+      </Group>
+      {total > 0 && (
+        <Progress.Root size={6} mt="sm" mb={8} aria-hidden>
+          {sections.map(([key, count]) =>
+            count > 0 ? (
+              <Progress.Section
+                key={key}
+                value={(count / total) * 100}
+                color={PLACEMENT_COLORS[key]}
+              />
+            ) : null,
+          )}
+        </Progress.Root>
+      )}
+      <Box
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '8px 1fr auto',
+          columnGap: 8,
+          rowGap: 2,
+          alignItems: 'baseline',
+        }}
+      >
+        <PlacementRow color={PLACEMENT_COLORS.here} label="In this folder" count={placement.here} />
+        <PlacementRow color={PLACEMENT_COLORS.elsewhere} label="In other folders" count={elsewhere}>
+          {elsewhere > 0 && otherFolders(placement.elsewhere)}
+        </PlacementRow>
+        <PlacementRow
+          color={PLACEMENT_COLORS.missing}
+          label="Not in the library"
+          count={placement.missing}
+        />
+        {placement.unavailable > 0 && (
+          <PlacementRow
+            color={PLACEMENT_COLORS.unavailable}
+            label="Unavailable"
+            count={placement.unavailable}
+          />
+        )}
+      </Box>
+      <Divider my="sm" color="gray.3" />
+      {props.folderFiles !== undefined && (
+        <Group gap={8} wrap="nowrap" align="flex-start">
+          <IconFolder
+            size={16}
+            color="var(--mantine-color-gray-7)"
+            style={{ flex: 'none', marginTop: 3 }}
+          />
+          <Text fz="sm" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            {folderLine(props.label, Math.max(props.folderFiles, placement.here), placement.here)}
+          </Text>
+        </Group>
+      )}
+      <Text fz="xs" c="gray.7" mt={6}>
+        {checkHint(placement, elsewhere)}
+      </Text>
+    </Paper>
   )
 }

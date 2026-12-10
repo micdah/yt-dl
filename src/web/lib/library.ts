@@ -1,4 +1,4 @@
-import type { FileRef, LibraryFile } from '../../shared/api.ts'
+import type { FileRef, LibraryFile, PlaylistEntry } from '../../shared/api.ts'
 import { folderLabel, linkedFolderName, splitPlaylistSuffix } from '../../shared/names.ts'
 
 export type LibrarySort = 'name-asc' | 'name-desc' | 'newest' | 'oldest'
@@ -136,4 +136,41 @@ export function resolveFolderChoice(
 /** The on-disk folder a choice saves into; null for no folder. */
 export function choiceFolder(choice: FolderChoice): string | null {
   return choice.kind === 'root' ? null : choice.name
+}
+
+/** Where a playlist's videos already are, seen from the folder about to be linked to it (ADR 0016). */
+export interface PlaylistPlacement {
+  /** Available videos in this folder. */
+  here: number
+  /** Available videos in other folders (null: outside any folder), most first. */
+  elsewhere: { folder: string | null; count: number }[]
+  /** Available videos not in the library: what a check would download. */
+  missing: number
+  unavailable: number
+  /** A folder holding more of the playlist than this one: probably the one meant. */
+  suspect: { folder: string; count: number } | null
+}
+
+export function playlistPlacement(
+  entries: readonly PlaylistEntry[],
+  folder: string,
+): PlaylistPlacement {
+  let here = 0
+  let missing = 0
+  let unavailable = 0
+  const counts = new Map<string | null, number>()
+  for (const entry of entries) {
+    if (entry.unavailable) unavailable++
+    else if (!entry.existingFile) missing++
+    else if (entry.existingFile.folder === folder) here++
+    else counts.set(entry.existingFile.folder, (counts.get(entry.existingFile.folder) ?? 0) + 1)
+  }
+  const elsewhere = [...counts]
+    .map(([name, count]) => ({ folder: name, count }))
+    .sort((a, b) => b.count - a.count || collator.compare(a.folder ?? '', b.folder ?? ''))
+  // The root can't be linked, so it is never the folder meant.
+  const top = elsewhere.find((other) => other.folder !== null)
+  const suspect =
+    top && top.folder !== null && top.count > here ? { folder: top.folder, count: top.count } : null
+  return { here, elsewhere, missing, unavailable, suspect }
 }

@@ -776,6 +776,7 @@ export function LibraryPage() {
       {folderDialog?.kind === 'link' && (
         <LinkFolderModal
           folder={folderDialog.folder}
+          folderFiles={data ? (counts.get(folderDialog.folder) ?? 0) : undefined}
           onClose={() => setFolderDialog(null)}
           onLinked={(name, playlistTitle) => {
             followRename(folderDialog.folder, name)
