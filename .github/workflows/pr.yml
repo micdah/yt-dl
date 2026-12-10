@@ -39,6 +39,51 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      # Some ubuntu-latest runners boot with an empty ubuntu.sources, so apt sees only Microsoft's
+      # repository and Playwright's system packages can't be installed (actions/runner-images#15501).
+      - name: Restore the Ubuntu apt sources if the runner lost them
+        run: |
+          sources_file=/etc/apt/sources.list.d/ubuntu.sources
+          mirror_list=/etc/apt/apt-mirrors.txt
+
+          # Healthy runners have a non-empty file; only the affected ones need repairing.
+          sources_missing() {
+            if [ -s "$sources_file" ]; then
+              return 1
+            fi
+            return 0
+          }
+
+          # The runner's mirror list is intact on affected machines, so prefer it; the public
+          # archive is the fallback.
+          archive_uri() {
+            if [ -s "$mirror_list" ]; then
+              echo "mirror+file:$mirror_list"
+            else
+              echo "http://archive.ubuntu.com/ubuntu"
+            fi
+          }
+
+          # Writes the deb822 source cloud-init should have written.
+          write_sources() {
+            local codename
+            codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
+            sudo tee "$sources_file" > /dev/null <<EOF
+          Types: deb
+          URIs: $(archive_uri)
+          Suites: $codename $codename-updates $codename-backports $codename-security
+          Components: main restricted universe multiverse
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
+          }
+
+          if sources_missing; then
+            echo "::warning::$sources_file was empty; restoring the Ubuntu archive (actions/runner-images#15501)."
+            write_sources
+            cat "$sources_file"
+          else
+            echo "Ubuntu apt sources are present; nothing to restore."
+          fi
       - run: npx playwright install --with-deps chromium
       - run: npm run screenshots
       - id: downloads
