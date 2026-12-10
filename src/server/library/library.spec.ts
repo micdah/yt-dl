@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeMedia, UNREADABLE } from '../../../test/support/fakeMedia.ts'
@@ -540,5 +540,82 @@ describe('Library folders differing only by case', () => {
     expect(
       (await library.list()).files.map((file) => `${file.folder}/${file.name}`).sort(),
     ).toEqual(['Foo/a.mp4', 'foo/b.mp4'])
+  })
+})
+
+describe('Library folder spelling on a case-sensitive volume', () => {
+  async function finaliseInto(folder: string, videoId: string) {
+    const source = join(dirs.incomplete, `${videoId}.mp4`)
+    await writeFile(source, 'video')
+    return library.finalise({
+      sourcePath: source,
+      baseName: 'Clip',
+      videoId,
+      folder,
+      sourceUrl: null,
+      durationSec: null,
+    })
+  }
+  const paths = async () =>
+    (await library.list()).files.map((file) => `${file.folder}/${file.name}`).sort()
+
+  it('saves into the existing folder’s own spelling and indexes it under that spelling', async () => {
+    await mkdir(join(dirs.downloads, 'foo'))
+    expect(await finaliseInto('Foo', 'id1')).toEqual({
+      folder: 'foo',
+      fileName: 'Clip [id1].mp4',
+      skipped: false,
+    })
+    expect((await readdir(dirs.downloads)).sort()).toEqual(['.incomplete', 'foo'])
+    expect(await readdir(join(dirs.downloads, 'foo'))).toEqual(['Clip [id1].mp4'])
+    // The index key matches what a rescan finds on disk: the row survives rescans with its
+    // probe result, where a pruned and re-added row would be probed again.
+    await vi.waitFor(async () => expect((await library.list()).files[0]?.media).not.toBeNull())
+    expect(await paths()).toEqual(['foo/Clip [id1].mp4'])
+    expect(media.probes).toEqual([join(dirs.downloads, 'foo', 'Clip [id1].mp4')])
+    expect(await library.folders()).toEqual([{ name: 'foo', empty: false }])
+  })
+
+  it('moves into the existing folder’s own spelling', async () => {
+    await mkdir(join(dirs.downloads, 'foo'))
+    await put('a.mp4')
+    expect(await library.move(root('a.mp4'), 'FOO')).toMatchObject({ folder: 'foo' })
+    expect(await readdir(join(dirs.downloads, 'foo'))).toEqual(['a.mp4'])
+    expect(await paths()).toEqual(['foo/a.mp4'])
+  })
+
+  it('prefers the exact spelling when folders differ only by case, else the first by name', async () => {
+    for (const folder of ['foo', 'Foo']) await mkdir(join(dirs.downloads, folder))
+    expect(await finaliseInto('Foo', 'id1')).toMatchObject({ folder: 'Foo' })
+    expect(await finaliseInto('foo', 'id2')).toMatchObject({ folder: 'foo' })
+    expect(await finaliseInto('FOO', 'id3')).toMatchObject({ folder: 'Foo' })
+    expect(await paths()).toEqual([
+      'Foo/Clip [id1].mp4',
+      'Foo/Clip [id3].mp4',
+      'foo/Clip [id2].mp4',
+    ])
+  })
+})
+
+describe('Library folders changed outside the app', () => {
+  it('picks up a folder renamed outside the app and prunes the old entries', async () => {
+    await mkdir(join(dirs.downloads, 'Old'))
+    await writeFile(join(dirs.downloads, 'Old', SINTEL), 'x')
+    await library.list()
+    await vi.waitFor(async () => expect((await library.list()).files[0]?.media).not.toBeNull())
+    expect(await library.thumbnail({ folder: 'Old', name: SINTEL })).toMatch(/\.jpg$/)
+    const before = (await library.list()).libraryRev
+
+    await rename(join(dirs.downloads, 'Old'), join(dirs.downloads, 'New'))
+    const after = await library.list()
+
+    expect(after.files.map((file) => `${file.folder}/${file.name}`)).toEqual([`New/${SINTEL}`])
+    expect(after.libraryRev).toBeGreaterThan(before)
+    expect(await library.folders()).toEqual([{ name: 'New', empty: false }])
+    // The old row's thumbnail is pruned; the file is probed again under its new path.
+    expect(await readdir(dirs.thumbs)).toEqual([])
+    expect(await library.thumbnail({ folder: 'Old', name: SINTEL })).toBeNull()
+    await vi.waitFor(() => expect(media.probes).toHaveLength(2))
+    expect(await library.thumbnail({ folder: 'New', name: SINTEL })).toMatch(/\.jpg$/)
   })
 })

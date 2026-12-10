@@ -17,7 +17,7 @@ A flat download directory gets hard to browse once it holds many files. People w
 **Folder names**
 
 - Folder names go through the ADR 0007 sanitiser with a budget of 100 UTF-8 bytes, without the dash rewriting used for uploaders in file names.
-- Folder names are unique case-insensitively, as on the share. Creating or saving into a name that matches an existing folder by case only uses the existing folder's spelling.
+- Folder names are unique case-insensitively, as on the share. Creating or saving into a name that matches an existing folder by case only uses the existing folder's spelling. The file, the index row and the job all use that on-disk spelling, so a rescan matches them. A case-sensitive volume can hold folders that differ only by case (made outside the app); then an exact spelling wins, otherwise the first by name.
 - A file or other non-folder entry holding the name blocks it: creating or moving into it is a conflict, and a download into it fails.
 - Folders are sorted by name wherever they are listed: case-insensitively, with numbers compared by value, the same collation the file sort uses (ADR 0010).
 

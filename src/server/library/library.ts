@@ -636,14 +636,24 @@ export class Library {
     return name
   }
 
-  /** The folder to save into: an existing one matched case-insensitively, else a new one. */
+  /**
+   * The folder to save into, spelled as on disk: an existing one matched case-insensitively, else
+   * a new one. A case-sensitive volume can hold several matches; the exact spelling wins, then the
+   * first by name, so the choice never depends on directory order.
+   */
   async #ensureFolder(name: string): Promise<string> {
-    const entry = await this.#rootEntry(name)
-    if (!entry) return this.#makeFolder(name)
-    if (!isFolder(entry)) {
-      throw new AppError('conflict', `“${entry.name}” already exists and isn't a folder.`)
-    }
-    return entry.name
+    const matches = (await readdir(this.#dir, { withFileTypes: true })).filter(
+      (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+    )
+    const folders = matches
+      .filter(isFolder)
+      .map((entry) => entry.name)
+      .sort()
+    const folder = folders.includes(name) ? name : folders[0]
+    if (folder !== undefined) return folder
+    const [other] = matches
+    if (other) throw new AppError('conflict', `“${other.name}” already exists and isn't a folder.`)
+    return this.#makeFolder(name)
   }
 
   async #requireFile(ref: FileRef): Promise<string> {
