@@ -24,3 +24,5 @@ globalThis.ResizeObserver ??= class {
 }
 
 Element.prototype.scrollIntoView ??= () => {}
+
+Element.prototype.setPointerCapture ??= () => {}

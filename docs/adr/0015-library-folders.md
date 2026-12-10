@@ -64,7 +64,7 @@ A flat download directory gets hard to browse once it holds many files. People w
   - `#/library/folder/<name>` is one folder.
 
   A selected folder that no longer exists falls back to every file. A finished or skipped job's "Show in Library" link opens its folder.
-- The column can be hidden. Each browser remembers whether it is hidden, and a toolbar button naming the current folder brings it back. Below the app's 48em breakpoint the column is a drawer, opened from that button.
+- The column can be hidden and resized. Each browser remembers whether it is hidden and how wide it is, and a toolbar button naming the current folder brings it back. Below the app's 48em breakpoint the column is a drawer, opened from that button.
 - In "All folders", each card shows its folder on its thumbnail. The player title and job card titles are prefixed with `Folder /`.
 - Moving works on one file ("Move to folder…" in its menu) or on several selected files. Its folder field works like the download form's: a new name creates the folder, and an empty field means no folder.
 - **Selecting several files:** files can be selected one at a time, as a range, or as every file shown, and then moved or deleted together. The selection only ever holds files that are shown: Select all respects the folder and the search, switching folders clears it, and files that disappear leave it.

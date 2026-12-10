@@ -26,7 +26,8 @@ Screenshots of the current UI and the README's animated demo are in [`../screens
 - **Jobs from a playlist** show "From playlist “…”" under their title. A job for a video already in the library shows an "Already in library" badge instead of downloading.
 - **No Video/Audio switch:** every download is the best video + audio (ADR 0006).
 - **File name prefilled** with the suggestion, so you can tweak it. A reset button appears once it's edited, and `customName` is sent only when it differs from the suggestion (ADR 0007). Changing the URL always replaces the name with the new video's suggestion (ADR 0008).
-- **Library folder column** (ADR 0015): a bordered column, 240 px wide, left of the grid. It stays in view while the grid scrolls, and scrolls on its own when there are many folders.
+- **Library folder column** (ADR 0015): a bordered, resizable column left of the grid. It stays in view while the grid scrolls, and scrolls on its own when there are many folders.
+  - **Width:** 240 px by default. Dragging its right edge resizes it between 240 and 360 px, with a blue line on the edge while hovered or dragged; past either limit the column stops while the pointer moves on. Double-clicking the edge resets it to 240 px. The width is remembered per browser, and no text gets selected while resizing. Resizing is by pointer only; there is no keyboard resizing. The drawer on narrow screens stays 300 px.
   - **Rows:** "All folders" and "No folder", a divider, then the folders by name, each with its file count. Empty folders count 0. Long names truncate, with the full name as a tooltip.
   - **Selection:** the selected row is highlighted, and the selection lives in the URL (`#/library/folder/<name>`).
   - **Header:** a "Folders" label, a New folder button and a Hide folders button.
