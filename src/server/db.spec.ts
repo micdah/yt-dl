@@ -11,7 +11,7 @@ beforeEach(async () => {
 afterEach(() => dirs.cleanup())
 
 describe('openDatabase', () => {
-  it('adds the media column and queues every indexed file for probing', () => {
+  it('adds the media column, queues every file for probing and keys rows by path', () => {
     const path = join(dirs.config, 'yt-dl.db')
     const v1 = new DatabaseSync(path)
     v1.exec(`
@@ -26,12 +26,13 @@ describe('openDatabase', () => {
     v1.close()
 
     const db = openDatabase(path)
-    expect(db.prepare('SELECT meta_done, media, thumb FROM files').get()).toEqual({
+    expect(db.prepare('SELECT path, meta_done, media, thumb FROM files').get()).toEqual({
+      path: 'a.mp4',
       meta_done: 0,
       media: null,
       thumb: 'abc.jpg',
     })
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 })
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 })
     db.close()
   })
 })

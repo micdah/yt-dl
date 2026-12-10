@@ -65,11 +65,15 @@ describe('JobManager downloads', () => {
     expect(job(id)).toMatchObject({
       videoId: 'abc123',
       name: 'Fake Uploader - Title of abc123 [abc123]',
+      folder: 'Fake Uploader',
+      folderFromUploader: true,
       fileName: 'Fake Uploader - Title of abc123 [abc123].mp4',
       sourceUrl: VIDEO,
       progress: null,
     })
-    expect(await readdir(dirs.downloads)).toContain('Fake Uploader - Title of abc123 [abc123].mp4')
+    expect(await readdir(join(dirs.downloads, 'Fake Uploader'))).toContain(
+      'Fake Uploader - Title of abc123 [abc123].mp4',
+    )
     expect(await readdir(dirs.incomplete)).toEqual([])
 
     await waitForState(id, 'removed')
@@ -125,8 +129,84 @@ describe('JobManager downloads', () => {
       },
       { timeout: 5_000 },
     )
-    const files = (await readdir(dirs.downloads)).filter((name) => name.endsWith('.mp4'))
+    const files = (await readdir(join(dirs.downloads, 'Fake Uploader'))).filter((name) =>
+      name.endsWith('.mp4'),
+    )
     expect(files).toHaveLength(1)
+  })
+
+  it('saves into a chosen folder, sanitised at once, or into the root', async () => {
+    await manager.start(Promise.resolve())
+    const chosen = manager.create({ url: VIDEO, folder: ' My: clips ' })
+    const root = manager.create({ url: 'https://www.youtube.com/watch?v=def456', folder: null })
+    expect(chosen).toMatchObject({ folder: 'My： clips', folderFromUploader: false })
+    expect(root).toMatchObject({ folder: null, folderFromUploader: false })
+
+    await waitForState(chosen.id, 'done')
+    await waitForState(root.id, 'done')
+    expect(job(root.id)?.folder).toBeNull()
+    expect(await readdir(join(dirs.downloads, 'My： clips'))).toEqual([
+      'Fake Uploader - Title of abc123 [abc123].mp4',
+    ])
+    expect(await readdir(dirs.downloads)).toContain('Fake Uploader - Title of def456 [def456].mp4')
+  })
+
+  it('saves into an existing folder that differs only by letter case', async () => {
+    await mkdir(join(dirs.downloads, 'fake uploader'))
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO })
+    await waitForState(id, 'done')
+    expect(job(id)?.folder).toBe('fake uploader')
+    expect(await readdir(dirs.downloads)).not.toContain('Fake Uploader')
+  })
+
+  it('rejects an empty or non-text folder, naming the video in a batch', async () => {
+    await manager.start(new Promise(() => {}))
+    expect(() => manager.create({ url: VIDEO, folder: ' .. ' })).toThrow(
+      expect.objectContaining({ code: 'invalid_name' }),
+    )
+    expect(() => manager.create({ url: VIDEO, folder: 3 as unknown as string })).toThrow(
+      expect.objectContaining({ code: 'invalid_request' }),
+    )
+    expect(() =>
+      manager.createMany({
+        jobs: [
+          { url: VIDEO, folder: 'Fine' },
+          { url: VIDEO, folder: '' },
+        ],
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'invalid_name',
+        message: expect.stringMatching(/^Video 2: /),
+      }),
+    )
+    expect(manager.list().jobs).toEqual([])
+  })
+
+  it('skips a video already in another folder, reporting where it is', async () => {
+    await mkdir(join(dirs.downloads, 'Archive'))
+    await writeFile(join(dirs.downloads, 'Archive', 'Old copy [abc123].mp4'), 'x')
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO, folder: 'Elsewhere' })
+    await waitForState(id, 'skipped')
+    expect(job(id)).toMatchObject({ folder: 'Archive', fileName: 'Old copy [abc123].mp4' })
+    expect(await readdir(dirs.downloads)).not.toContain('Elsewhere')
+  })
+
+  it('picks the uploader’s folder again on retry, and keeps a chosen one', async () => {
+    await manager.start(Promise.resolve())
+    const derived = manager.create({ url: 'https://www.youtube.com/watch?v=dlfail' })
+    const chosen = manager.create({
+      url: 'https://www.youtube.com/watch?v=dlfail2',
+      folder: 'Keep',
+    })
+    await waitForState(derived.id, 'failed')
+    await waitForState(chosen.id, 'failed')
+    expect(job(derived.id)?.folder).toBe('Fake Uploader')
+
+    expect(manager.retry(derived.id)).toMatchObject({ folder: null, folderFromUploader: true })
+    expect(manager.retry(chosen.id)).toMatchObject({ folder: 'Keep', folderFromUploader: false })
   })
 
   it('creates a batch in order, all or none, labelled with the playlist', async () => {
@@ -281,13 +361,20 @@ describe('JobManager restarts', () => {
         createdAt: '2026-12-09T12:00:00.000Z',
         updatedAt: '2026-12-09T12:00:00.000Z',
         finishedAt: null,
+        folder: null,
+        folderFromUploader: false,
       }) satisfies Job
     const insert = db.prepare('INSERT INTO jobs (id, seq, data) VALUES (?, ?, ?)')
     insert.run('running', 1, JSON.stringify(stored('running', 'downloading')))
     insert.run('waiting', 2, JSON.stringify(stored('waiting', 'queued')))
     insert.run('finished', 3, JSON.stringify(stored('finished', 'done')))
     insert.run('skipped', 4, JSON.stringify(stored('skipped', 'skipped')))
-    const { playlistTitle: _, ...older } = stored('older', 'failed')
+    const {
+      playlistTitle: _,
+      folder: _folder,
+      folderFromUploader: _fromUploader,
+      ...older
+    } = stored('older', 'failed')
     insert.run('older', 5, JSON.stringify(older))
     await mkdir(join(dirs.incomplete, 'running'))
 
@@ -298,7 +385,11 @@ describe('JobManager restarts', () => {
       ['waiting', 'queued'],
       ['older', 'failed'],
     ])
-    expect(job('older')?.playlistTitle).toBeNull()
+    expect(job('older')).toMatchObject({
+      playlistTitle: null,
+      folder: null,
+      folderFromUploader: false,
+    })
     expect(job('running')?.error).toBe('The server restarted during this download.')
     expect(await readdir(dirs.incomplete)).toEqual([])
   })
@@ -367,7 +458,10 @@ describe('JobManager edge cases', () => {
       }),
       library: {
         finalise: () =>
-          new Promise((resolve) => (release = (fileName) => resolve({ fileName, skipped: false }))),
+          new Promise(
+            (resolve) =>
+              (release = (fileName) => resolve({ folder: null, fileName, skipped: false })),
+          ),
         existingByVideoId: async () => new Map(),
       },
       incompleteDir: dirs.incomplete,

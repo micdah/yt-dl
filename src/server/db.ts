@@ -27,6 +27,10 @@ const MIGRATIONS = [
   ALTER TABLE files ADD COLUMN media TEXT;
   UPDATE files SET meta_done = 0;
   `,
+  // The key becomes the path relative to the download root ("name" or "folder/name", ADR 0015).
+  `
+  ALTER TABLE files RENAME COLUMN name TO path;
+  `,
 ]
 
 export function openDatabase(path: string): DatabaseSync {

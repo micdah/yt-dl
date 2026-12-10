@@ -38,6 +38,7 @@ const probeResult = (videoId: string, suggestedName: string): ProbeResponse => (
   thumbnailUrl: null,
   suggestedName,
   suffix: ` [${videoId}].mp4`,
+  suggestedFolder: null,
   existingFile: null,
 })
 

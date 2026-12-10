@@ -26,7 +26,7 @@ Wrap the yt-dlp CLI, spawned as a child process per job (no shell).
 - `-o 'media.%(ext)s'`: a fixed name inside the job dir. The real name (ADR 0007) is applied by the finalise move, so no user text ever reaches the template, where yt-dlp would expand `%(field)s` and `$VAR`.
 - `--` before the URL.
 
-**Finalise (app-owned):** on exit 0, check whether `/downloads` already holds this video id; if so, discard the download and end the job as `skipped` (one copy per video, ADR 0007). Otherwise take the extension from `FINAL` and pick the final name in `/downloads`, applying collision suffixing (ADR 0007). Then `rename` from the job dir to `/downloads` (same volume). This step runs inside the library's serial mutation queue (ADR 0010), so the existence check and the rename can't race with library rename, delete or rescan. Then `rm -rf` the job dir.
+**Finalise (app-owned):** on exit 0, check whether `/downloads` already holds this video id, in the root or any folder; if so, discard the download and end the job as `skipped` (one copy per video, ADR 0007). Otherwise resolve the job's folder, creating it when missing (ADR 0015), take the extension from `FINAL` and pick the final name in that folder, applying collision suffixing (ADR 0007). Then `rename` from the job dir into the folder (same volume). This step runs inside the library's serial mutation queue (ADR 0010), so the existence check and the rename can't race with library rename, move, delete, folder changes or rescan. Then `rm -rf` the job dir.
 
 **Cancel:**
 

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  defaultFolder,
   fileNameFor,
   inferredBaseName,
   pickFreeName,
   sanitiseBaseName,
+  sanitiseFolderName,
   sanitiseId,
   stripMediaExtension,
 } from './naming.ts'
@@ -111,5 +113,25 @@ describe('ids and file names', () => {
   it('strips a trailing media extension from custom names', () => {
     expect(stripMediaExtension('My video.MP4')).toBe('My video')
     expect(stripMediaExtension('Version 1.5')).toBe('Version 1.5')
+  })
+})
+
+describe('folder names', () => {
+  it('uses the file-name sanitiser without rewriting dashes', () => {
+    expect(sanitiseFolderName('  AC/DC - Live: 1991 ')).toBe('AC⧸DC - Live： 1991')
+    expect(sanitiseFolderName('..')).toBeNull()
+    expect(sanitiseFolderName('nul')).toBe('_nul')
+  })
+
+  it('truncates to 100 UTF-8 bytes', () => {
+    const name = sanitiseFolderName('é'.repeat(80)) ?? ''
+    expect(Buffer.byteLength(name)).toBe(100)
+  })
+
+  it('defaults to the uploader, else the channel, else no folder', () => {
+    expect(defaultFolder({ uploader: 'Blender', channel: 'Blender Studio' })).toBe('Blender')
+    expect(defaultFolder({ uploader: null, channel: 'Blender Studio' })).toBe('Blender Studio')
+    expect(defaultFolder({ uploader: null, channel: null })).toBeNull()
+    expect(defaultFolder({ uploader: ' . ', channel: null })).toBeNull()
   })
 })

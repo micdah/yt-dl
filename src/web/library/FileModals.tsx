@@ -7,9 +7,10 @@ import {
 } from '@tabler/icons-react'
 import { type FormEvent, useId, useState } from 'react'
 import type { LibraryFile } from '../../shared/api.ts'
+import { FolderInput } from '../components/FolderInput.tsx'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useApi } from '../data/context.tsx'
-import { useDeleteFile, useRenameFile } from '../data/queries.ts'
+import { useDeleteFile, useMoveFile, useRenameFile } from '../data/queries.ts'
 import { formatBytes, formatDate } from '../lib/format.ts'
 import classes from './FileModals.module.css'
 import { MediaChips, MediaDetailsGrid } from './MediaDetails.tsx'
@@ -22,7 +23,7 @@ interface ModalProps {
 
 export function PlayerModal({ file, onClose }: ModalProps) {
   const api = useApi()
-  const src = api.fileUrl(file.name)
+  const src = api.fileUrl(file)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
   const extension = fileExtension(file)
@@ -38,6 +39,11 @@ export function PlayerModal({ file, onClose }: ModalProps) {
       onClose={onClose}
       title={
         <>
+          {file.folder !== null && (
+            <Text span c="gray.7">
+              {file.folder} /{' '}
+            </Text>
+          )}
           {file.baseName}
           <Text span c="gray.7">
             {file.suffix}
@@ -77,7 +83,7 @@ export function PlayerModal({ file, onClose }: ModalProps) {
             )}
             <Button
               component="a"
-              href={api.fileUrl(file.name, { download: true })}
+              href={api.fileUrl(file, { download: true })}
               download
               leftSection={<IconDownload size={16} />}
             >
@@ -121,7 +127,7 @@ export function RenameModal({ file, onClose }: ModalProps) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    rename.mutate({ name: file.name, baseName }, { onSuccess: onClose })
+    rename.mutate({ file, baseName }, { onSuccess: onClose })
   }
 
   return (
@@ -177,12 +183,53 @@ export function DeleteModal({ file, onClose }: ModalProps) {
           <Button
             color="red.9"
             loading={remove.isPending}
-            onClick={() => remove.mutate(file.name, { onSuccess: onClose })}
+            onClick={() => remove.mutate(file, { onSuccess: onClose })}
           >
             Delete
           </Button>
         </Group>
       </Stack>
+    </Modal>
+  )
+}
+
+/** Moves a file to another folder; a new name creates the folder, an empty one means no folder. */
+export function MoveModal({ file, onClose }: ModalProps) {
+  const [folder, setFolder] = useState(file.folder ?? '')
+  const move = useMoveFile()
+  const target = folder.trim() === '' ? null : folder.trim()
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    move.mutate({ file, folder: target }, { onSuccess: onClose })
+  }
+
+  return (
+    <Modal opened onClose={onClose} title="Move to folder" centered>
+      <form onSubmit={submit}>
+        <Stack gap="md">
+          <Text fz="sm" c="gray.7">
+            “{file.baseName}” is{' '}
+            {file.folder === null ? 'outside any folder' : `in “${file.folder}”`}.
+          </Text>
+          <FolderInput
+            label="Folder"
+            description="Pick a folder or type a new name. Leave it empty to move the file out of any folder."
+            value={folder}
+            onChange={setFolder}
+            error={move.error?.message}
+            autoFocus
+          />
+          <Group justify="flex-end" gap="xs">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={move.isPending} disabled={target === file.folder}>
+              Move
+            </Button>
+          </Group>
+        </Stack>
+      </form>
     </Modal>
   )
 }

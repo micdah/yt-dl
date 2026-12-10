@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   ACTIVE_JOB_STATES,
   type CreateJobRequest,
   type CreateJobsRequest,
+  type FileRef,
   type JobsResponse,
   type LibraryResponse,
 } from '../../shared/api.ts'
@@ -16,6 +17,7 @@ const IDLE_POLL_MS = 10_000
 export const queryKeys = {
   jobs: ['jobs'] as const,
   library: ['library'] as const,
+  folders: ['folders'] as const,
   ytdlp: ['ytdlp'] as const,
 }
 
@@ -33,16 +35,25 @@ export function useJobs() {
   })
 }
 
-/** Refetches the library when the polled libraryRev differs from the one it was loaded at (ADR 0003). */
+/**
+ * Refetches the library when the polled libraryRev differs from the one it was loaded at
+ * (ADR 0003), and the folders whenever the polled libraryRev changes, since they carry none.
+ */
 export function useLibrarySync() {
   const queryClient = useQueryClient()
   const { data } = useJobs()
+  const lastRev = useRef<number | null>(null)
 
   useEffect(() => {
+    if (!data) return
     const library = queryClient.getQueryData<LibraryResponse>(queryKeys.library)
-    if (data && library && library.libraryRev !== data.libraryRev) {
+    if (library && library.libraryRev !== data.libraryRev) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.library })
     }
+    if (lastRev.current !== null && lastRev.current !== data.libraryRev) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
+    }
+    lastRev.current = data.libraryRev
   }, [data, queryClient])
 }
 
@@ -56,6 +67,16 @@ export function useLibrary() {
   })
 }
 
+/** Every folder, empty ones included; refetched with the library (ADR 0015). */
+export function useFolders() {
+  const api = useApi()
+  return useQuery({
+    queryKey: queryKeys.folders,
+    queryFn: () => api.listFolders(),
+    refetchOnWindowFocus: false,
+  })
+}
+
 export function useYtdlpStatus() {
   const api = useApi()
   return useQuery({
@@ -65,8 +86,8 @@ export function useYtdlpStatus() {
   })
 }
 
-function useInvalidating<TArgs>(
-  run: (args: TArgs) => Promise<unknown>,
+function useInvalidating<TArgs, TResult>(
+  run: (args: TArgs) => Promise<TResult>,
   keys: readonly (readonly string[])[],
 ) {
   const queryClient = useQueryClient()
@@ -89,7 +110,7 @@ export function useCreateJobs() {
 
 export function useJobAction(action: 'cancel' | 'retry' | 'dismiss') {
   const api = useApi()
-  const run = {
+  const run: (id: string) => Promise<unknown> = {
     cancel: (id: string) => api.cancelJob(id),
     retry: (id: string) => api.retryJob(id),
     dismiss: (id: string) => api.dismissJob(id),
@@ -97,17 +118,46 @@ export function useJobAction(action: 'cancel' | 'retry' | 'dismiss') {
   return useInvalidating(run, [queryKeys.jobs])
 }
 
+// File and folder changes can change both lists: a move may create a folder, and counts change.
+const LIBRARY_KEYS = [queryKeys.library, queryKeys.folders]
+
 export function useRenameFile() {
   const api = useApi()
   return useInvalidating(
-    ({ name, baseName }: { name: string; baseName: string }) => api.renameFile(name, baseName),
-    [queryKeys.library],
+    ({ file, baseName }: { file: FileRef; baseName: string }) => api.renameFile(file, baseName),
+    LIBRARY_KEYS,
+  )
+}
+
+export function useMoveFile() {
+  const api = useApi()
+  return useInvalidating(
+    ({ file, folder }: { file: FileRef; folder: string | null }) => api.moveFile(file, folder),
+    LIBRARY_KEYS,
   )
 }
 
 export function useDeleteFile() {
   const api = useApi()
-  return useInvalidating((name: string) => api.deleteFile(name), [queryKeys.library])
+  return useInvalidating((file: FileRef) => api.deleteFile(file), LIBRARY_KEYS)
+}
+
+export function useCreateFolder() {
+  const api = useApi()
+  return useInvalidating((name: string) => api.createFolder(name), LIBRARY_KEYS)
+}
+
+export function useRenameFolder() {
+  const api = useApi()
+  return useInvalidating(
+    ({ folder, name }: { folder: string; name: string }) => api.renameFolder(folder, name),
+    LIBRARY_KEYS,
+  )
+}
+
+export function useDeleteFolder() {
+  const api = useApi()
+  return useInvalidating((folder: string) => api.deleteFolder(folder), LIBRARY_KEYS)
 }
 
 export function useUpdateYtdlp() {

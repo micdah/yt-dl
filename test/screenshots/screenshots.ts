@@ -75,10 +75,13 @@ async function capturePlaylist(page: Page, url: string): Promise<void> {
   await page.clock.runFor(1_500)
   await page.getByRole('list', { name: 'Videos' }).waitFor()
   // One row with its name being edited, to show the inline rename.
-  await page.getByRole('button', { name: 'Edit file name for Elephants Dream' }).click()
+  await page.getByRole('button', { name: 'Edit folder and file name for Elephants Dream' }).click()
   await page
     .getByRole('textbox', { name: 'File name for Elephants Dream' })
     .fill('Elephants Dream (2006)')
+  // A folder of its own for this one video, to show the per-video folder.
+  await page.getByRole('combobox', { name: 'Folder for Elephants Dream' }).fill('Short films')
+  await page.keyboard.press('Escape')
   await page.clock.runFor(500)
   await waitForImages(page)
 

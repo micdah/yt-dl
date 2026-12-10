@@ -4,9 +4,12 @@ import type {
   CreateJobsResponse,
   ErrorCode,
   ErrorResponse,
+  FileRef,
+  FoldersResponse,
   Job,
   JobsResponse,
   LibraryFile,
+  LibraryFolder,
   LibraryResponse,
   ProbeResponse,
   YtdlpStatus,
@@ -21,9 +24,14 @@ export interface ApiClient {
   dismissJob(id: string): Promise<void>
   probe(url: string, signal?: AbortSignal): Promise<ProbeResponse>
   listLibrary(): Promise<LibraryResponse>
-  renameFile(name: string, baseName: string): Promise<LibraryFile>
-  deleteFile(name: string): Promise<void>
-  fileUrl(name: string, options?: { download?: boolean }): string
+  renameFile(file: FileRef, baseName: string): Promise<LibraryFile>
+  moveFile(file: FileRef, folder: string | null): Promise<LibraryFile>
+  deleteFile(file: FileRef): Promise<void>
+  fileUrl(file: FileRef, options?: { download?: boolean }): string
+  listFolders(): Promise<FoldersResponse>
+  createFolder(name: string): Promise<LibraryFolder>
+  renameFolder(folder: string, name: string): Promise<LibraryFolder>
+  deleteFolder(folder: string): Promise<void>
   ytdlpStatus(): Promise<YtdlpStatus>
   updateYtdlp(): Promise<YtdlpStatus>
 }
@@ -63,7 +71,15 @@ export function createHttpClient(baseUrl = 'api'): ApiClient {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     })
-  const file = (name: string) => `/library/${encodeURIComponent(name)}`
+  const send = <T>(method: string, path: string, body: unknown) =>
+    request<T>(path, { method, body: JSON.stringify(body) })
+  // The folder is a query parameter: a proxy that strips a path prefix may decode "%2F" (ADR 0015).
+  const file = ({ folder, name }: FileRef, rest = '', query = new URLSearchParams()) => {
+    if (folder !== null) query.set('folder', folder)
+    const search = query.toString().replaceAll('+', '%20')
+    return `/library/${encodeURIComponent(name)}${rest}${search ? `?${search}` : ''}`
+  }
+  const folderPath = (folder: string) => `/folders/${encodeURIComponent(folder)}`
 
   return {
     listJobs: () => request('/jobs'),
@@ -74,11 +90,15 @@ export function createHttpClient(baseUrl = 'api'): ApiClient {
     dismissJob: (id) => request(`/jobs/${id}`, { method: 'DELETE' }),
     probe: (url, signal) => post('/probe', { url }, signal),
     listLibrary: () => request('/library'),
-    renameFile: (name, baseName) =>
-      request(file(name), { method: 'PATCH', body: JSON.stringify({ baseName }) }),
-    deleteFile: (name) => request(file(name), { method: 'DELETE' }),
-    fileUrl: (name, options) =>
-      `${baseUrl}${file(name)}/file${options?.download ? '?download=1' : ''}`,
+    renameFile: (ref, baseName) => send('PATCH', file(ref), { baseName }),
+    moveFile: (ref, folder) => send('POST', file(ref, '/move'), { folder }),
+    deleteFile: (ref) => request(file(ref), { method: 'DELETE' }),
+    fileUrl: (ref, options) =>
+      `${baseUrl}${file(ref, '/file', new URLSearchParams(options?.download ? { download: '1' } : {}))}`,
+    listFolders: () => request('/folders'),
+    createFolder: (name) => send('POST', '/folders', { name }),
+    renameFolder: (folder, name) => send('PATCH', folderPath(folder), { name }),
+    deleteFolder: (folder) => request(folderPath(folder), { method: 'DELETE' }),
     ytdlpStatus: () => request('/ytdlp'),
     updateYtdlp: () => post('/ytdlp/update'),
   }

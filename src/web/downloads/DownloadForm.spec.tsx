@@ -17,6 +17,7 @@ function setup(client = createMockClient()) {
 
 const urlInput = () => screen.getByLabelText('Video or playlist URL')
 const nameInput = () => screen.getByRole('textbox', { name: /file name/i })
+const folderInput = () => screen.getByRole('combobox', { name: /^Folder/ })
 
 describe('DownloadForm', () => {
   it('pasting a new URL replaces an edited name with the new suggestion', async () => {
@@ -81,7 +82,9 @@ describe('DownloadForm', () => {
     await user.paste(BUNNY)
 
     expect(
-      await screen.findByText(`Already in your library as “${BUNNY_NAME} [aqz-KE-bpKQ].mp4”.`),
+      await screen.findByText(
+        `Already in your library as “Blender / ${BUNNY_NAME} [aqz-KE-bpKQ].mp4”.`,
+      ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled()
   })
@@ -112,5 +115,118 @@ describe('DownloadForm', () => {
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: /^Blender Conference talk 01/ })).toBeChecked(),
     )
+  })
+
+  describe('folder', () => {
+    it('follows the uploader and is left to the server while untouched', async () => {
+      const { user, createJob } = setup()
+
+      await user.click(urlInput())
+      await user.paste(BUNNY)
+      await waitFor(() => expect(folderInput()).toHaveValue('Blender'))
+      await user.click(screen.getByRole('button', { name: 'Download' }))
+
+      await waitFor(() =>
+        expect(createJob).toHaveBeenCalledWith({
+          url: BUNNY,
+          customName: undefined,
+          folder: undefined,
+        }),
+      )
+    })
+
+    it('is left to the server when Download is pressed before the preview arrives', async () => {
+      const { user, createJob } = setup(createMockClient({ probeDelayMs: 60_000 }))
+
+      await user.click(urlInput())
+      await user.paste(BUNNY)
+      expect(folderInput()).toHaveAttribute('placeholder', "Uploader's folder")
+      await user.click(screen.getByRole('button', { name: 'Download' }))
+
+      await waitFor(() =>
+        expect(createJob).toHaveBeenCalledWith(expect.objectContaining({ folder: undefined })),
+      )
+    })
+
+    it('sends an edited folder, and null when cleared', async () => {
+      const { user, createJob } = setup()
+
+      await user.click(urlInput())
+      await user.paste(BUNNY)
+      await waitFor(() => expect(folderInput()).toHaveValue('Blender'))
+      await user.clear(folderInput())
+      await user.type(folderInput(), 'Shorts')
+      expect(screen.getByText('New folder')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Download' }))
+      await waitFor(() =>
+        expect(createJob).toHaveBeenLastCalledWith(expect.objectContaining({ folder: 'Shorts' })),
+      )
+      await waitFor(() => expect(urlInput()).toHaveValue(''))
+
+      await user.click(urlInput())
+      await user.paste(ZOO)
+      await waitFor(() => expect(folderInput()).toHaveValue('jawed'))
+      await user.clear(folderInput())
+      expect(folderInput()).toHaveAttribute('placeholder', 'No folder')
+      await user.click(screen.getByRole('button', { name: 'Download' }))
+      await waitFor(() =>
+        expect(createJob).toHaveBeenLastCalledWith(expect.objectContaining({ folder: null })),
+      )
+    })
+
+    it('resets to the new uploader on a URL change, and back on reset', async () => {
+      const { user } = setup()
+
+      await user.click(urlInput())
+      await user.paste(BUNNY)
+      await waitFor(() => expect(folderInput()).toHaveValue('Blender'))
+      await user.clear(folderInput())
+      await user.type(folderInput(), 'Mine')
+      await user.click(screen.getByRole('button', { name: "Reset to the uploader's folder" }))
+      expect(folderInput()).toHaveValue('Blender')
+
+      await user.clear(folderInput())
+      await user.type(folderInput(), 'Mine')
+      await user.clear(urlInput())
+      await user.paste(ZOO)
+      await waitFor(() => expect(folderInput()).toHaveValue('jawed'))
+    })
+
+    it('sends no folder when the field is cleared before the preview arrives', async () => {
+      const { user, createJob } = setup(createMockClient({ probeDelayMs: 60_000 }))
+
+      await user.click(urlInput())
+      await user.paste(BUNNY)
+      await user.type(folderInput(), 'x')
+      await user.clear(folderInput())
+      expect(folderInput()).toHaveAttribute('placeholder', 'No folder')
+      await user.click(screen.getByRole('button', { name: 'Download' }))
+
+      await waitFor(() =>
+        expect(createJob).toHaveBeenCalledWith(expect.objectContaining({ folder: null })),
+      )
+    })
+
+    it('blocks a folder name that is only dots', async () => {
+      const { user } = setup()
+
+      await user.click(urlInput())
+      await user.paste(BUNNY)
+      await waitFor(() => expect(folderInput()).toHaveValue('Blender'))
+      await user.clear(folderInput())
+      await user.type(folderInput(), '..')
+      expect(screen.getByText("The folder name can't be only dots.")).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled()
+    })
+
+    it('keeps a folder typed before the preview arrives', async () => {
+      const { user } = setup(createMockClient({ probeDelayMs: 300 }))
+
+      await user.click(urlInput())
+      await user.paste(BUNNY)
+      await user.type(folderInput(), 'Early pick')
+      await waitFor(() => expect(nameInput()).toHaveValue(BUNNY_NAME))
+      expect(folderInput()).toHaveValue('Early pick')
+    })
   })
 })

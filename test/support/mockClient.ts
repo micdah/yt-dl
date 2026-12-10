@@ -3,9 +3,11 @@
 import type {
   AudioDetails,
   CreateJobRequest,
+  FileRef,
   Job,
   JobsResponse,
   LibraryFile,
+  LibraryFolder,
   MediaDetails,
   PlaylistEntry,
   ProbeResponse,
@@ -172,6 +174,11 @@ function youtubeMedia(info: VideoInfo): MediaDetails {
   }
 }
 
+/** A rough stand-in for the server's folder sanitiser (ADR 0015). */
+function cleanFolder(name: string): string | null {
+  return name.replace(/[/\\:*?"<>|]/g, '＿').replace(/^[\s.]+|[\s.]+$/g, '') || null
+}
+
 function suggestedName(info: VideoInfo): string {
   return `${info.uploader.replaceAll(' - ', ' – ')} - ${info.title}`
 }
@@ -223,6 +230,17 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
   const maxConcurrent = options.maxConcurrent ?? 3
   let jobs: SimJob[] = []
   let files: LibraryFile[] = []
+  let folders: string[] = []
+  const lower = (text: string) => text.toLocaleLowerCase()
+  function ensureFolder(name: string | null): string | null {
+    if (name === null) return null
+    const existing = folders.find((folder) => lower(folder) === lower(name))
+    if (existing) return existing
+    folders.push(name)
+    return name
+  }
+  const sameFile = (file: LibraryFile, ref: FileRef) =>
+    file.folder === ref.folder && file.name === ref.name
   let libraryRev = 1
   let nextId = 1
   const ytdlp: YtdlpStatus = {
@@ -246,6 +264,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     )
 
   function addFile(
+    folder: string | null,
     name: string,
     info: Partial<VideoInfo> & {
       size: number
@@ -256,6 +275,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
   ) {
     const ext = name.slice(name.lastIndexOf('.'))
     files.push({
+      folder: ensureFolder(folder),
       name,
       ...splitProtectedSuffix(name),
       kind: ['.m4a', '.mp3', '.opus', '.flac', '.wav'].includes(ext) ? 'audio' : 'video',
@@ -268,11 +288,19 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     })
   }
 
-  const existingFile = (id: string) =>
-    files.find((file) => videoIdOfFile(file.name) === id)?.name ?? null
+  // One copy per video, across the root and every folder (ADR 0007).
+  const existingFile = (id: string): FileRef | null => {
+    const file = files.find((candidate) => videoIdOfFile(candidate.name) === id)
+    return file ? { folder: file.folder, name: file.name } : null
+  }
 
-  function skip(job: SimJob, fileName: string, at: number) {
-    Object.assign(job, { fileName, finishedAt: iso(at), progress: null })
+  function skip(job: SimJob, existing: FileRef, at: number) {
+    Object.assign(job, {
+      fileName: existing.name,
+      folder: existing.folder,
+      finishedAt: iso(at),
+      progress: null,
+    })
     setState(job, 'skipped', at)
   }
 
@@ -285,7 +313,11 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
   function finalise(job: SimJob, at: number) {
     const existing = existingFile(job.videoId ?? '')
     if (existing) return skip(job, existing, at)
-    const taken = new Set(files.map((file) => file.name.toLowerCase()))
+    const target = ensureFolder(job.folder)
+    job.folder = target
+    const taken = new Set(
+      files.filter((file) => file.folder === target).map((file) => file.name.toLowerCase()),
+    )
     const idSuffix = ` [${job.videoId}]`
     const base = (job.name ?? '').slice(0, -idSuffix.length)
     let fileName = `${job.name}.mp4`
@@ -295,7 +327,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     job.finishedAt = iso(at)
     job.progress = null
     const info = infoFor(job.videoId ?? '')
-    addFile(fileName, {
+    addFile(target, fileName, {
       ...info,
       size: sizeFor(job.videoId ?? ''),
       createdAt: at,
@@ -323,6 +355,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         job.videoId = id
         job.name = `${job.customName ?? suggestedName(info)} [${id}]`
         job.sourceUrl = `https://www.youtube.com/watch?v=${id}`
+        if (job.folderFromUploader) job.folder = info.uploader
         const existing = existingFile(id)
         if (existing) {
           skip(job, existing, doneAt)
@@ -402,12 +435,15 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     customName: string | null,
     at: number,
     playlistTitle: string | null = null,
+    folder?: string | null,
   ): SimJob {
     const job: SimJob = {
       id: `job-${nextId++}`,
       url,
       customName,
       playlistTitle,
+      folder: folder === undefined ? null : folder,
+      folderFromUploader: folder === undefined,
       videoId: null,
       name: null,
       fileName: null,
@@ -424,7 +460,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     return job
   }
 
-  function validate({ url, customName }: CreateJobRequest) {
+  function validate({ url, customName, folder }: CreateJobRequest) {
     try {
       new URL(url)
     } catch {
@@ -433,11 +469,20 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     if (customName !== undefined && customName.replace(/^[\s.]+|[\s.]+$/g, '') === '') {
       throw new ApiError('invalid_name', "The file name can't be empty or only dots.", 400)
     }
+    if (typeof folder === 'string' && !cleanFolder(folder)) {
+      throw new ApiError('invalid_name', "The folder name can't be empty or only dots.", 400)
+    }
   }
 
   function addJob(request: CreateJobRequest, playlistTitle: string | null): SimJob {
     validate(request)
-    const job = createJob(request.url, request.customName ?? null, now(), playlistTitle)
+    const job = createJob(
+      request.url,
+      request.customName ?? null,
+      now(),
+      playlistTitle,
+      typeof request.folder === 'string' ? cleanFolder(request.folder) : request.folder,
+    )
     tick()
     return job
   }
@@ -452,6 +497,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         durationSec: null,
         thumbnailUrl: null,
         suggestedName: `Unknown - ${id}`,
+        suggestedFolder: null,
         suffix: ` [${id}].mp4`,
         existingFile: null,
         unavailable: 'Private',
@@ -473,6 +519,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       durationSec: info.durationSec,
       thumbnailUrl: picsumThumbnail(info.picsumId),
       suggestedName: suggestedName(info),
+      suggestedFolder: info.uploader,
       suffix: ` [${id}].mp4`,
       existingFile: existingFile(id),
       unavailable: null,
@@ -492,15 +539,19 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       ['jNQXAC9IVRw', 1],
     ] as const) {
       const info = infoFor(id)
-      addFile(`${suggestedName(info)} [${id}].mp4`, {
-        ...info,
-        size: sizeFor(id),
-        createdAt: start - daysAgo * day,
-        sourceUrl: `https://www.youtube.com/watch?v=${id}`,
-        media: youtubeMedia(info),
-      })
+      addFile(
+        info.uploader === 'jawed' ? null : info.uploader,
+        `${suggestedName(info)} [${id}].mp4`,
+        {
+          ...info,
+          size: sizeFor(id),
+          createdAt: start - daysAgo * day,
+          sourceUrl: `https://www.youtube.com/watch?v=${id}`,
+          media: youtubeMedia(info),
+        },
+      )
     }
-    addFile('Holiday 2025.mkv', {
+    addFile('Family', 'Holiday 2025.mkv', {
       size: 3_400_000_000,
       createdAt: Date.parse('2025-08-02T12:00:00Z'),
       durationSec: 1442,
@@ -527,7 +578,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         audio: { ...OPUS_STEREO, codec: 'aac', profile: 'LC', bitRate: 256_000, language: null },
       },
     })
-    addFile('Interview recording.mp3', {
+    addFile(null, 'Interview recording.mp3', {
       size: 39_000_000,
       createdAt: Date.parse('2025-03-14T12:00:00Z'),
       durationSec: 2477,
@@ -550,8 +601,12 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         },
       },
     })
-    addFile('Old clip.avi', { size: 210_000_000, createdAt: Date.parse('2019-01-03T12:00:00Z') })
+    addFile(null, 'Old clip.avi', {
+      size: 210_000_000,
+      createdAt: Date.parse('2019-01-03T12:00:00Z'),
+    })
 
+    ensureFolder('Watch later')
     const running = createJob(
       'https://www.youtube.com/watch?v=WhWc3b3KhnY',
       "Blender Studio - Spring (director's cut)",
@@ -624,6 +679,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
           error: null,
           finishedAt: null,
           sourceUrl: null,
+          folder: job.folderFromUploader ? null : job.folder,
         })
         setState(job, 'queued', now())
         tick()
@@ -644,6 +700,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
             playlistId: new URL(url).searchParams.get('list') ?? 'PL',
             title: PLAYLIST_TITLE,
             uploader: 'Blender',
+            suggestedFolder: 'Blender',
             entries: PLAYLIST_IDS.map(playlistEntry),
           }
         }
@@ -657,21 +714,25 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
           durationSec: info.durationSec,
           thumbnailUrl: picsumThumbnail(info.picsumId),
           suggestedName: suggestedName(info),
+          suggestedFolder: info.uploader,
           suffix: ` [${id}].mp4`,
           existingFile: existingFile(id),
         }
       }, probeDelayMs),
     listLibrary: () => delay(() => ({ files: structuredClone(files), libraryRev })),
-    renameFile: (name, baseName) =>
+    renameFile: (ref, baseName) =>
       delay(() => {
-        const file = files.find((candidate) => candidate.name === name)
+        const file = files.find((candidate) => sameFile(candidate, ref))
         if (!file) throw new ApiError('not_found', 'File not found.', 404)
         const clean = baseName.trim().replace(/[/\\:*?"<>|]/g, '＿')
         if (!clean) throw new ApiError('invalid_name', 'Enter a name.', 400)
         const newName = `${clean}${file.suffix}`
         if (
           files.some(
-            (other) => other !== file && other.name.toLowerCase() === newName.toLowerCase(),
+            (other) =>
+              other !== file &&
+              other.folder === file.folder &&
+              other.name.toLowerCase() === newName.toLowerCase(),
           )
         ) {
           throw new ApiError('conflict', `A file named “${newName}” already exists.`, 409)
@@ -680,15 +741,78 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         libraryRev += 1
         return structuredClone(file)
       }),
-    deleteFile: (name) =>
+    deleteFile: (ref) =>
       delay(() => {
-        if (!files.some((file) => file.name === name))
+        if (!files.some((file) => sameFile(file, ref)))
           throw new ApiError('not_found', 'File not found.', 404)
-        files = files.filter((file) => file.name !== name)
+        files = files.filter((file) => !sameFile(file, ref))
         libraryRev += 1
       }),
-    fileUrl: (name, fileOptions) =>
-      `mock-media/${encodeURIComponent(name)}${fileOptions?.download ? '?download=1' : ''}`,
+    moveFile: (ref, to) =>
+      delay(() => {
+        const file = files.find((candidate) => sameFile(candidate, ref))
+        if (!file) throw new ApiError('not_found', 'File not found.', 404)
+        const wanted = to === null ? null : cleanFolder(to)
+        if (to !== null && !wanted) throw new ApiError('invalid_name', 'Enter a folder name.', 400)
+        const target = wanted === null ? null : ensureFolder(wanted)
+        if (target === file.folder) return structuredClone(file)
+        if (
+          files.some((other) => other.folder === target && lower(other.name) === lower(file.name))
+        ) {
+          const where = target === null ? 'outside any folder' : `in “${target}”`
+          throw new ApiError('conflict', `A file named “${file.name}” is already ${where}.`, 409)
+        }
+        file.folder = target
+        libraryRev += 1
+        return structuredClone(file)
+      }),
+    listFolders: () =>
+      delay(() => ({
+        folders: folders.map(
+          (name): LibraryFolder => ({ name, empty: !files.some((file) => file.folder === name) }),
+        ),
+      })),
+    createFolder: (name) =>
+      delay(() => {
+        const clean = cleanFolder(name)
+        if (!clean) throw new ApiError('invalid_name', 'Enter a folder name.', 400)
+        const clash = folders.find((folder) => lower(folder) === lower(clean))
+        if (clash) throw new ApiError('conflict', `“${clash}” already exists.`, 409)
+        folders.push(clean)
+        libraryRev += 1
+        return { name: clean, empty: true }
+      }),
+    renameFolder: (from, to) =>
+      delay(() => {
+        if (!folders.includes(from)) throw new ApiError('not_found', 'Folder not found.', 404)
+        const clean = cleanFolder(to)
+        if (!clean) throw new ApiError('invalid_name', 'Enter a folder name.', 400)
+        const clash = folders.find((folder) => folder !== from && lower(folder) === lower(clean))
+        if (clash) throw new ApiError('conflict', `“${clash}” already exists.`, 409)
+        folders = folders.map((folder) => (folder === from ? clean : folder))
+        for (const file of files) if (file.folder === from) file.folder = clean
+        libraryRev += 1
+        return { name: clean, empty: !files.some((file) => file.folder === clean) }
+      }),
+    deleteFolder: (name) =>
+      delay(() => {
+        if (!folders.includes(name)) throw new ApiError('not_found', 'Folder not found.', 404)
+        if (files.some((file) => file.folder === name)) {
+          throw new ApiError(
+            'conflict',
+            `“${name}” isn't empty. Move or delete its files first.`,
+            409,
+          )
+        }
+        folders = folders.filter((folder) => folder !== name)
+        libraryRev += 1
+      }),
+    fileUrl: ({ folder, name }, fileOptions) => {
+      const query = new URLSearchParams(fileOptions?.download ? { download: '1' } : {})
+      if (folder !== null) query.set('folder', folder)
+      const search = query.toString()
+      return `mock-media/${encodeURIComponent(name)}${search ? `?${search}` : ''}`
+    },
     ytdlpStatus: () => delay(() => structuredClone(ytdlp)),
     updateYtdlp: () =>
       delay(() => {

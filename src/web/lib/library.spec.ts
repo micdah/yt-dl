@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { LibraryFile } from '../../shared/api.ts'
-import { filterFiles, sortFiles, totalSize } from './library.ts'
+import { displayPath, filterFiles, sortFiles, sortFolderNames, totalSize } from './library.ts'
 
-const file = (name: string, createdAt: string): LibraryFile => ({
+const file = (name: string, createdAt: string, folder: string | null = null): LibraryFile => ({
+  folder,
   name,
   baseName: name,
   suffix: '',
@@ -70,5 +71,33 @@ describe('totalSize', () => {
     ]
     expect(totalSize(sized)).toBe(2_001_500)
     expect(totalSize([])).toBe(0)
+  })
+})
+
+describe('folders', () => {
+  it('breaks a name tie between folders by the folder', () => {
+    const sorted = sortFiles(
+      [
+        file('a.mp4', '2026-01-01', 'Zed'),
+        file('a.mp4', '2026-01-01', 'Alpha'),
+        file('b.mp4', '2026-01-01'),
+      ],
+      'name-asc',
+    )
+    expect(sorted.map((item) => item.folder)).toEqual(['Alpha', 'Zed', null])
+  })
+
+  it('sorts folder names like file names: case-insensitive, numbers by value', () => {
+    expect(sortFolderNames(['music', 'Blender', 'Season 10', 'Season 2'])).toEqual([
+      'Blender',
+      'music',
+      'Season 2',
+      'Season 10',
+    ])
+  })
+
+  it('shows a file with its folder', () => {
+    expect(displayPath({ folder: 'Blender', name: 'a.mp4' })).toBe('Blender / a.mp4')
+    expect(displayPath({ folder: null, name: 'a.mp4' })).toBe('a.mp4')
   })
 })

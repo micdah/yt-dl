@@ -127,3 +127,22 @@
     opacity: 0;
   }
 }
+
+/* The folder line under the title, like a channel name on YouTube. */
+.folder {
+  position: relative;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  pointer-events: none;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-gray-7);
+}
+
+.folder span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

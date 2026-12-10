@@ -4,7 +4,7 @@ JSON over HTTP, all under `/api`. The UI addresses everything relative to its ow
 
 ## Conventions
 
-- Request and response bodies are JSON unless noted. **Request** bodies are capped at 16 KiB: they only ever carry a URL or a name (ADR 0011). The exception is `POST /api/jobs/batch`, capped at 512 KiB. Responses are not capped.
+- Request and response bodies are JSON unless noted. **Request** bodies are capped at 16 KiB: they only ever carry a URL, a name or a folder (ADR 0011). The exception is `POST /api/jobs/batch`, capped at 512 KiB. Responses are not capped.
 - JSON responses are gzip-compressed when the client accepts it. The library listing is about 1 kB per file before compression (most of it media details, which compress well), so even tens of thousands of files fit in one response; there is no pagination.
 - Timestamps are ISO 8601 strings in UTC. Sizes are bytes, durations are seconds.
 - Errors use a non-2xx status and `{ "error": { "code": ErrorCode, "message": string } }`. `message` is human-readable and shown as is.
@@ -13,8 +13,8 @@ JSON over HTTP, all under `/api`. The UI addresses everything relative to its ow
 | ----------------- | ------ | ------------------------------------------------------------ |
 | `invalid_request` | 400    | Body or parameter missing or malformed                       |
 | `invalid_url`     | 400    | Not an `http:`/`https:` URL                                  |
-| `invalid_name`    | 400    | Name empty after sanitising (ADR 0007)                       |
-| `not_found`       | 404    | Job or file doesn't exist                                    |
+| `invalid_name`    | 400    | Name empty after sanitising (ADR 0007, 0015)                 |
+| `not_found`       | 404    | Job, file or folder doesn't exist                            |
 | `conflict`        | 409    | State doesn't allow the action, or the name is taken         |
 | `probe_failed`    | 422    | yt-dlp couldn't read the URL; `message` is its `ERROR:` line |
 | `unsupported`     | 422    | Live stream, multi-part video, or playlist without videos    |
@@ -51,6 +51,8 @@ interface Job {
   createdAt: string
   updatedAt: string
   finishedAt: string | null // done / skipped / failed
+  folder: string | null // target folder, null for the root; when skipped: the existing file's folder (ADR 0015)
+  folderFromUploader: boolean // the request left the folder to the server: the probe sets the uploader's
 }
 
 interface JobProgress {
@@ -96,7 +98,7 @@ Polled by the client (ADR 0003). Returns all jobs, oldest first.
 interface JobsResponse {
   jobs: Job[]
   slots: { used: number; max: number }
-  libraryRev: number // bumped whenever the library index changes (ADR 0010)
+  libraryRev: number // bumped whenever the library index or its folders change (ADR 0010, 0015)
 }
 ```
 
@@ -106,10 +108,11 @@ interface JobsResponse {
 interface CreateJobRequest {
   url: string
   customName?: string // sent only when the user changed the suggestion (ADR 0007)
+  folder?: string | null // omitted: the uploader's folder, picked by the job's probe; null: the root (ADR 0015)
 }
 ```
 
-`201` with the new `Job` in state `queued`. `400 invalid_url` if the URL isn't `http(s)`; `400 invalid_name` if `customName` is empty after sanitising (ADR 0007), checked at once. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.
+`201` with the new `Job` in state `queued`. `400 invalid_url` if the URL isn't `http(s)`; `400 invalid_name` if `customName` or `folder` is empty after sanitising (ADR 0007, 0015), checked at once; `400 invalid_request` if `folder` is neither text nor null. A named folder is stored sanitised and created at finalise when missing; an existing folder that differs only by letter case is used instead. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.
 
 ### `POST /api/jobs/batch`
 
@@ -136,7 +139,7 @@ interface CreateJobsResponse {
 
 ### `POST /api/jobs/:id/retry`
 
-Only for `failed` and `interrupted`. The job goes back to `queued` with `videoId`, `name`, `fileName`, `sourceUrl`, `progress`, `error` and `finishedAt` cleared. `200` with the `Job`; otherwise `409 conflict`.
+Only for `failed` and `interrupted`. The job goes back to `queued` with `videoId`, `name`, `fileName`, `sourceUrl`, `progress`, `error` and `finishedAt` cleared, and `folder` too when `folderFromUploader` is set (the new probe picks it again). `200` with the `Job`; otherwise `409 conflict`.
 
 ### `DELETE /api/jobs/:id`
 
@@ -162,7 +165,8 @@ interface VideoProbe {
   thumbnailUrl: string | null // the site's own thumbnail URL (yt-dlp `thumbnail`), loaded by the browser directly
   suggestedName: string // inferred base name without " [id]" and extension (ADR 0007)
   suffix: string // " [<id>].mp4" as displayed next to the name field
-  existingFile: string | null // the library file that already holds this video (ADR 0007)
+  suggestedFolder: string | null // the uploader's folder, sanitised as the server would; null without an uploader (ADR 0015)
+  existingFile: FileRef | null // the library file that already holds this video, in any folder (ADR 0007)
 }
 
 interface PlaylistProbe {
@@ -170,6 +174,7 @@ interface PlaylistProbe {
   playlistId: string
   title: string | null
   uploader: string | null // uploader, else channel
+  suggestedFolder: string | null // the playlist uploader's folder, for the whole batch (ADR 0015)
   entries: PlaylistEntry[] // in playlist order, without duplicates or nested lists
 }
 
@@ -182,7 +187,8 @@ interface PlaylistEntry {
   thumbnailUrl: string | null // the site's own thumbnail URL
   suggestedName: string
   suffix: string
-  existingFile: string | null
+  suggestedFolder: string | null // the entry uploader's folder
+  existingFile: FileRef | null
   unavailable: string | null // why it can't be downloaded, e.g. "Private"; null when it can
 }
 ```
@@ -194,8 +200,15 @@ interface PlaylistEntry {
 ### Types
 
 ```ts
+// A file is identified by its folder and its name (ADR 0015).
+interface FileRef {
+  folder: string | null // null for the root of the download folder
+  name: string
+}
+
 interface LibraryFile {
-  name: string // full file name, the identifier
+  folder: string | null // null for the root
+  name: string // full file name, unique within its folder
   baseName: string // editable part: name minus a trailing " [<id>]" and the extension
   suffix: string // protected part, e.g. " [aqz-KE-bpKQ].mp4" or ".mkv"
   kind: 'video' | 'audio' // from the extension
@@ -203,7 +216,7 @@ interface LibraryFile {
   createdAt: string // birthtime, falling back to mtime (ADR 0010)
   durationSec: number | null // null until metadata is read
   sourceUrl: string | null
-  thumbnailUrl: string // relative: `api/library/<name>/thumbnail?v=<key>` on this app, never another site; the key changes with size + mtime
+  thumbnailUrl: string // relative: `api/library/<name>/thumbnail?[folder=<folder>&]v=<key>` on this app, never another site; the key changes with size + mtime
   media: MediaDetails | null // null until probed in the background, or when the file couldn't be read (ADR 0010)
 }
 
@@ -248,11 +261,11 @@ interface LibraryResponse {
 }
 ```
 
-In paths, `:name` is the full file name, URL-encoded with `encodeURIComponent`. File names may contain any character the filesystem allows except `/` (spaces, `#`, `?`, `%`, full-width look-alikes), so encoding is required. The server decodes the segment and runs the ADR 0011 path checks before touching any file; a name that fails them is `404 not_found`.
+In paths, `:name` is the full file name, URL-encoded with `encodeURIComponent`. File names may contain any character the filesystem allows except `/` (spaces, `#`, `?`, `%`, full-width look-alikes), so encoding is required. A file in a folder adds `?folder=<folder>` (URL-encoded) to every file route; without it the file is in the root. The folder is a query parameter rather than a path segment because a reverse proxy that strips a path prefix may decode an encoded `/` (ADR 0004). The server decodes both and runs the ADR 0011 path checks before touching any file; a name or folder that fails them is `404 not_found`.
 
 ### `GET /api/library`
 
-Rescans the download directory (joining a rescan that started after the latest mutation, ADR 0010) and returns `LibraryResponse`. The rescan also queues background probes for files without media details; their results bump `libraryRev` at most every 2 s while probing runs, and once more when it finishes. The client compares its `libraryRev` with the one polled from `GET /api/jobs` to know when to refetch, so a rescan that changes nothing must not bump it.
+Rescans the download directory and its folders (joining a rescan that started after the latest mutation, ADR 0010) and returns `LibraryResponse`. The rescan also queues background probes for files without media details; their results bump `libraryRev` at most every 2 s while probing runs, and once more when it finishes. The client compares its `libraryRev` with the one polled from `GET /api/jobs` to know when to refetch, so a rescan that changes nothing must not bump it.
 
 ### `GET /api/library/:name/thumbnail`
 
@@ -270,11 +283,56 @@ interface RenameRequest {
 }
 ```
 
-Renames to `sanitise(baseName) + suffix` (suffix protected, ADR 0010). `200` with the updated `LibraryFile`. `400 invalid_name`, `404 not_found`, or `409 conflict` when another file has that name (case-insensitive).
+Renames to `sanitise(baseName) + suffix` (suffix protected, ADR 0010), in the same folder. `200` with the updated `LibraryFile`. `400 invalid_name`, `404 not_found`, or `409 conflict` when another file in that folder has that name (case-insensitive).
+
+### `POST /api/library/:name/move`
+
+```ts
+interface MoveRequest {
+  folder: string | null // target folder, created when missing; null moves the file to the root
+}
+```
+
+Moves the file, keeping its index row (media details) and thumbnail (ADR 0015). A target that matches an existing folder by letter case only uses that folder. `200` with the updated `LibraryFile`; moving to the folder the file is already in changes nothing. `400 invalid_name` if `folder` is empty after sanitising, `400 invalid_request` if it is neither text nor null, `404 not_found`, or `409 conflict` when the target already holds a file with that name (case-insensitive) or a non-folder entry holds the folder name.
 
 ### `DELETE /api/library/:name`
 
 Deletes the file, its index row and its thumbnail. `204`, or `404 not_found`.
+
+## Folders
+
+One level of folders inside the download folder (ADR 0015). In paths, `:folder` is the folder name, URL-encoded with `encodeURIComponent`, and goes through the ADR 0011 path checks; a folder that fails them is `404 not_found`. Names in requests are sanitised like file names (ADR 0007) and compared case-insensitively. Every change bumps `libraryRev`.
+
+```ts
+interface LibraryFolder {
+  name: string
+  empty: boolean // nothing at all in the directory on disk, so it can be deleted
+}
+
+interface FoldersResponse {
+  folders: LibraryFolder[] // unsorted; the client sorts by name
+}
+
+interface FolderRequest {
+  name: string
+}
+```
+
+### `GET /api/folders`
+
+`200` with `FoldersResponse`: every folder, empty ones included. Hidden directories, symlinks and anything nested deeper are not folders.
+
+### `POST /api/folders`
+
+Creates an empty folder from `FolderRequest`. `201` with the `LibraryFolder`. `400 invalid_name`, or `409 conflict` when any entry already has that name.
+
+### `PATCH /api/folders/:folder`
+
+Renames the folder to `FolderRequest.name`; the files inside keep their names, index rows and thumbnails. A case-only rename works. `200` with the `LibraryFolder`. `400 invalid_name`, `404 not_found`, or `409 conflict` when another entry has that name: folders are never merged.
+
+### `DELETE /api/folders/:folder`
+
+Deletes the folder when it is completely empty on disk. `204`, `404 not_found`, or `409 conflict` with a message saying whether media files or other (hidden, non-media) files are in the way.
 
 ## Web app
 
