@@ -9,8 +9,8 @@ import {
   IconPencil,
   IconTrash,
 } from '@tabler/icons-react'
-import type { ReactNode } from 'react'
-import type { LibraryFolder } from '../../shared/api.ts'
+import { type DragEvent, type ReactNode, useEffect, useState } from 'react'
+import type { LibraryFile, LibraryFolder } from '../../shared/api.ts'
 import type { FolderView } from '../useRoute.ts'
 import classes from './FolderSidebar.module.css'
 
@@ -29,15 +29,29 @@ export interface FolderSidebarProps {
   onCollapse?: () => void
   /** Closes the drawer on narrow screens. */
   onClose?: () => void
+  /** The files being dragged onto the column, if any. */
+  dragging?: readonly LibraryFile[] | null
+  /** Moves the dragged files into a folder, or out of any folder for null. */
+  onDropFiles?: (folder: string | null) => void
 }
 
 /** The Library's folder column: All folders, No folder, then every folder with its count. */
 export function FolderSidebar(props: FolderSidebarProps) {
-  const { view, counts } = props
+  const { view, counts, dragging, onDropFiles } = props
+  // A folder accepts a drop unless every dragged file is already in it.
+  const dropOn = (folder: string | null): DropTarget | undefined =>
+    dragging && onDropFiles
+      ? {
+          allowed: dragging.some((file) => file.folder !== folder),
+          onDrop: () => onDropFiles(folder),
+        }
+      : undefined
   return (
     <nav className={classes.panel} aria-label="Folders">
       <div className={classes.header}>
-        <span className={classes.heading}>Folders</span>
+        <span className={classes.heading} data-dragging={dragging ? true : undefined}>
+          {dragging ? 'Drop on a folder' : 'Folders'}
+        </span>
         <Tooltip label="New folder">
           <ActionIcon variant="subtle" color="gray" aria-label="New folder" onClick={props.onNew}>
             <IconFolderPlus size={18} />
@@ -63,6 +77,7 @@ export function FolderSidebar(props: FolderSidebarProps) {
         count={props.total}
         active={view.kind === 'all'}
         onClick={() => props.onSelect({ kind: 'all' })}
+        drop={dragging ? { allowed: false, onDrop: () => {} } : undefined}
       />
       <Row
         icon={<IconFolderOff size={18} />}
@@ -70,6 +85,7 @@ export function FolderSidebar(props: FolderSidebarProps) {
         count={counts.get(null) ?? 0}
         active={view.kind === 'root'}
         onClick={() => props.onSelect({ kind: 'root' })}
+        drop={dropOn(null)}
       />
       <div className={classes.divider} />
       {props.folders.length === 0 && (
@@ -85,6 +101,7 @@ export function FolderSidebar(props: FolderSidebarProps) {
           count={counts.get(folder.name) ?? 0}
           active={view.kind === 'folder' && view.name === folder.name}
           onClick={() => props.onSelect({ kind: 'folder', name: folder.name })}
+          drop={dropOn(folder.name)}
           menu={<FolderMenu folder={folder} count={counts.get(folder.name) ?? 0} {...props} />}
         />
       ))}
@@ -136,6 +153,11 @@ function FolderMenu({
   )
 }
 
+interface DropTarget {
+  allowed: boolean
+  onDrop: () => void
+}
+
 function Row(props: {
   icon: ReactNode
   label: string
@@ -143,18 +165,60 @@ function Row(props: {
   active: boolean
   onClick: () => void
   menu?: ReactNode
+  /** Set while files are dragged over the column. */
+  drop?: DropTarget
 }) {
+  const [over, setOver] = useState(false)
+  const { drop } = props
+  const dragging = drop !== undefined
+  // A drag that ends elsewhere never sends dragleave.
+  useEffect(() => {
+    if (!dragging) setOver(false)
+  }, [dragging])
+
+  function dragOver(event: DragEvent) {
+    if (!drop?.allowed) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setOver(true)
+  }
+
+  function dragLeave(event: DragEvent) {
+    // Moving onto the button's own children also fires dragleave.
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false)
+  }
+
   return (
-    <div className={classes.row} data-active={props.active || undefined}>
+    <div
+      className={classes.row}
+      data-active={props.active || undefined}
+      data-drop={drop ? (drop.allowed ? 'allowed' : 'blocked') : undefined}
+      data-over={(drop?.allowed && over) || undefined}
+    >
       <UnstyledButton
         className={classes.button}
         onClick={props.onClick}
         aria-current={props.active ? 'true' : undefined}
         title={props.label}
+        onDragOver={drop ? dragOver : undefined}
+        onDragLeave={drop ? dragLeave : undefined}
+        onDrop={
+          drop?.allowed
+            ? (event: DragEvent) => {
+                event.preventDefault()
+                setOver(false)
+                drop.onDrop()
+              }
+            : undefined
+        }
       >
         <span className={classes.icon}>{props.icon}</span>
         <span className={classes.name}>{props.label}</span>
-        <span className={classes.count}>{props.count}</span>
+        {drop?.allowed && over ? (
+          <span className={classes.dropLabel}>Move here</span>
+        ) : (
+          <span className={classes.count}>{props.count}</span>
+        )}
       </UnstyledButton>
       <div className={classes.menu}>{props.menu}</div>
     </div>

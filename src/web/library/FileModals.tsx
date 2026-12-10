@@ -1,17 +1,26 @@
-import { Anchor, Button, Collapse, Group, Modal, Stack, Text } from '@mantine/core'
+import { Alert, Anchor, Button, Collapse, Group, Loader, Modal, Stack, Text } from '@mantine/core'
 import {
+  IconAlertCircle,
   IconChevronDown,
   IconChevronRight,
   IconDownload,
   IconExternalLink,
+  IconFolderSymlink,
 } from '@tabler/icons-react'
 import { type FormEvent, useId, useState } from 'react'
 import type { LibraryFile } from '../../shared/api.ts'
 import { FolderInput } from '../components/FolderInput.tsx'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useApi } from '../data/context.tsx'
-import { useDeleteFile, useMoveFile, useRenameFile } from '../data/queries.ts'
+import {
+  type BulkFailure,
+  useDeleteFiles,
+  useFolders,
+  useMoveFiles,
+  useRenameFile,
+} from '../data/queries.ts'
 import { formatBytes, formatDate } from '../lib/format.ts'
+import { filesToMove, resolveFolder, sameName, totalSize } from '../lib/library.ts'
 import classes from './FileModals.module.css'
 import { MediaChips, MediaDetailsGrid } from './MediaDetails.tsx'
 import { fileExtension, hasSourceLink } from './Tile.tsx'
@@ -162,30 +171,172 @@ export function RenameModal({ file, onClose }: ModalProps) {
   )
 }
 
-export function DeleteModal({ file, onClose }: ModalProps) {
-  const remove = useDeleteFile()
+interface BulkModalProps {
+  files: readonly LibraryFile[]
+  onClose: () => void
+  /** Every file was handled; `folder` is where a move put them. */
+  onSuccess: (count: number, folder: string | null) => void
+  /** Some of several files failed; they stay selected. */
+  onPartialFailure: (files: LibraryFile[]) => void
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
+function listOf(parts: string[]): string {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
+
+/** Where the files come from: “Blender” (2) and no folder (1). */
+function sourceSummary(files: readonly LibraryFile[]): string {
+  if (files.length === 1) {
+    const [file] = files as [LibraryFile]
+    return `“${file.baseName}” is ${file.folder === null ? 'outside any folder' : `in “${file.folder}”`}.`
+  }
+  const counts = new Map<string | null, number>()
+  for (const file of files) counts.set(file.folder, (counts.get(file.folder) ?? 0) + 1)
+  if (counts.size === 1) {
+    const [folder] = counts.keys()
+    return `All ${files.length} are ${folder === null ? 'outside any folder' : `in “${folder}”`}.`
+  }
+  const parts = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([folder, count]) => `${folder === null ? 'no folder' : `“${folder}”`} (${count})`)
+  return `From ${listOf(parts)}.`
+}
+
+function FileList({ files }: { files: readonly { file: LibraryFile; reason?: string }[] }) {
   return (
-    <Modal opened onClose={onClose} title="Delete file?" centered>
+    <ul className={classes.files}>
+      {files.map(({ file, reason }) => (
+        <li key={`${file.folder}\n${file.name}`}>
+          <span className={classes.fileName}>
+            {file.folder !== null && <span className={classes.filePrefix}>{file.folder} / </span>}
+            {file.name}
+            {reason && <span className={classes.reason}>{reason}</span>}
+          </span>
+          <span className={classes.fileSize}>{formatBytes(file.size)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** What a bulk action couldn't do, listed with the server's reason per file. */
+function FailureSummary({
+  done,
+  failed,
+  outcome,
+}: {
+  done: number
+  failed: readonly BulkFailure[]
+  outcome: string
+}) {
+  const one = failed.length === 1
+  return (
+    <>
+      <Alert color="red" variant="light" icon={<IconAlertCircle size={18} />}>
+        {`${plural(done, 'file was', 'files were')} ${outcome}. ${
+          one ? 'This one wasn’t, and it stays' : `These ${failed.length} weren’t, and they stay`
+        } selected:`}
+      </Alert>
+      <FileList files={failed.map(({ file, message }) => ({ file, reason: message }))} />
+    </>
+  )
+}
+
+/** A button label that counts through a bulk action while it runs. */
+function Progress({ verb, finished, total }: { verb: string; finished: number; total: number }) {
+  return (
+    <>
+      <Loader size={14} color="gray.7" mr={8} />
+      {`${verb} ${finished} of ${total}…`}
+    </>
+  )
+}
+
+export function DeleteModal({ files, onClose, onSuccess, onPartialFailure }: BulkModalProps) {
+  const remove = useDeleteFiles()
+  const [progress, setProgress] = useState(0)
+  const [result, setResult] = useState<{ done: number; failed: BulkFailure[] } | null>(null)
+  const single = files.length === 1
+  const busy = remove.isPending
+
+  function submit() {
+    setProgress(0)
+    setResult(null)
+    remove.mutate(
+      { files, onProgress: setProgress },
+      {
+        onSuccess: (outcome) => {
+          if (outcome.failed.length === 0) {
+            onSuccess(outcome.done, null)
+            onClose()
+            return
+          }
+          if (!single) onPartialFailure(outcome.failed.map(({ file }) => file))
+          setResult(outcome)
+        },
+      },
+    )
+  }
+
+  if (result && !single) {
+    return (
+      <Modal
+        opened
+        onClose={onClose}
+        title={`Deleted ${result.done} of ${files.length} files`}
+        centered
+      >
+        <Stack gap="md">
+          <FailureSummary done={result.done} failed={result.failed} outcome="deleted" />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              Close
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    )
+  }
+
+  const [first] = files as [LibraryFile]
+  return (
+    <Modal
+      opened
+      onClose={busy ? () => {} : onClose}
+      title={single ? 'Delete file?' : `Delete ${files.length} files?`}
+      centered
+    >
       <Stack gap="md">
         <Text>
-          “{file.name}” ({formatBytes(file.size)}) will be permanently deleted from the download
-          folder. Other apps using the share, like Plex, will lose it too. This can't be undone.
+          {single
+            ? `“${first.name}” (${formatBytes(first.size)}) will be permanently deleted from the download folder. Other apps using the share, like Plex, will lose it too. This can't be undone.`
+            : `These ${files.length} files (${formatBytes(totalSize(files))}) will be permanently deleted from the download folder. Other apps using the share, like Plex, will lose them too. This can't be undone.`}
         </Text>
-        {remove.error && (
+        {!single && <FileList files={files.map((file) => ({ file }))} />}
+        {single && result && (
           <Text c="red.9" fz="sm">
-            {remove.error.message}
+            {result.failed[0]?.message}
           </Text>
         )}
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             color="red.9"
-            loading={remove.isPending}
-            onClick={() => remove.mutate(file, { onSuccess: onClose })}
+            onClick={submit}
+            loading={busy && single}
+            disabled={busy && !single}
           >
-            Delete
+            {busy && !single ? (
+              <Progress verb="Deleting" finished={progress} total={files.length} />
+            ) : single ? (
+              'Delete'
+            ) : (
+              `Delete ${files.length} files`
+            )}
           </Button>
         </Group>
       </Stack>
@@ -193,39 +344,144 @@ export function DeleteModal({ file, onClose }: ModalProps) {
   )
 }
 
-/** Moves a file to another folder; a new name creates the folder, an empty one means no folder. */
-export function MoveModal({ file, onClose }: ModalProps) {
-  const [folder, setFolder] = useState(file.folder ?? '')
-  const move = useMoveFile()
+/** Moves files to another folder; a new name creates the folder, an empty one means no folder. */
+export function MoveModal({
+  files: initial,
+  onClose,
+  onSuccess,
+  onPartialFailure,
+}: BulkModalProps) {
+  const [files, setFiles] = useState(initial)
+  const shared = new Set(initial.map((file) => file.folder))
+  const [folder, setFolder] = useState(shared.size === 1 ? (initial[0]?.folder ?? '') : '')
+  const [progress, setProgress] = useState(0)
+  const [result, setResult] = useState<{
+    done: number
+    failed: BulkFailure[]
+    folder: string | null
+  } | null>(null)
+  const folderNames = useFolders().data?.folders.map((each) => each.name) ?? []
+  const move = useMoveFiles()
+  const busy = move.isPending
+  const single = files.length === 1
   const target = folder.trim() === '' ? null : folder.trim()
+  const resolved = resolveFolder(target, folderNames)
+  const moving = filesToMove(files, target, folderNames)
+  const staying = files.length - moving.length
+  const isNew = target !== null && !folderNames.some((name) => sameName(name, target))
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    move.mutate({ file, folder: target }, { onSuccess: onClose })
+    setProgress(0)
+    setResult(null)
+    move.mutate(
+      { files: moving, folder: target, onProgress: setProgress },
+      {
+        onSuccess: (outcome) => {
+          if (outcome.failed.length === 0) {
+            onSuccess(outcome.done, resolved)
+            onClose()
+            return
+          }
+          if (!single) onPartialFailure(outcome.failed.map(({ file }) => file))
+          setResult({ ...outcome, folder: resolved })
+        },
+      },
+    )
   }
 
-  return (
-    <Modal opened onClose={onClose} title="Move to folder" centered>
-      <form onSubmit={submit}>
+  if (result && !single) {
+    const failedFiles = result.failed.map(({ file }) => file)
+    return (
+      <Modal
+        opened
+        onClose={onClose}
+        title={`Moved ${result.done} of ${result.done + result.failed.length} files`}
+        centered
+      >
         <Stack gap="md">
-          <Text fz="sm" c="gray.7">
-            “{file.baseName}” is{' '}
-            {file.folder === null ? 'outside any folder' : `in “${file.folder}”`}.
-          </Text>
-          <FolderInput
-            label="Folder"
-            description="Pick a folder or type a new name. Leave it empty to move the file out of any folder."
-            value={folder}
-            onChange={setFolder}
-            error={move.error?.message}
-            autoFocus
+          <FailureSummary
+            done={result.done}
+            failed={result.failed}
+            outcome={
+              result.folder === null ? 'moved out of any folder' : `moved to “${result.folder}”`
+            }
           />
           <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={onClose}>
+              Close
+            </Button>
+            <Button
+              leftSection={<IconFolderSymlink size={16} />}
+              onClick={() => {
+                setFiles(failedFiles)
+                setFolder('')
+                setResult(null)
+              }}
+            >
+              Pick another folder
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    )
+  }
+
+  const where =
+    resolved === null
+      ? 'out of any folder'
+      : isNew
+        ? `to the new folder “${resolved}”`
+        : `to “${resolved}”`
+  const consequence =
+    moving.length === 0
+      ? `${single ? 'The file is' : `All ${files.length} are`} already ${
+          resolved === null ? 'outside any folder' : `in “${resolved}”`
+        }.`
+      : `${plural(moving.length, 'file', 'files')} will move ${where}.${
+          staying > 0
+            ? ` ${staying} ${staying === 1 ? 'is' : 'are'} already there and stay put.`
+            : ''
+        }`
+
+  return (
+    <Modal
+      opened
+      onClose={busy ? () => {} : onClose}
+      title={single ? 'Move to folder' : `Move ${files.length} files`}
+      centered
+    >
+      <form onSubmit={submit}>
+        <Stack gap="md">
+          <Text fz="sm" c="gray.7">
+            {sourceSummary(files)}
+          </Text>
+          <FolderInput
+            label="Folder"
+            description={`Pick a folder or type a new name. Leave it empty to move the ${single ? 'file' : 'files'} out of any folder.`}
+            value={folder}
+            onChange={setFolder}
+            error={single ? result?.failed[0]?.message : undefined}
+            autoFocus
+            disabled={busy}
+          />
+          {!single && <div className={classes.consequence}>{consequence}</div>}
+          <Group justify="flex-end" gap="xs">
+            <Button variant="default" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
-            <Button type="submit" loading={move.isPending} disabled={target === file.folder}>
-              Move
+            <Button
+              type="submit"
+              loading={busy && single}
+              disabled={moving.length === 0 || (busy && !single)}
+            >
+              {busy && !single ? (
+                <Progress verb="Moving" finished={progress} total={moving.length} />
+              ) : moving.length > 1 ? (
+                `Move ${moving.length} files`
+              ) : (
+                'Move'
+              )}
             </Button>
           </Group>
         </Stack>

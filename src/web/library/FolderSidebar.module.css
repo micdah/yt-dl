@@ -96,3 +96,30 @@
     opacity: 0;
   }
 }
+
+.heading[data-dragging] {
+  color: var(--mantine-color-blue-9);
+}
+
+/* Drop targets while files are dragged (ADR 0015). */
+.row[data-drop="allowed"] {
+  outline: 1px dashed var(--mantine-color-blue-6);
+  outline-offset: -1px;
+}
+
+.row[data-drop="blocked"] {
+  opacity: 0.45;
+}
+
+.row[data-over] {
+  background: rgb(34 139 230 / 0.18);
+  outline: 2px solid var(--mantine-color-blue-8);
+  outline-offset: -2px;
+}
+
+.dropLabel {
+  flex: none;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--mantine-color-blue-9);
+}

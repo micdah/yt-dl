@@ -1,0 +1,70 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 6px 4px 4px;
+  background: var(--mantine-color-blue-0);
+  border: 1px solid rgb(34 139 230 / 0.18);
+  border-radius: var(--mantine-radius-md);
+}
+
+.count {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 700;
+  color: var(--mantine-color-blue-9);
+  font-variant-numeric: tabular-nums;
+}
+
+.size {
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-gray-7);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  padding: 2px 8px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-gray-7);
+  background: var(--mantine-color-white);
+  border: 1px solid var(--mantine-color-gray-3);
+  border-radius: 99px;
+}
+
+.chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.allNote {
+  padding: 0 8px;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-gray-7);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* On phones the two actions share a full-width row. */
+.bar[data-compact] {
+  padding: 6px;
+}
+
+.bar[data-compact] .actions {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}

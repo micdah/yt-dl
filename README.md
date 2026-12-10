@@ -82,7 +82,7 @@ Tick the videos you want. The ones you already have are greyed out and skipped, 
 
 ### Your folder as a gallery
 
-Every video in the download folder shows up with a thumbnail, including ones that didn't come from the app. Browse by folder, search, sort, rename, move and delete files, and create, rename or delete folders, all from the browser.
+Every video in the download folder shows up with a thumbnail, including ones that didn't come from the app. Browse by folder, search, sort, rename, move and delete files (several at once, or by dragging them onto a folder), and create, rename or delete folders, all from the browser.
 
 ![Library: a folder column beside a gallery of the download folder with thumbnails, durations, search and sorting](docs/screenshots/library.jpg)
 

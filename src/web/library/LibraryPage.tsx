@@ -14,6 +14,7 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
+import { notifications } from '@mantine/notifications'
 import {
   IconFolder,
   IconFolderOff,
@@ -23,11 +24,14 @@ import {
   IconSearch,
   IconTrash,
 } from '@tabler/icons-react'
-import { useEffect, useMemo, useState } from 'react'
+import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { LibraryFile, LibraryFolder } from '../../shared/api.ts'
-import { useFolders, useLibrary } from '../data/queries.ts'
+import { type BulkFailure, useFolders, useLibrary, useMoveFiles } from '../data/queries.ts'
 import { formatBytes } from '../lib/format.ts'
 import {
+  displayPath,
+  fileKey,
+  filesToMove,
   filterFiles,
   type LibrarySort,
   SORT_OPTIONS,
@@ -39,7 +43,10 @@ import { type FolderView, useFolderView } from '../useRoute.ts'
 import { DeleteModal, MoveModal, PlayerModal, RenameModal } from './FileModals.tsx'
 import { DeleteFolderModal, NewFolderModal, RenameFolderModal } from './FolderModals.tsx'
 import { FolderSidebar } from './FolderSidebar.tsx'
-import { Tile, type TileAction } from './Tile.tsx'
+import classes from './LibraryPage.module.css'
+import { SelectionBar } from './SelectionBar.tsx'
+import { type SelectGesture, Tile, type TileAction } from './Tile.tsx'
+import { useSelection } from './useSelection.ts'
 
 const GRID = {
   display: 'grid',
@@ -52,6 +59,15 @@ const SIDEBAR_WIDTH = 240
 const HIDDEN_KEY = 'yt-dl.library.foldersHidden'
 
 type FolderDialog = { kind: 'new' } | { kind: 'rename' | 'delete'; folder: string } | null
+type BulkDialog = {
+  action: 'move' | 'delete'
+  files: LibraryFile[]
+  /** Opened from the selection bar, so success clears the selection. */
+  fromSelection: boolean
+} | null
+
+/** Drag data for other apps; Firefox only starts a drag that carries some. */
+const DRAG_TYPE = 'application/x-yt-dl-files'
 
 // Remembered per browser; storage can be unavailable (private windows, blocked site data).
 function readHidden(): boolean {
@@ -81,6 +97,69 @@ function viewLabel(view: FolderView): string {
   return view.kind === 'root' ? 'No folder' : view.name
 }
 
+function viewKey(view: FolderView): string {
+  return view.kind === 'folder' ? `folder:${view.name}` : view.kind
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))
+  )
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
+function movedTo(folder: string | null): string {
+  return folder === null ? 'out of any folder' : `to “${folder}”`
+}
+
+function notifyDone(action: 'move' | 'delete', count: number, folder: string | null) {
+  notifications.show({
+    color: 'teal',
+    message:
+      action === 'move'
+        ? `Moved ${plural(count, 'file', 'files')} ${movedTo(folder)}.`
+        : `Deleted ${plural(count, 'file', 'files')}.`,
+  })
+}
+
+/** A drop shows its outcome in a notification, since it has no dialog to report in. */
+function notifyDropFailure(
+  done: number,
+  failed: readonly BulkFailure[],
+  folder: string | null,
+  stillSelected: boolean,
+) {
+  const one = failed.length === 1
+  const reasons = new Set(failed.map((failure) => failure.message))
+  const reason = reasons.size === 1 ? ` ${failed[0]?.message}` : ''
+  const selected = stillSelected ? ` ${one ? 'It stays' : 'They stay'} selected.` : ''
+  notifications.show({
+    color: 'red',
+    autoClose: 10_000,
+    message: `Moved ${done} of ${plural(done + failed.length, 'file', 'files')} ${movedTo(folder)}. ${
+      one ? '1 wasn’t moved.' : `${failed.length} weren’t moved.`
+    }${reason}${selected}`,
+  })
+}
+
+/** The drag image: up to three stacked thumbnails and a count. */
+function paintDragImage(element: HTMLElement, files: readonly LibraryFile[]) {
+  const cards = files.slice(0, 3).map((file, index) => {
+    const image = document.createElement('img')
+    image.src = file.thumbnailUrl
+    image.alt = ''
+    image.className = classes.ghostCard ?? ''
+    image.dataset.layer = String(index)
+    return image
+  })
+  const badge = document.createElement('span')
+  badge.className = classes.ghostCount ?? ''
+  badge.textContent = plural(files.length, 'file', 'files')
+  element.replaceChildren(...cards, badge)
+}
+
 export function LibraryPage() {
   const { data, error, isFetching, refetch } = useLibrary()
   const foldersQuery = useFolders()
@@ -91,8 +170,19 @@ export function LibraryPage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<LibrarySort>('name-asc')
-  const [open, setOpen] = useState<{ action: TileAction; file: LibraryFile } | null>(null)
+  const [open, setOpen] = useState<{ action: 'play' | 'rename'; file: LibraryFile } | null>(null)
+  const [bulk, setBulk] = useState<BulkDialog>(null)
   const [folderDialog, setFolderDialog] = useState<FolderDialog>(null)
+  // Drag-and-drop and Shift's range preview need a mouse or trackpad. `any-hover` also finds one
+  // on touch-first devices, like an iPad with a Magic Keyboard, whose `hover` reports touch.
+  const hasPointer = useMediaQuery('(any-hover: hover)', true)
+  const [dragged, setDragged] = useState<LibraryFile[] | null>(null)
+  const ghost = useRef<HTMLDivElement>(null)
+  const hovered = useRef<LibraryFile | null>(null)
+  const shiftDown = useRef(false)
+  const [rangeEnd, setRangeEnd] = useState<LibraryFile | null>(null)
+  const moveFiles = useMoveFiles()
+  const filterInput = useRef<HTMLInputElement>(null)
 
   const folders = useMemo(() => {
     const byName = new Map((foldersQuery.data?.folders ?? []).map((f) => [f.name, f]))
@@ -121,6 +211,140 @@ export function LibraryPage() {
   }, [data, view, query, sort])
   const filtering = query !== '' || view.kind !== 'all'
   const close = () => setOpen(null)
+  const folderNames = useMemo(() => folders.map((folder) => folder.name), [folders])
+
+  const selection = useSelection(files)
+  const selecting = selection.files.length > 0
+  // Switching folders starts a fresh selection, so actions only touch files in view.
+  const [selectedView, setSelectedView] = useState(viewKey(view))
+  if (selectedView !== viewKey(view)) {
+    setSelectedView(viewKey(view))
+    selection.clear()
+  }
+  const range = useMemo(() => {
+    if (!rangeEnd || !selecting) return null
+    return {
+      keys: new Set(selection.rangeKeys(rangeEnd)),
+      mode: selection.has(rangeEnd) ? ('remove' as const) : ('add' as const),
+    }
+  }, [rangeEnd, selecting, selection])
+
+  const dialogOpen =
+    open !== null || bulk !== null || folderDialog !== null || (!wide && drawerOpen)
+  useEffect(() => {
+    function keyDown(event: KeyboardEvent) {
+      if (event.key === 'Shift') {
+        shiftDown.current = true
+        setRangeEnd(hovered.current)
+      }
+      // Menus close on Escape without stopping it, and their items take Delete as typing would.
+      const inMenu = event.target instanceof Element && event.target.closest('[role="menu"]')
+      if (dialogOpen || inMenu || event.defaultPrevented || isTyping(event.target)) return
+      if (event.key === 'Escape' && selecting) {
+        selection.clear()
+      } else if (event.key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        selection.selectAll()
+      } else if ((event.key === 'Delete' || event.key === 'Backspace') && selecting) {
+        event.preventDefault()
+        setBulk({ action: 'delete', files: selection.files, fromSelection: true })
+      }
+    }
+    function shiftUp(event: KeyboardEvent) {
+      if (event.key !== 'Shift') return
+      shiftDown.current = false
+      setRangeEnd(null)
+    }
+    function blur() {
+      shiftDown.current = false
+      setRangeEnd(null)
+    }
+    window.addEventListener('keydown', keyDown)
+    window.addEventListener('keyup', shiftUp)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', keyDown)
+      window.removeEventListener('keyup', shiftUp)
+      window.removeEventListener('blur', blur)
+    }
+  }, [dialogOpen, selecting, selection])
+
+  // No pointer goes down during a native drag, so the next one means any drag is over.
+  const dragging = dragged !== null
+  useEffect(() => {
+    if (!dragging) return
+    const end = () => setDragged(null)
+    window.addEventListener('pointerdown', end, true)
+    return () => window.removeEventListener('pointerdown', end, true)
+  }, [dragging])
+
+  // The bar that held focus is gone once the selection clears, so focus moves to the toolbar.
+  // A count rather than a flag, since a refetch may already have emptied the selection.
+  const [refocusRequests, setRefocusRequests] = useState(0)
+  const refocusHandled = useRef(0)
+  function clearAndRefocus() {
+    selection.clear()
+    setRefocusRequests((count) => count + 1)
+  }
+  useEffect(() => {
+    if (selecting || refocusHandled.current === refocusRequests) return
+    refocusHandled.current = refocusRequests
+    filterInput.current?.focus()
+  }, [selecting, refocusRequests])
+
+  function selectFile(file: LibraryFile, gesture: SelectGesture) {
+    if (gesture === 'range') selection.selectRange(file)
+    else selection.toggle(file)
+  }
+
+  function hover(file: LibraryFile | null) {
+    hovered.current = file
+    if (shiftDown.current) setRangeEnd(file)
+  }
+
+  function tileAction(action: TileAction, file: LibraryFile) {
+    if (action === 'move' || action === 'delete') {
+      setBulk({ action, files: [file], fromSelection: false })
+    } else {
+      setOpen({ action, file })
+    }
+  }
+
+  function dragStart(file: LibraryFile, event: DragEvent) {
+    // A selected card carries the whole selection; any other card only itself.
+    const carried = selection.has(file) ? selection.files : [file]
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData(DRAG_TYPE, carried.map(displayPath).join('\n'))
+    if (ghost.current) {
+      paintDragImage(ghost.current, carried)
+      event.dataTransfer.setDragImage(ghost.current, 24, 40)
+    }
+    setDragged(carried)
+    // A card a refetch removes mid-drag gets its dragend while detached, where React never sees it.
+    event.currentTarget.addEventListener('dragend', () => setDragged(null), { once: true })
+  }
+
+  function dropFiles(folder: string | null) {
+    const moving = filesToMove(dragged ?? [], folder, folderNames)
+    const wasSelected = moving.some((file) => selection.has(file))
+    setDragged(null)
+    if (moving.length === 0) return
+    moveFiles.mutate(
+      { files: moving, folder },
+      {
+        onSuccess: ({ done, failed }) => {
+          if (failed.length === 0) {
+            if (wasSelected) selection.clear()
+            notifyDone('move', done, folder)
+            return
+          }
+          // A card dragged on its own leaves the selection as it was.
+          if (wasSelected) selection.replace(failed.map(({ file }) => file))
+          notifyDropFailure(done, failed, folder, wasSelected)
+        },
+      },
+    )
+  }
   const setHidden = (next: boolean) => {
     setHiddenState(next)
     writeHidden(next)
@@ -144,6 +368,8 @@ export function LibraryPage() {
       onDelete={(folder) => setFolderDialog({ kind: 'delete', folder })}
       onCollapse={inDrawer ? undefined : () => setHidden(true)}
       onClose={inDrawer ? () => setDrawerOpen(false) : undefined}
+      dragging={inDrawer ? null : dragged}
+      onDropFiles={inDrawer ? undefined : dropFiles}
     />
   )
 
@@ -177,61 +403,82 @@ export function LibraryPage() {
       )}
 
       <Stack gap="md" miw={0}>
-        <Group gap="xs" wrap="wrap">
-          {!sidebarInline && (
-            <Tooltip label="Show folders" disabled={!wide}>
-              <Button
-                variant="default"
-                leftSection={
-                  wide ? <IconLayoutSidebarLeftExpand size={18} /> : <ViewIcon size={18} />
-                }
-                onClick={() => (wide ? setHidden(false) : setDrawerOpen(true))}
-                aria-label={`Folders: ${viewLabel(view)}`}
-                justify={wide ? undefined : 'flex-start'}
-                styles={{ label: { overflow: 'hidden', textOverflow: 'ellipsis' } }}
-                style={{ flex: wide ? 'none' : '1 1 100%', maxWidth: wide ? 220 : undefined }}
-              >
-                {viewLabel(view)}
-              </Button>
-            </Tooltip>
-          )}
-          <TextInput
-            aria-label="Filter by file name"
-            placeholder="Filter by file name"
-            leftSection={<IconSearch size={16} />}
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            rightSectionPointerEvents="all"
-            rightSection={
-              query && <CloseButton aria-label="Clear filter" onClick={() => setQuery('')} />
-            }
-            style={{ flex: '1 1 150px', maxWidth: 400 }}
-          />
-          <NativeSelect
-            aria-label="Sort"
-            data={SORT_OPTIONS}
-            value={sort}
-            onChange={(event) => setSort(event.currentTarget.value as LibrarySort)}
-          />
-          <ActionIcon
-            variant="default"
-            size="input-sm"
-            aria-label="Rescan download folder"
-            loading={isFetching}
-            onClick={() => {
-              void refetch()
-              void foldersQuery.refetch()
-            }}
-          >
-            <IconRefresh size={18} />
-          </ActionIcon>
-          <Box style={{ flex: 1 }} />
-          {data && (
-            <Text fz="sm" c="gray.7">
-              {`${filtering ? `${files.length} of ${allFiles.length}` : allFiles.length} files · ${formatBytes(totalSize(files))}`}
-            </Text>
-          )}
-        </Group>
+        {selecting ? (
+          <div className={classes.barSlot}>
+            <SelectionBar
+              count={selection.files.length}
+              size={totalSize(selection.files)}
+              shown={files.length}
+              query={query}
+              compact={!wide}
+              onClear={clearAndRefocus}
+              onSelectAll={selection.selectAll}
+              onMove={() =>
+                setBulk({ action: 'move', files: selection.files, fromSelection: true })
+              }
+              onDelete={() =>
+                setBulk({ action: 'delete', files: selection.files, fromSelection: true })
+              }
+            />
+          </div>
+        ) : (
+          <Group gap="xs" wrap="wrap">
+            {!sidebarInline && (
+              <Tooltip label="Show folders" disabled={!wide}>
+                <Button
+                  variant="default"
+                  leftSection={
+                    wide ? <IconLayoutSidebarLeftExpand size={18} /> : <ViewIcon size={18} />
+                  }
+                  onClick={() => (wide ? setHidden(false) : setDrawerOpen(true))}
+                  aria-label={`Folders: ${viewLabel(view)}`}
+                  justify={wide ? undefined : 'flex-start'}
+                  styles={{ label: { overflow: 'hidden', textOverflow: 'ellipsis' } }}
+                  style={{ flex: wide ? 'none' : '1 1 100%', maxWidth: wide ? 220 : undefined }}
+                >
+                  {viewLabel(view)}
+                </Button>
+              </Tooltip>
+            )}
+            <TextInput
+              ref={filterInput}
+              aria-label="Filter by file name"
+              placeholder="Filter by file name"
+              leftSection={<IconSearch size={16} />}
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              rightSectionPointerEvents="all"
+              rightSection={
+                query && <CloseButton aria-label="Clear filter" onClick={() => setQuery('')} />
+              }
+              style={{ flex: '1 1 150px', maxWidth: 400 }}
+            />
+            <NativeSelect
+              aria-label="Sort"
+              data={SORT_OPTIONS}
+              value={sort}
+              onChange={(event) => setSort(event.currentTarget.value as LibrarySort)}
+            />
+            <ActionIcon
+              variant="default"
+              size="input-sm"
+              aria-label="Rescan download folder"
+              loading={isFetching}
+              onClick={() => {
+                void refetch()
+                void foldersQuery.refetch()
+              }}
+            >
+              <IconRefresh size={18} />
+            </ActionIcon>
+            <Box style={{ flex: 1 }} />
+            {data && (
+              <Text fz="sm" c="gray.7">
+                {`${filtering ? `${files.length} of ${allFiles.length}` : allFiles.length} files · ${formatBytes(totalSize(files))}`}
+              </Text>
+            )}
+          </Group>
+        )}
 
         {error && (
           <Text c="red.9" fz="sm">
@@ -257,7 +504,9 @@ export function LibraryPage() {
                 ? `No files match “${query}”.`
                 : current
                   ? current.empty
-                    ? `“${current.name}” is empty. Use Move to folder… in a file’s menu to put files here.`
+                    ? `“${current.name}” is empty. Move files here with Move to…${
+                        sidebarInline && hasPointer ? ', or by dragging them onto the folder' : ''
+                      }.`
                     : `No media files in “${current.name}”.`
                   : view.kind === 'root'
                     ? 'Every file is in a folder.'
@@ -281,7 +530,17 @@ export function LibraryPage() {
               key={`${file.folder}\n${file.name}\n${file.thumbnailUrl}`}
               file={file}
               showFolder={view.kind === 'all'}
-              onAction={(action) => setOpen({ action, file })}
+              selecting={selecting}
+              selected={selection.has(file)}
+              preview={range?.keys.has(fileKey(file)) ? range.mode : undefined}
+              dragged={dragged?.includes(file)}
+              // One drop at a time, so each reports its own outcome.
+              draggable={sidebarInline && hasPointer && !moveFiles.isPending}
+              onAction={tileAction}
+              onSelect={selectFile}
+              onHover={hasPointer ? hover : undefined}
+              onDragStart={dragStart}
+              onDragEnd={() => setDragged(null)}
             />
           ))}
         </div>
@@ -309,8 +568,29 @@ export function LibraryPage() {
         />
       )}
       {open?.action === 'rename' && <RenameModal file={open.file} onClose={close} />}
-      {open?.action === 'move' && <MoveModal file={open.file} onClose={close} />}
-      {open?.action === 'delete' && <DeleteModal file={open.file} onClose={close} />}
+      {bulk?.action === 'move' && (
+        <MoveModal
+          files={bulk.files}
+          onClose={() => setBulk(null)}
+          onSuccess={(count, folder) => {
+            if (bulk.fromSelection) clearAndRefocus()
+            notifyDone('move', count, folder)
+          }}
+          onPartialFailure={selection.replace}
+        />
+      )}
+      {bulk?.action === 'delete' && (
+        <DeleteModal
+          files={bulk.files}
+          onClose={() => setBulk(null)}
+          onSuccess={(count) => {
+            if (bulk.fromSelection) clearAndRefocus()
+            notifyDone('delete', count, null)
+          }}
+          onPartialFailure={selection.replace}
+        />
+      )}
+      <div ref={ghost} className={classes.ghost} aria-hidden />
       {folderDialog?.kind === 'new' && (
         <NewFolderModal
           onClose={() => setFolderDialog(null)}
