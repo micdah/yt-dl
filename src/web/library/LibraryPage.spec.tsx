@@ -192,7 +192,7 @@ describe('LibraryPage', () => {
       expect(row(/^All folders/)).toHaveAttribute('aria-current', 'true')
     })
 
-    it('shows each card’s folder under its title in All folders only', async () => {
+    it('shows each card’s folder on its thumbnail in All folders only', async () => {
       const { user } = await setup()
       const sintel = () => screen.getByRole('article', { name: SINTEL })
       expect(within(sintel()).getByText('Blender')).toBeInTheDocument()
@@ -558,6 +558,20 @@ describe('LibraryPage', () => {
       expect(await screen.findByText('Moved 1 file to “Shorts”.')).toBeInTheDocument()
       expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull()
       expect(screen.getByLabelText('Filter by file name')).toHaveFocus()
+    })
+
+    it('drags with a trackpad but not with a finger on a device that has both', async () => {
+      await setup()
+      touch(card(SINTEL), 'pointerdown')
+      touch(card(SINTEL), 'pointerup')
+      expect(fireEvent.dragStart(tile(SINTEL), { dataTransfer: dataTransfer() })).toBe(false)
+      expect(screen.queryByText('Drop on a folder')).toBeNull()
+
+      const mouse = new Event('pointerdown', { bubbles: true })
+      Object.assign(mouse, { pointerType: 'mouse' })
+      fireEvent(card(SINTEL), mouse)
+      fireEvent.dragStart(tile(SINTEL), { dataTransfer: dataTransfer() })
+      expect(await screen.findByText('Drop on a folder')).toBeInTheDocument()
     })
 
     it('doesn’t offer dragging without a mouse', async () => {

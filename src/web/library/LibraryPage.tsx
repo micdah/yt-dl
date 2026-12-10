@@ -173,8 +173,9 @@ export function LibraryPage() {
   const [open, setOpen] = useState<{ action: 'play' | 'rename'; file: LibraryFile } | null>(null)
   const [bulk, setBulk] = useState<BulkDialog>(null)
   const [folderDialog, setFolderDialog] = useState<FolderDialog>(null)
-  // Drag-and-drop and Shift's range preview need a mouse; touch selects by long-press instead.
-  const canHover = useMediaQuery('(hover: hover)', true)
+  // Drag-and-drop and Shift's range preview need a mouse or trackpad. `any-hover` also finds one
+  // on touch-first devices, like an iPad with a Magic Keyboard, whose `hover` reports touch.
+  const hasPointer = useMediaQuery('(any-hover: hover)', true)
   const [dragged, setDragged] = useState<LibraryFile[] | null>(null)
   const ghost = useRef<HTMLDivElement>(null)
   const hovered = useRef<LibraryFile | null>(null)
@@ -504,7 +505,7 @@ export function LibraryPage() {
                 : current
                   ? current.empty
                     ? `“${current.name}” is empty. Move files here with Move to…${
-                        sidebarInline && canHover ? ', or by dragging them onto the folder' : ''
+                        sidebarInline && hasPointer ? ', or by dragging them onto the folder' : ''
                       }.`
                     : `No media files in “${current.name}”.`
                   : view.kind === 'root'
@@ -534,10 +535,10 @@ export function LibraryPage() {
               preview={range?.keys.has(fileKey(file)) ? range.mode : undefined}
               dragged={dragged?.includes(file)}
               // One drop at a time, so each reports its own outcome.
-              draggable={sidebarInline && canHover && !moveFiles.isPending}
+              draggable={sidebarInline && hasPointer && !moveFiles.isPending}
               onAction={tileAction}
               onSelect={selectFile}
-              onHover={canHover ? hover : undefined}
+              onHover={hasPointer ? hover : undefined}
               onDragStart={dragStart}
               onDragEnd={() => setDragged(null)}
             />

@@ -48,7 +48,7 @@ function fileMeta(file: LibraryFile): string {
 
 export interface TileProps {
   file: LibraryFile
-  /** Shows the file's folder under its title, as YouTube shows a channel (ADR 0015). */
+  /** Shows the file's folder on its thumbnail (ADR 0015). */
   showFolder?: boolean
   /** Something is selected, so a click selects instead of playing. */
   selecting?: boolean
@@ -83,6 +83,7 @@ export function Tile({
   const [thumbnailFailed, setThumbnailFailed] = useState(false)
   const press = useRef<{ x: number; y: number; timer: number } | null>(null)
   const pressedLong = useRef(false)
+  const lastPointer = useRef('')
   const checkbox = useRef<HTMLButtonElement>(null)
   const PlaceholderIcon = file.kind === 'audio' ? IconMusic : IconPhotoOff
   const video = summaryVideo(file)
@@ -95,6 +96,7 @@ export function Tile({
   // Touch has no hover or modifier keys: a long-press starts selecting, then selects ranges.
   function pointerDown(event: PointerEvent) {
     pressedLong.current = false
+    lastPointer.current = event.pointerType
     if (event.pointerType !== 'touch') return
     if ((event.target as Element).closest(`.${classes.menu}, .${classes.check}`)) return
     cancelPress()
@@ -114,6 +116,15 @@ export function Tile({
     ) {
       cancelPress()
     }
+  }
+
+  // On a device with touch and a trackpad, a finger's long-press selects, so only the trackpad drags.
+  function dragStart(event: DragEvent) {
+    if (lastPointer.current === 'touch') {
+      event.preventDefault()
+      return
+    }
+    onDragStart?.(file, event)
   }
 
   function cardClick(event: MouseEvent) {
@@ -138,7 +149,7 @@ export function Tile({
       data-preview={preview}
       data-dragged={dragged || undefined}
       draggable={draggable}
-      onDragStart={draggable ? (event) => onDragStart?.(file, event) : undefined}
+      onDragStart={draggable ? dragStart : undefined}
       onDragEnd={draggable ? onDragEnd : undefined}
       onMouseEnter={() => onHover?.(file)}
       onMouseLeave={() => onHover?.(null)}
@@ -167,6 +178,12 @@ export function Tile({
         )}
         <div className={classes.scrim} />
         <div className={classes.topScrim} />
+        {showFolder && file.folder !== null && (
+          <span className={classes.folder}>
+            <IconFolder size={13} aria-hidden />
+            <span>{file.folder}</span>
+          </span>
+        )}
         <div className={classes.details}>
           <span className={classes.meta}>{fileMeta(file)}</span>
           <span className={classes.badges}>
@@ -182,12 +199,6 @@ export function Tile({
         </div>
       </div>
       <div className={classes.title}>{file.baseName}</div>
-      {showFolder && file.folder !== null && (
-        <div className={classes.folder}>
-          <IconFolder size={14} aria-hidden />
-          <span>{file.folder}</span>
-        </div>
-      )}
       <button
         type="button"
         className={classes.play}

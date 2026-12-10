@@ -183,21 +183,39 @@
   opacity: 0.4;
 }
 
-/* Touch screens start selecting with a long-press, so the checkbox only shows while selecting. */
-@media (hover: none) {
+/* Without a mouse or trackpad, a long-press starts selecting, so the checkbox only shows while
+   selecting. */
+@media (any-hover: none) {
   .tile:not([data-selecting]) .check {
     display: none;
   }
 }
 
+/* Touch first, with a trackpad or mouse too (an iPad with a keyboard): the checkbox shows on
+   hover, while details and menu stay visible for touch. Hidden, it can't catch a tap. */
+@media (hover: none) and (any-hover: hover) {
+  .tile:not(:hover, :focus-within, [data-selecting]) .check {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .tile:hover .topScrim,
+  .tile:focus-within .topScrim {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .frame {
+  .frame,
+  .folder {
     transition: none;
   }
 }
 
+/* Always two lines tall, so a one-line title doesn't make a shorter card. */
 .title {
   margin-top: 8px;
+  min-height: calc(2 * 1.35em);
   font-size: var(--mantine-font-size-sm);
   font-weight: 600;
   line-height: 1.35;
@@ -252,21 +270,45 @@
   }
 }
 
-/* The folder line under the title, like a channel name on YouTube. */
+/* The folder pill sits top left on the thumbnail, beside the checkbox whenever that shows, and
+   leaves room for the menu on the right. */
 .folder {
-  position: relative;
-  margin-top: 2px;
-  display: flex;
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  max-width: calc(100% - 70px);
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
   pointer-events: none;
-  font-size: var(--mantine-font-size-xs);
-  color: var(--mantine-color-gray-7);
+  transition:
+    left 150ms,
+    max-width 150ms;
 }
 
 .folder span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* While selecting the menu is hidden, so the pill can run to the right edge. */
+.tile[data-selecting] .folder {
+  left: 48px;
+  max-width: calc(100% - 62px);
+}
+
+@media (any-hover: hover) {
+  .tile:is(:hover, :focus-within):not([data-selecting]) .folder {
+    left: 48px;
+    max-width: calc(100% - 104px);
+  }
 }
