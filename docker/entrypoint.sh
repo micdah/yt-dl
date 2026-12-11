@@ -24,6 +24,39 @@ require_umask() {
   fi
 }
 
+# Fills an unset PUID or PGID from the owner of /downloads, so the app writes as whoever owns
+# the mounted folder. A root-owned folder is refused: Docker creates a missing bind-mount source
+# as root, and the image's own unmounted /downloads is root's too.
+detect_identity() {
+  if [[ -n "$PUID" ]]; then
+    require_number PUID "$PUID"
+    IDENTITY_SOURCE="user: PUID"
+  else
+    PUID="$(stat -c %u /downloads)"
+    IDENTITY_SOURCE="user: owner of /downloads"
+    require_not_root "owner" "$PUID"
+  fi
+  if [[ -n "$PGID" ]]; then
+    require_number PGID "$PGID"
+    IDENTITY_SOURCE="$IDENTITY_SOURCE, group: PGID"
+  else
+    PGID="$(stat -c %g /downloads)"
+    IDENTITY_SOURCE="$IDENTITY_SOURCE, group: group of /downloads"
+    require_not_root "group" "$PGID"
+  fi
+}
+
+# Stops with a fix-it message when a detected id is root's. Explicit PUID/PGID=0 never get here.
+# Rootless Docker/Podman and Docker Desktop show the host user's folder as root's, hence the hint.
+require_not_root() {
+  local which="$1"
+  local detected="$2"
+  if [[ "$detected" == "0" ]]; then
+    echo "entrypoint: /downloads belongs to root (its $which is 0). Mount your video folder at /downloads and make it owned by your user (chown), or set PUID and PGID. With rootless Docker, Podman or Docker Desktop, where root in the container is your own user, set PUID=0 and PGID=0." >&2
+    exit 1
+  fi
+}
+
 # The runtime user owns /config. Only entries with the wrong owner are changed, so a large
 # thumbnail cache doesn't slow every start. /downloads is user data and is never chowned.
 prepare_config_dir() {
@@ -57,8 +90,11 @@ main() {
     exec "${command[@]}"
   fi
 
-  require_number PUID "$PUID"
-  require_number PGID "$PGID"
+  PUID="${PUID:-}"
+  PGID="${PGID:-}"
+  detect_identity
+  # Shows in docker logs, so a wrong owner is easy to spot.
+  echo "entrypoint: running as $PUID:$PGID ($IDENTITY_SOURCE)" >&2
   prepare_config_dir
   start_as_runtime_user "${command[@]}"
 }

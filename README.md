@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <b><a href="#why-yt-dl">Features</a> · <a href="#take-the-tour">Tour</a> · <a href="#get-started">Get started</a> · <a href="#configuration">Configuration</a> · <a href="#development">Development</a></b>
+  <b><a href="#why-yt-dl">Features</a> · <a href="#take-the-tour">Tour</a> · <a href="#get-started">Get started</a> · <a href="#configuration">Configuration</a> · <a href="#troubleshooting">Troubleshooting</a> · <a href="#development">Development</a></b>
 </p>
 
 <picture>
@@ -117,9 +117,15 @@ Play any file in the browser or save it to your device. Codec, resolution and fi
 
 ## Get started
 
-You need Docker on a `linux/amd64` host and a folder for your videos.
+You need Docker on a `linux/amd64` host.
 
-1. Save this as `compose.yaml`, with `/path/to/media` pointing at your folder:
+1. Create a folder for your videos as your own user, not with `sudo`. The app runs as the folder's owner, and a folder that Docker has to create for you belongs to root:
+
+   ```sh
+   mkdir -p ~/videos
+   ```
+
+2. Save this as `compose.yaml`, with `/path/to/videos` replaced by your folder's full path (`echo ~/videos` prints it):
 
    ```yaml
    services:
@@ -129,24 +135,43 @@ You need Docker on a `linux/amd64` host and a folder for your videos.
        ports:
          - "8080:8080"
        volumes:
-         - /path/to/media:/downloads
+         - /path/to/videos:/downloads
          - yt-dl-config:/config
 
    volumes:
      yt-dl-config:
    ```
 
-2. Run `docker compose up -d`.
-3. Open `http://<server>:8080` (<http://localhost:8080> on the same machine) and paste a link.
+3. Run `docker compose up -d`.
+4. Run `docker compose logs yt-dl` to check it started. Near the top it names the user it runs as, with your own ids:
 
-New files belong to user and group `1000`. To change that, and for everything else you can set, see [Configuration](#configuration).
+   ```text
+   entrypoint: running as 1000:1000 (user: owner of /downloads, group: group of /downloads)
+   ```
+
+   If it shows an error instead, see [Troubleshooting](#troubleshooting).
+
+5. Open `http://<server>:8080` (<http://localhost:8080> on the same machine) and paste a link.
+
+New files belong to the folder's owner and group. To choose another user, and for everything else you can set, see [Configuration](#configuration).
 
 > [!WARNING]
 > **LAN only.** There is no login. Don't expose it to the internet; put it behind a reverse proxy with authentication if you need remote access.
 
+### Updating
+
+In the folder with `compose.yaml`:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+yt-dlp also updates itself every time the container starts, so `docker compose restart` is enough to pick up a new yt-dlp release.
+
 ## Configuration
 
-The full compose file, with the user and group that new files are written as:
+The full compose file:
 
 ```yaml
 services:
@@ -156,10 +181,11 @@ services:
     ports:
       - "8080:8080"
     environment:
-      PUID: "1000" # files are written as this user…
-      PGID: "1000" # …and group
+      # Optional: who new files belong to. Empty means the owner of /downloads; see User and group.
+      PUID: ${PUID:-}
+      PGID: ${PGID:-}
     volumes:
-      - /path/to/media:/downloads
+      - /path/to/videos:/downloads
       - yt-dl-config:/config
 
 volumes:
@@ -169,27 +195,54 @@ volumes:
 Or with plain Docker:
 
 ```sh
-docker run -d -p 8080:8080 -e PUID=1000 -e PGID=1000 \
-  -v /path/to/media:/downloads -v yt-dl-config:/config ghcr.io/micdah/yt-dl:latest
+docker run -d -p 8080:8080 \
+  -v /path/to/videos:/downloads -v yt-dl-config:/config ghcr.io/micdah/yt-dl:latest
 ```
 
 Images are `linux/amd64`, published by builds of `master`, and tagged `latest` and `<version>` (e.g. `0.1.42`). To build your own, run `docker build -t yt-dl .` in a checkout.
 
+### User and group
+
+The app runs as the owner and group of the folder mounted at `/downloads`, so new videos belong to the same user as the folder. `/config` needs nothing from you: the container gives it to that user on every start.
+
+Set `PUID` and `PGID` when new files should belong to someone else, such as a `media` group that your media server reads from, or when the folder belongs to root and should stay that way. Either can be set alone; the other still comes from the folder. To look up the numbers:
+
+```sh
+id -u alice                  # a user's id
+getent group media           # a group's id, the third field
+stat -c '%u %g' /srv/media   # the owner and group of another folder
+```
+
+Both ways below need the `environment:` lines from the full compose file above in your `compose.yaml`; without them, Compose ignores the values. Then put them in a `.env` file next to `compose.yaml`. Compose reads it on every `up`, so the choice also survives updates:
+
+```sh
+PUID=1000
+PGID=1000
+```
+
+Or pass them for a single start, for example to match another folder:
+
+```sh
+PUID=$(stat -c %u /srv/media) PGID=$(stat -c %g /srv/media) docker compose up -d
+```
+
+A later `docker compose up -d` without them goes back to the folder's owner, so use `.env` for a lasting choice. With plain Docker, add `-e PUID=… -e PGID=…`. `PUID=0` and `PGID=0` run the app as root, and new files then belong to root.
+
 ### Volumes
 
-| Path         | Contents                                                                                                                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/downloads` | Finished downloads and the library. Must be writable by `PUID:PGID`. Work in progress lives in `/downloads/.incomplete/` and is cleared on start.                                                |
-| `/config`    | Database, thumbnail cache, server log (`logs/`), the working yt-dlp binary (`bin/yt-dlp`) and its cache. Owned by `PUID:PGID` (the container fixes ownership on start). Keep it on a local disk. |
+| Path         | Contents                                                                                                                                                                                                                               |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/downloads` | Finished downloads and the library. Its owner is the user the app runs as, unless `PUID`/`PGID` say otherwise, and that user must be able to write to it. Work in progress lives in `/downloads/.incomplete/` and is cleared on start. |
+| `/config`    | Database, thumbnail cache, server log (`logs/`), the working yt-dlp binary (`bin/yt-dlp`) and its cache. Owned by the user the app runs as (the container fixes ownership on start). Keep it on a local disk.                          |
 
 ### Environment
 
-| Variable         | Default | Meaning                                                                                          |
-| ---------------- | ------- | ------------------------------------------------------------------------------------------------ |
-| `PUID`, `PGID`   | `1000`  | User and group the app runs as, and so the owner of new files.                                   |
-| `UMASK`          | `002`   | Permission mask for new files. Has no effect on CIFS/SMB mounts, where the mount options decide. |
-| `PORT`           | `8080`  | HTTP port inside the container.                                                                  |
-| `MAX_CONCURRENT` | `3`     | Downloads running at once; more wait in a queue.                                                 |
+| Variable         | Default                         | Meaning                                                                                               |
+| ---------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `PUID`, `PGID`   | owner and group of `/downloads` | User and group the app runs as, and so the owner of new files. See [User and group](#user-and-group). |
+| `UMASK`          | `002`                           | Permission mask for new files. Has no effect on CIFS/SMB mounts, where the mount options decide.      |
+| `PORT`           | `8080`                          | HTTP port inside the container.                                                                       |
+| `MAX_CONCURRENT` | `3`                             | Downloads running at once; more wait in a queue.                                                      |
 
 ### Logs
 
@@ -212,7 +265,28 @@ location /yt-dl/ {
 
 ### Network shares
 
-`/downloads` may be an SMB/CIFS mount. Ownership and modes are then set by the mount options (`uid`, `gid`, `file_mode`), but the container still has to run as a user the mount lets write, so set `PUID`/`PGID` to match. Changes made by other machines on the share show up the next time the Library is opened or refreshed.
+`/downloads` may be an SMB/CIFS mount. Ownership and modes are then set by the mount options (`uid`, `gid`, `file_mode`), and the app runs as the mount's `uid` and `gid`, so it can write without further setup. A mount without `uid`/`gid` options shows as root's, and the container refuses to start until you add them or set `PUID`/`PGID` to ids the mount lets write. Changes made by other machines on the share show up the next time the Library is opened or refreshed.
+
+## Troubleshooting
+
+Start with `docker compose logs yt-dl`: when the container stops, it says why there.
+
+**`/downloads belongs to root`.** The folder mounted at `/downloads` is owned by root. Usually it didn't exist and Docker created it, or the path in `compose.yaml`'s `volumes:` is wrong or missing. Check the path, then give the folder to your user and start again:
+
+```sh
+sudo chown "$(id -u):$(id -g)" /path/to/videos
+docker compose up -d
+```
+
+To keep the folder root's, set `PUID`/`PGID` to a user who can write to it instead (see [User and group](#user-and-group)).
+
+If the folder already belongs to you and you use rootless Docker, Podman or Docker Desktop, root inside the container is your own user, so your folder shows up there as root's. Set `PUID=0` and `PGID=0`: the app then writes as your user on the host.
+
+**`cannot write to … make it writable by 1000:1000 (PUID:PGID)`.** The user the app runs as can't write to that folder, usually because `PUID`/`PGID` name someone other than its owner. Remove them to run as the owner, change the folder's owner or permissions, or on an SMB share, fix the mount's `uid`/`gid`.
+
+**`port is already allocated` or `address already in use`.** Something else on the host uses port 8080. Change the left side of the port mapping, for example `"8081:8080"`, and open port 8081 instead.
+
+**`no matching manifest` or `exec format error`.** The image is built for `linux/amd64` only, so it doesn't run on ARM hosts such as a Raspberry Pi.
 
 ## Development
 
@@ -227,13 +301,13 @@ npm run format      # apply Biome fixes
 npm run openapi     # regenerate docs/design/openapi.json after an API change
 
 # Real server in a container (reloads on source changes) + UI with hot reload.
-# .dev/ holds its downloads and config; create it first so it is owned by you.
+# .dev/ holds its downloads and config; create it first, as the server runs as its owner.
 mkdir -p .dev/downloads .dev/config
-PUID=$(id -u) PGID=$(id -g) docker compose -f compose.dev.yaml up --build   # /api on :8080
-npm run dev                                                                  # UI on :5173
+docker compose -f compose.dev.yaml up --build   # /api on :8080
+npm run dev                                     # UI on :5173
 ```
 
-`test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube. `--skip-download` stops after checking that the server starts and serves relative asset URLs.
+`test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube. `--skip-download` stops after checking that the server starts as the owner of `/downloads` (and refuses a root-owned one) and serves relative asset URLs.
 
 Pull requests run `npm run check`, `npm test` and the smoke script, and render the screenshots and demo, linked from the `screenshots` job's summary; see [ADR 0013](docs/adr/0013-ci-and-releases.md).
 
