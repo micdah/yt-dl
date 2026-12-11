@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import {
-  ACTIVE_JOB_STATES,
-  type CreateJobRequest,
-  type CreateJobsRequest,
-  type FileRef,
-  type JobsResponse,
-  type LibraryFile,
-  type LibraryResponse,
-} from '../../shared/api.ts'
+import { ACTIVE_JOB_STATES } from '../../shared/constants.ts'
+import type {
+  CreateJobRequest,
+  CreateJobsRequest,
+  FileRef,
+  JobsResponse,
+  LibraryFile,
+  LibraryResponse,
+} from '../../shared/schemas/index.ts'
 import { ApiError } from './client.ts'
 import { useApi } from './context.tsx'
 

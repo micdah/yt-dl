@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { LibraryFile } from '../../shared/api.ts'
+import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { fileKey } from '../lib/library.ts'
 
 export interface Selection {

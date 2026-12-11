@@ -7,9 +7,10 @@ import { JobManager } from '../../src/server/jobs/manager.ts'
 import { Library } from '../../src/server/library/library.ts'
 import { YtdlpBinary } from '../../src/server/ytdlp/binary.ts'
 import { createYtdlp } from '../../src/server/ytdlp/client.ts'
-import type { Job, JobsResponse, LibraryResponse } from '../../src/shared/api.ts'
+import type { Job, JobsResponse, LibraryResponse } from '../../src/shared/schemas/index.ts'
 import { createFakeMedia } from '../support/fakeMedia.ts'
 import { FAKE_YTDLP } from '../support/fakeYtdlp.ts'
+import { withResponseChecks } from '../support/schemas.ts'
 import { createTempDirs, type TempDirs } from '../support/tempDirs.ts'
 
 let dirs: TempDirs
@@ -49,7 +50,7 @@ beforeEach(async () => {
   })
   await ytdlpBinary.install()
   dependencies = () => ({ jobs, library, ytdlp, ytdlpBinary })
-  app = createApp(dependencies())
+  app = withResponseChecks(createApp(dependencies()))
 })
 afterEach(async () => {
   await jobs.shutdown()
@@ -114,10 +115,20 @@ describe('downloads over HTTP', () => {
         'invalid_request',
       ],
       [
+        await app.request('/api/jobs', {
+          method: 'POST',
+          body: '{"url":',
+          headers: { 'content-type': 'application/json' },
+        }),
+        400,
+        'invalid_request',
+      ],
+      [
         await app.request('/api/jobs', json({ url: `https://x.example/${'a'.repeat(20_000)}` })),
         400,
         'invalid_request',
       ],
+      [await app.request('/api/jobs', json([])), 400, 'invalid_request'],
       [await app.request('/api/jobs/nope/retry', { method: 'POST' }), 404, 'not_found'],
       [await app.request('/api/nothing'), 404, 'not_found'],
     ] as const
@@ -312,6 +323,8 @@ describe('batch downloads over HTTP', () => {
       [{ jobs: [{ url: 'https://youtu.be/a', folder: '..' }] }, 'invalid_name', 'Video 1: '],
       [{ playlistTitle: 7, jobs: [{ url: 'https://youtu.be/a' }] }, 'invalid_request', ''],
       [{ jobs: 'nope' }, 'invalid_request', ''],
+      [{ jobs: [] }, 'invalid_request', ''],
+      [{ jobs: [{ url: 7 }] }, 'invalid_request', 'Video 1: '],
     ] as const
     for (const [body, code, prefix] of cases) {
       const response = await app.request('/api/jobs/batch', json(body))
@@ -449,13 +462,34 @@ describe('yt-dlp status over HTTP', () => {
   })
 })
 
+describe('API documentation', () => {
+  it('serves the OpenAPI document for every route, and Swagger UI', async () => {
+    const document = (await (await app.request('/api/openapi.json')).json()) as {
+      openapi: string
+      paths: Record<string, Record<string, unknown>>
+    }
+    expect(document.openapi).toBe('3.1.0')
+    expect(Object.keys(document.paths)).toEqual(
+      expect.arrayContaining(['/api/jobs', '/api/probe', '/api/library/{name}/file', '/api/ytdlp']),
+    )
+    expect(Object.keys(document.paths['/api/folders/{folder}'] ?? {}).sort()).toEqual([
+      'delete',
+      'patch',
+    ])
+
+    const ui = await app.request('/api/docs')
+    expect(ui.status).toBe(200)
+    expect(await ui.text()).toContain('url: "openapi.json"')
+  })
+})
+
 describe('web app', () => {
   it('serves the UI with revalidated HTML, immutable assets and 404 for unknown paths', async () => {
     const webDir = join(dirs.root, 'web')
     await mkdir(join(webDir, 'assets'), { recursive: true })
     await writeFile(join(webDir, 'index.html'), '<!doctype html><title>yt-dl</title>')
     await writeFile(join(webDir, 'assets', 'index-abc.js'), 'console.log(1)')
-    const web = createApp({ ...dependencies(), webDir })
+    const web = withResponseChecks(createApp({ ...dependencies(), webDir }))
 
     const index = await web.request('/')
     expect(index.status).toBe(200)
@@ -547,6 +581,18 @@ describe('folders over HTTP', () => {
     ).toBe(409)
     expect((await request('/api/folders/Songs', 'DELETE')).status).toBe(204)
     expect((await request('/api/folders/Songs', 'DELETE')).status).toBe(404)
+  })
+
+  it('explains a body that is not an object, and a repeated query parameter', async () => {
+    const notObject = await app.request('/api/jobs', json([]))
+    expect(await notObject.json()).toEqual({
+      error: { code: 'invalid_request', message: 'Expected a JSON object.' },
+    })
+    const repeated = await app.request(`${fileUrl(NAME, '/thumbnail')}?folder=a&folder=b`)
+    expect(repeated.status).toBe(400)
+    expect(await repeated.json()).toEqual({
+      error: { code: 'invalid_request', message: '"folder" must be text.' },
+    })
   })
 
   it('refuses unsafe folders with 404', async () => {

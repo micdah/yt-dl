@@ -1,5 +1,5 @@
 // Parses the yt-dlp output lines produced by the templates in client.ts (ADR 0001).
-import type { JobProgress } from '../../shared/api.ts'
+import type { JobProgress } from '../../shared/schemas/index.ts'
 
 export type YtdlpEvent =
   | { type: 'formats'; formats: { formatId: string; size: number | null }[] }

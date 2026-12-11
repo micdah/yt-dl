@@ -1,5 +1,5 @@
-import type { FileRef, LibraryFile, PlaylistEntry } from '../../shared/api.ts'
 import { folderLabel, linkedFolderName, splitPlaylistSuffix } from '../../shared/names.ts'
+import type { FileRef, LibraryFile, PlaylistEntry } from '../../shared/schemas/index.ts'
 
 export type LibrarySort = 'name-asc' | 'name-desc' | 'newest' | 'oldest'
 

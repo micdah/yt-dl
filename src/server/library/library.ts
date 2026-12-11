@@ -4,8 +4,13 @@ import type { Dirent, Stats } from 'node:fs'
 import { mkdir, readdir, rename, rm, rmdir, stat, unlink } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { FileRef, LibraryFile, LibraryFolder, LibraryResponse } from '../../shared/api.ts'
 import { splitIdSuffix, splitPlaylistSuffix, splitProtectedSuffix } from '../../shared/names.ts'
+import type {
+  FileRef,
+  LibraryFile,
+  LibraryFolder,
+  LibraryResponse,
+} from '../../shared/schemas/index.ts'
 import { AppError } from '../errors.ts'
 import {
   AUDIO_EXTENSIONS,
@@ -231,7 +236,7 @@ export class Library {
       const taken = await this.#takenNames(folder)
       taken.delete(name.toLowerCase())
       if (taken.has(newName.toLowerCase())) {
-        throw new AppError('conflict', `A file named “${newName}” already exists.`)
+        throw new AppError('conflict', `A file named "${newName}" already exists.`)
       }
       const parent = this.#folderPath(folder)
       if (newName.toLowerCase() === name.toLowerCase()) {
@@ -257,8 +262,8 @@ export class Library {
       const existing = this.#row(keyOf(ref)) ?? (await this.#rowFromDisk(keyOf(ref), path))
       if (folder === ref.folder) return toLibraryFile(existing)
       if ((await this.#takenNames(folder)).has(ref.name.toLowerCase())) {
-        const where = folder === null ? 'outside any folder' : `in “${folder}”`
-        throw new AppError('conflict', `A file named “${ref.name}” is already ${where}.`)
+        const where = folder === null ? 'outside any folder' : `in "${folder}"`
+        throw new AppError('conflict', `A file named "${ref.name}" is already ${where}.`)
       }
       await rename(path, join(this.#folderPath(folder), ref.name))
       const moved = await this.#reindex(existing, { folder, name: ref.name })
@@ -282,7 +287,7 @@ export class Library {
       const wanted = sanitiseFolderName(name)
       if (!wanted) throw new AppError('invalid_name', 'Enter a folder name.')
       const clash = await this.#rootEntry(wanted)
-      if (clash) throw new AppError('conflict', `“${clash.name}” already exists.`)
+      if (clash) throw new AppError('conflict', `"${clash.name}" already exists.`)
       await this.#rejectSecondLink(wanted, null)
       await this.#makeFolder(wanted)
       return { name: wanted, empty: true }
@@ -301,7 +306,7 @@ export class Library {
       const clash = (await readdir(this.#dir)).find(
         (entry) => entry !== folder && entry.toLowerCase() === wanted.toLowerCase(),
       )
-      if (clash) throw new AppError('conflict', `“${clash}” already exists.`)
+      if (clash) throw new AppError('conflict', `"${clash}" already exists.`)
       await this.#rejectSecondLink(wanted, folder)
       if (wanted.toLowerCase() === folder.toLowerCase()) {
         await this.#renameCaseOnly(this.#dir, folder, wanted)
@@ -327,13 +332,13 @@ export class Library {
         throw new AppError(
           'conflict',
           entries.some(isMediaFile)
-            ? `“${folder}” isn't empty. Move or delete its files first.`
-            : `“${folder}” holds files the library doesn't show, like hidden or non-media files.`,
+            ? `"${folder}" isn't empty. Move or delete its files first.`
+            : `"${folder}" holds files the library doesn't show, like hidden or non-media files.`,
         )
       }
       await rmdir(path).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOTEMPTY' || error.code === 'EEXIST') {
-          throw new AppError('conflict', `“${folder}” isn't empty.`)
+          throw new AppError('conflict', `"${folder}" isn't empty.`)
         }
         throw error
       })
@@ -643,7 +648,7 @@ export class Library {
     if (other) {
       throw new AppError(
         'conflict',
-        `This playlist is already linked to “${splitPlaylistSuffix(other).label}”.`,
+        `This playlist is already linked to "${splitPlaylistSuffix(other).label}".`,
       )
     }
   }
@@ -670,7 +675,7 @@ export class Library {
     const folder = folders.includes(name) ? name : folders[0]
     if (folder !== undefined) return folder
     const [other] = matches
-    if (other) throw new AppError('conflict', `“${other.name}” already exists and isn't a folder.`)
+    if (other) throw new AppError('conflict', `"${other.name}" already exists and isn't a folder.`)
     return this.#makeFolder(name)
   }
 

@@ -1,5 +1,14 @@
 // In-memory ApiClient that simulates the server's job lifecycle on a clock.
 // Used by UI tests and by `npm run dev:mock` (swapped in by a Vite plugin).
+
+import { CANCELLABLE_JOB_STATES, MAX_BATCH_JOBS } from '../../src/shared/constants.ts'
+import {
+  isLinkablePlaylistId,
+  linkedFolderName,
+  splitIdSuffix,
+  splitPlaylistSuffix,
+  splitProtectedSuffix,
+} from '../../src/shared/names.ts'
 import type {
   AudioDetails,
   CreateJobRequest,
@@ -14,15 +23,7 @@ import type {
   ProbeResponse,
   VideoDetails,
   YtdlpStatus,
-} from '../../src/shared/api.ts'
-import { CANCELLABLE_JOB_STATES, MAX_BATCH_JOBS } from '../../src/shared/api.ts'
-import {
-  isLinkablePlaylistId,
-  linkedFolderName,
-  splitIdSuffix,
-  splitPlaylistSuffix,
-  splitProtectedSuffix,
-} from '../../src/shared/names.ts'
+} from '../../src/shared/schemas/index.ts'
 import { type ApiClient, ApiError } from '../../src/web/data/client.ts'
 
 export interface MockOptions {
@@ -317,7 +318,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     if (other) {
       throw new ApiError(
         'conflict',
-        `This playlist is already linked to “${splitPlaylistSuffix(other).label}”.`,
+        `This playlist is already linked to "${splitPlaylistSuffix(other).label}".`,
         409,
       )
     }
@@ -428,7 +429,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         if (elapsed < PROBE_MS) return true
         const doneAt = job.stateSince + PROBE_MS
         if (isPlaylistUrl(job.url)) {
-          job.error = 'This is a playlist — pick its videos in the form.'
+          job.error = 'This is a playlist. Pick its videos in the form.'
           job.finishedAt = iso(doneAt)
           setState(job, 'failed', doneAt)
           return true
@@ -844,7 +845,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
               other.name.toLowerCase() === newName.toLowerCase(),
           )
         ) {
-          throw new ApiError('conflict', `A file named “${newName}” already exists.`, 409)
+          throw new ApiError('conflict', `A file named "${newName}" already exists.`, 409)
         }
         Object.assign(file, { name: newName, baseName: clean })
         libraryRev += 1
@@ -868,8 +869,8 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         if (
           files.some((other) => other.folder === target && lower(other.name) === lower(file.name))
         ) {
-          const where = target === null ? 'outside any folder' : `in “${target}”`
-          throw new ApiError('conflict', `A file named “${file.name}” is already ${where}.`, 409)
+          const where = target === null ? 'outside any folder' : `in "${target}"`
+          throw new ApiError('conflict', `A file named "${file.name}" is already ${where}.`, 409)
         }
         file.folder = target
         libraryRev += 1
@@ -886,7 +887,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         const clean = cleanFolder(name)
         if (!clean) throw new ApiError('invalid_name', 'Enter a folder name.', 400)
         const clash = folders.find((folder) => lower(folder) === lower(clean))
-        if (clash) throw new ApiError('conflict', `“${clash}” already exists.`, 409)
+        if (clash) throw new ApiError('conflict', `"${clash}" already exists.`, 409)
         rejectSecondLink(clean, null)
         folders.push(clean)
         libraryRev += 1
@@ -898,7 +899,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         const clean = cleanFolder(to)
         if (!clean) throw new ApiError('invalid_name', 'Enter a folder name.', 400)
         const clash = folders.find((folder) => folder !== from && lower(folder) === lower(clean))
-        if (clash) throw new ApiError('conflict', `“${clash}” already exists.`, 409)
+        if (clash) throw new ApiError('conflict', `"${clash}" already exists.`, 409)
         rejectSecondLink(clean, from)
         folders = folders.map((folder) => (folder === from ? clean : folder))
         for (const file of files) if (file.folder === from) file.folder = clean
@@ -911,7 +912,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         if (files.some((file) => file.folder === name)) {
           throw new ApiError(
             'conflict',
-            `“${name}” isn't empty. Move or delete its files first.`,
+            `"${name}" isn't empty. Move or delete its files first.`,
             409,
           )
         }
@@ -925,7 +926,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         if (!playlistId) {
           throw new ApiError(
             'invalid_request',
-            `“${splitPlaylistSuffix(name).label}” isn't linked to a playlist.`,
+            `"${splitPlaylistSuffix(name).label}" isn't linked to a playlist.`,
             400,
           )
         }

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeMedia, UNREADABLE } from '../../../test/support/fakeMedia.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
-import type { FileRef } from '../../shared/api.ts'
+import type { FileRef } from '../../shared/schemas/index.ts'
 import { openDatabase } from '../db.ts'
 import { Library } from './library.ts'
 
@@ -514,7 +514,7 @@ describe('Library folders', () => {
     await library.createFolder('Mix')
     await expect(library.createFolder(`Other [${id}]`)).rejects.toMatchObject({
       code: 'conflict',
-      message: 'This playlist is already linked to “Movies”.',
+      message: 'This playlist is already linked to "Movies".',
     })
     await expect(library.renameFolder('Mix', `Mix [${id}]`)).rejects.toMatchObject({
       code: 'conflict',
@@ -535,7 +535,7 @@ describe('Library folders', () => {
     await putIn('Extras', '.DS_Store')
     await expect(library.deleteFolder('Media')).rejects.toMatchObject({
       code: 'conflict',
-      message: "“Media” isn't empty. Move or delete its files first.",
+      message: `"Media" isn't empty. Move or delete its files first.`,
     })
     await expect(library.deleteFolder('Extras')).rejects.toThrow(/doesn't show/)
     expect(await readdir(dirs.downloads)).toEqual(expect.arrayContaining(['Media', 'Extras']))

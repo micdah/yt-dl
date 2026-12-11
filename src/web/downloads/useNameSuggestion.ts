@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ProbeResponse } from '../../shared/api.ts'
+import type { ProbeResponse } from '../../shared/schemas/index.ts'
 import { ApiError } from '../data/client.ts'
 import { useApi } from '../data/context.tsx'
 import { isHttpUrl } from '../lib/format.ts'

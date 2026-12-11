@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LibraryFile, PlaylistEntry } from '../../shared/api.ts'
+import type { LibraryFile, PlaylistEntry } from '../../shared/schemas/index.ts'
 import {
   displayPath,
   fileDate,

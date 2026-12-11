@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { createMockClient } from '../../test/support/mockClient.ts'
 import { renderWithProviders } from '../../test/support/render.tsx'
-import type { YtdlpStatus } from '../shared/api.ts'
+import type { YtdlpStatus } from '../shared/schemas/index.ts'
 import { App } from './App.tsx'
 
 function renderWithYtdlp(status: Partial<YtdlpStatus>) {

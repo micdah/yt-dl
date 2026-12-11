@@ -13,8 +13,8 @@ import {
   IconTrash,
 } from '@tabler/icons-react'
 import { type DragEvent, type ReactNode, useEffect, useState } from 'react'
-import type { LibraryFile, LibraryFolder } from '../../shared/api.ts'
 import { splitPlaylistSuffix } from '../../shared/names.ts'
+import type { LibraryFile, LibraryFolder } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { sameName } from '../lib/library.ts'
 import type { FolderView } from '../useRoute.ts'

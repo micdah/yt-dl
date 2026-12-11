@@ -3,18 +3,17 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import {
-  CANCELLABLE_JOB_STATES,
-  type CheckFolderResponse,
-  type CreateJobRequest,
-  type CreateJobsRequest,
-  type FileRef,
-  type Job,
-  type JobState,
-  type LibraryFolder,
-  MAX_BATCH_JOBS,
-} from '../../shared/api.ts'
+import { CANCELLABLE_JOB_STATES, MAX_BATCH_JOBS } from '../../shared/constants.ts'
 import { splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
+import type {
+  CheckFolderResponse,
+  CreateJobRequest,
+  CreateJobsRequest,
+  FileRef,
+  Job,
+  JobState,
+  LibraryFolder,
+} from '../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { FinaliseRequest, FinaliseResult } from '../library/library.ts'
@@ -68,9 +67,6 @@ type Outcome =
 function validFolder(request: CreateJobRequest): string | null | undefined {
   const { folder } = request
   if (folder === undefined || folder === null) return folder
-  if (typeof folder !== 'string') {
-    throw new AppError('invalid_request', '“folder” must be text or null.')
-  }
   const name = sanitiseFolderName(folder)
   if (!name) throw new AppError('invalid_name', "The folder name can't be empty or only dots.")
   return name
@@ -154,17 +150,8 @@ export class JobManager {
   /** Creates one job per item, all or none, in order (a playlist's picked videos). */
   createMany(request: CreateJobsRequest): Job[] {
     const { jobs, playlistTitle } = request
-    if (!Array.isArray(jobs) || jobs.length === 0 || jobs.length > MAX_BATCH_JOBS) {
-      throw new AppError('invalid_request', `Send between 1 and ${MAX_BATCH_JOBS} videos.`)
-    }
-    if (playlistTitle !== undefined && typeof playlistTitle !== 'string') {
-      throw new AppError('invalid_request', '“playlistTitle” must be text.')
-    }
     const valid = jobs.map((item, index) => {
       try {
-        if (typeof item !== 'object' || item === null) {
-          throw new AppError('invalid_request', 'Expected a URL, an optional name and folder.')
-        }
         return this.#validate(item)
       } catch (error) {
         if (!(error instanceof AppError)) throw error
@@ -193,7 +180,7 @@ export class JobManager {
     }
     const { label, playlistId } = splitPlaylistSuffix(folder)
     if (!playlistId) {
-      throw new AppError('invalid_request', `“${label}” isn't linked to a playlist.`)
+      throw new AppError('invalid_request', `"${label}" isn't linked to a playlist.`)
     }
     let info: ProbeInfo
     try {
@@ -235,14 +222,11 @@ export class JobManager {
   }
 
   #validate(request: CreateJobRequest): CreateJobRequest {
-    if (typeof request.url !== 'string' || !isHttpUrl(request.url.trim())) {
+    if (!isHttpUrl(request.url.trim())) {
       throw new AppError('invalid_url', 'Enter a full link starting with https://')
     }
     if (request.customName !== undefined) {
-      const name =
-        typeof request.customName === 'string'
-          ? sanitiseBaseName(stripMediaExtension(request.customName))
-          : null
+      const name = sanitiseBaseName(stripMediaExtension(request.customName))
       if (!name) throw new AppError('invalid_name', "The file name can't be empty or only dots.")
     }
     return { url: request.url.trim(), customName: request.customName, folder: validFolder(request) }
@@ -415,7 +399,7 @@ export class JobManager {
 
     if (tracked.cancelRequested || this.#stopping) return this.#settleCancel(tracked)
     if (info.kind === 'playlist') {
-      return this.#fail(tracked, 'This is a playlist — pick its videos in the form.')
+      return this.#fail(tracked, 'This is a playlist. Pick its videos in the form.')
     }
     const target: DownloadTarget = {
       videoId: sanitiseId(info.videoId),

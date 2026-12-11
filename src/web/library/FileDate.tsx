@@ -1,6 +1,6 @@
 import { Tooltip } from '@mantine/core'
 import type { MouseEvent } from 'react'
-import type { LibraryFile } from '../../shared/api.ts'
+import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { formatDate, formatDay } from '../lib/format.ts'
 import { fileDate } from '../lib/library.ts'
 import classes from './FileDate.module.css'

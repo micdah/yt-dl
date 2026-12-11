@@ -16,7 +16,7 @@ The app is deployed in a LAN compose setup. Files must be written as a configura
 - **Reverse proxy under a path prefix** (e.g. `/yt-dl/`): supported without configuration. The built UI loads its assets with relative URLs (Vite `base: './'`), the client calls `api/…` relative to the page, and the server hands out relative thumbnail URLs. The proxy must strip the prefix, and the page must be opened with its trailing slash (`/yt-dl/`) so relative URLs resolve under it.
 - Arguments to the container replace the default command (`node src/server/main.ts`) and run with the same identity; `compose.dev.yaml` uses this for `node --watch`.
 - `HEALTHCHECK` calls `GET /api/jobs` with Node's `fetch`, since the image has no curl.
-- Only the server's own runtime dependencies (Hono) are installed in the image; everything the web build bundles is a dev dependency.
+- Only the server's runtime dependencies (Hono and the API-contract packages, ADR 0018) are installed in the image. Everything else the web build bundles is a dev dependency; its only code from a runtime dependency is Hono's typed client (`hono/client`).
 - **Fixed paths:**
   - `/downloads`: output and library root; temp lives in `/downloads/.incomplete/`.
   - `/config`: `yt-dl.db`, `thumbs/`, `bin/yt-dlp` (the working copy, ADR 0005), optional `cookies.txt`, and the yt-dlp cache (`XDG_CACHE_HOME=/config/cache`).

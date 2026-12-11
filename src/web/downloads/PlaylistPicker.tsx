@@ -20,8 +20,9 @@ import {
   IconPlayerPlayFilled,
 } from '@tabler/icons-react'
 import { useState } from 'react'
-import { MAX_BATCH_JOBS, type PlaylistEntry, type PlaylistProbe } from '../../shared/api.ts'
+import { MAX_BATCH_JOBS } from '../../shared/constants.ts'
 import { folderLabel } from '../../shared/names.ts'
+import type { PlaylistEntry, PlaylistProbe } from '../../shared/schemas/index.ts'
 import { FolderInput } from '../components/FolderInput.tsx'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useCreateJobs, useFolders } from '../data/queries.ts'

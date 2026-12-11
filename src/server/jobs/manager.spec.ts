@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeMedia } from '../../../test/support/fakeMedia.ts'
 import { FAKE_YTDLP } from '../../../test/support/fakeYtdlp.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
-import { type Job, type JobState, MAX_BATCH_JOBS } from '../../shared/api.ts'
+import { MAX_BATCH_JOBS } from '../../shared/constants.ts'
+import type { Job, JobState } from '../../shared/schemas/index.ts'
 import { openDatabase } from '../db.ts'
 import { Library } from '../library/library.ts'
 import { createYtdlp } from '../ytdlp/client.ts'
@@ -90,7 +91,7 @@ describe('JobManager downloads', () => {
   it.each([
     [
       'https://www.youtube.com/playlist?list=PL1',
-      'This is a playlist — pick its videos in the form.',
+      'This is a playlist. Pick its videos in the form.',
     ],
     ['https://www.youtube.com/watch?v=live1', "Live streams aren't supported."],
     ['https://www.youtube.com/watch?v=probefail', 'ERROR: [fake] probefail: Video unavailable'],
@@ -161,13 +162,10 @@ describe('JobManager downloads', () => {
     expect(await readdir(dirs.downloads)).not.toContain('Fake Uploader')
   })
 
-  it('rejects an empty or non-text folder, naming the video in a batch', async () => {
+  it('rejects an empty folder, naming the video in a batch', async () => {
     await manager.start(new Promise(() => {}))
     expect(() => manager.create({ url: VIDEO, folder: ' .. ' })).toThrow(
       expect.objectContaining({ code: 'invalid_name' }),
-    )
-    expect(() => manager.create({ url: VIDEO, folder: 3 as unknown as string })).toThrow(
-      expect.objectContaining({ code: 'invalid_request' }),
     )
     expect(() =>
       manager.createMany({
@@ -244,9 +242,6 @@ describe('JobManager downloads', () => {
     )
     const [long] = manager.createMany({ playlistTitle: 'x'.repeat(1000), jobs: [{ url: VIDEO }] })
     expect(long?.playlistTitle).toHaveLength(300)
-    expect(() => manager.createMany({ jobs: [] })).toThrow(
-      expect.objectContaining({ code: 'invalid_request' }),
-    )
     expect(manager.list().jobs).toHaveLength(3)
   })
 
