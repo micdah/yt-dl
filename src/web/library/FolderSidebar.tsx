@@ -21,7 +21,7 @@ import type { FolderView } from '../useRoute.ts'
 import classes from './FolderSidebar.module.css'
 
 export interface FolderSidebarProps {
-  /** Sorted by name (ADR 0015). */
+  /** Sorted by name (docs/design/README.md). */
   folders: LibraryFolder[]
   /** Files per folder; the key null counts the files outside any folder. */
   counts: ReadonlyMap<string | null, number>
@@ -31,7 +31,7 @@ export interface FolderSidebarProps {
   onNew: () => void
   onRename: (folder: string) => void
   onDelete: (folder: string) => void
-  /** Checks a playlist-linked folder for new videos (ADR 0016). */
+  /** Checks a playlist-linked folder for new videos (ADR 0013). */
   onCheck: (folder: string) => void
   onLink: (folder: string) => void
   onUnlink: (folder: string) => void

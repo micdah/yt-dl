@@ -7,7 +7,7 @@ Date: 2026-12-09. Tested on a dedicated test directory on the share (no other pa
 `//nas/media` is mounted via CIFS with `uid=<uid>,forceuid,gid=<gid>,forcegid,nounix,file_mode=0755,dir_mode=0755,mapposix`.
 
 - **Ownership and mode are forced by the mount.** Every file shows as `<uid>:<gid> 0755`, and `chmod`/`umask` have no effect. The process must still run as `<uid>` to _write_ (dir mode 0755 owned by `<uid>`), so running as the mount's uid (detected from `/downloads`, or set with `PUID`/`PGID`) is what makes the app work. umask only matters for non-CIFS volumes.
-- **Reserved characters** (`: ? * < > | "`) round-trip through this client thanks to `mapposix`. How they look to other clients of the server (e.g. Plex, Windows) depends on the server's mapping, which was not tested. → ADR 0007: the app's sanitiser replaces them with full-width look-alikes.
+- **Reserved characters** (`: ? * < > | "`) round-trip through this client thanks to `mapposix`. How they look to other clients of the server (e.g. Plex, Windows) depends on the server's mapping, which was not tested. → ADR 0006: the app's sanitiser replaces them with full-width look-alikes.
 
 ## Detecting changes
 
@@ -20,7 +20,7 @@ Date: 2026-12-09. Tested on a dedicated test directory on the share (no other pa
 
 **Rescan cost:** readdir + stat of 1,000 files in a directory on the share took 132–161 ms (3 runs).
 
-→ ADR 0010: no watcher and no periodic rescan. The library rescans on startup and whenever the Library is opened.
+→ ADR 0009: no watcher and no periodic rescan. The library rescans on startup and whenever the Library is opened.
 
 ## Dates
 
@@ -30,7 +30,7 @@ Date: 2026-12-09. Tested on a dedicated test directory on the share (no other pa
 
 - `ffmpeg -ss <10% of duration> -i <file> -frames:v 1 -vf scale=480:-2 thumb.jpg` took **0.13 s** for a 100 MB, 10-minute 720p MP4 read from the share, giving a ~13 KB JPEG. `ffprobe` gives the duration.
 - This works for any video file, including ones the app didn't download.
-- Files downloaded with `--embed-thumbnail` carry the YouTube thumbnail as an attached picture. Extracting it takes about 0.07 s and is preferred over a frame (ADR 0010). Audio without a cover gets a placeholder.
+- Files downloaded with `--embed-thumbnail` carry the YouTube thumbnail as an attached picture. Extracting it takes about 0.07 s and is preferred over a frame (ADR 0009). Audio without a cover gets a placeholder.
 
 ## Index store
 

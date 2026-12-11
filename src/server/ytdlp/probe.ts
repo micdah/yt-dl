@@ -1,4 +1,4 @@
-// Reading yt-dlp's `--flat-playlist -J` output (ADR 0008).
+// Reading yt-dlp's `--flat-playlist -J` output (ADR 0007).
 import { z } from 'zod'
 import { isLinkablePlaylistId } from '../../shared/names.ts'
 import { isHttpUrl, isYoutubeUrl } from '../../shared/url.ts'
@@ -33,7 +33,7 @@ export interface PlaylistInfo {
   uploader: string | null
   channel: string | null
   webpageUrl: string
-  /** A YouTube playlist a folder can be linked to (ADR 0016). */
+  /** A YouTube playlist a folder can be linked to (ADR 0013). */
   linkable: boolean
   entries: EntryInfo[]
 }

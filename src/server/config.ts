@@ -8,7 +8,7 @@ export interface Config {
   incompleteDir: string
   configDir: string
   logsDir: string
-  /** Debug logging is on (ADR 0019). */
+  /** Debug logging is on (ADR 0016). */
   development: boolean
   thumbsDir: string
   tmpDir: string

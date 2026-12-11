@@ -3,7 +3,7 @@
   "info": {
     "title": "yt-dl",
     "version": "1",
-    "description": "Cross-cutting conventions (limits, encoding, error codes, the job state machine) are in docs/design/api.md."
+    "description": "Cross-cutting conventions (limits, encoding, error codes) are in docs/design/api.md."
   },
   "servers": [
     {
@@ -39,7 +39,7 @@
           },
           "libraryRev": {
             "type": "number",
-            "description": "Bumped whenever the library index or its folders change (ADR 0010, 0015)."
+            "description": "Bumped whenever the library index or its folders change (ADR 0009)."
           }
         },
         "required": [
@@ -92,7 +92,7 @@
               "string",
               "null"
             ],
-            "description": "Final name in the download folder, set after finalise; may carry \" (n)\" (ADR 0007). When skipped: the existing file."
+            "description": "Final name in the download folder, set after finalise; may carry \" (n)\" (ADR 0006). When skipped: the existing file."
           },
           "sourceUrl": {
             "type": [
@@ -132,7 +132,7 @@
               "string",
               "null"
             ],
-            "description": "Target folder; null is the download root. Set after the probe when `folderFromUploader`. When skipped: the existing file's folder (ADR 0015)."
+            "description": "Target folder; null is the download root. Set after the probe when `folderFromUploader`. When skipped: the existing file's folder (ADR 0009)."
           },
           "folderFromUploader": {
             "type": "boolean",
@@ -171,7 +171,7 @@
           "failed",
           "interrupted"
         ],
-        "description": "`skipped`: the video is already in the library; nothing downloaded or kept (ADR 0007)."
+        "description": "`skipped`: the video is already in the library; nothing downloaded or kept (ADR 0009)."
       },
       "JobProgress": {
         "type": [
@@ -293,14 +293,14 @@
           },
           "customName": {
             "type": "string",
-            "description": "Sent only when the user changed the suggestion (ADR 0007)."
+            "description": "Sent only when the user changed the suggestion (ADR 0006)."
           },
           "folder": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Omitted: the uploader's folder, picked by the job's probe; null: the download root (ADR 0015)."
+            "description": "Omitted: the uploader's folder, picked by the job's probe; null: the download root (ADR 0009)."
           }
         },
         "required": [
@@ -400,7 +400,7 @@
           },
           "suggestedName": {
             "type": "string",
-            "description": "Inferred base name without \" [id]\" and extension (ADR 0007)."
+            "description": "Inferred base name without \" [id]\" and extension (ADR 0006)."
           },
           "suffix": {
             "type": "string",
@@ -411,7 +411,7 @@
               "string",
               "null"
             ],
-            "description": "The uploader's folder, sanitised as the server would; null without an uploader (ADR 0015)."
+            "description": "The uploader's folder, sanitised as the server would; null without an uploader (ADR 0009)."
           },
           "existingFile": {
             "$ref": "#/components/schemas/FileRef"
@@ -451,7 +451,7 @@
           "folder",
           "name"
         ],
-        "description": "The library file that already holds this video, in any folder (ADR 0007)."
+        "description": "The library file that already holds this video, in any folder (ADR 0009)."
       },
       "PlaylistProbe": {
         "type": "object",
@@ -480,14 +480,14 @@
           },
           "linkable": {
             "type": "boolean",
-            "description": "A YouTube playlist a folder can be linked to (ADR 0016)."
+            "description": "A YouTube playlist a folder can be linked to (ADR 0013)."
           },
           "suggestedFolder": {
             "type": [
               "string",
               "null"
             ],
-            "description": "For the whole batch: the folder linked to this playlist, else a new one named after it, linked when `linkable` (ADR 0016)."
+            "description": "For the whole batch: the folder linked to this playlist, else a new one named after it, linked when `linkable` (ADR 0013)."
           },
           "entries": {
             "type": "array",
@@ -545,7 +545,7 @@
           },
           "suggestedName": {
             "type": "string",
-            "description": "Inferred base name without \" [id]\" and extension (ADR 0007)."
+            "description": "Inferred base name without \" [id]\" and extension (ADR 0006)."
           },
           "suffix": {
             "type": "string",
@@ -556,7 +556,7 @@
               "string",
               "null"
             ],
-            "description": "The uploader's folder, sanitised as the server would; null without an uploader (ADR 0015)."
+            "description": "The uploader's folder, sanitised as the server would; null without an uploader (ADR 0009)."
           },
           "existingFile": {
             "$ref": "#/components/schemas/FileRef"
@@ -649,7 +649,7 @@
           },
           "createdAt": {
             "type": "string",
-            "description": "Birthtime, falling back to mtime (ADR 0010)."
+            "description": "Birthtime, falling back to mtime (ADR 0009)."
           },
           "durationSec": {
             "type": [
@@ -746,7 +746,7 @@
           "video",
           "audio"
         ],
-        "description": "null until probed in the background, or when the file couldn't be read (ADR 0010)."
+        "description": "null until probed in the background, or when the file couldn't be read (ADR 0009)."
       },
       "VideoDetails": {
         "type": [
@@ -991,7 +991,7 @@
           "pending",
           "remaining"
         ],
-        "description": "The outcome of checking a playlist-linked folder for new videos (ADR 0016)."
+        "description": "The outcome of checking a playlist-linked folder for new videos (ADR 0013)."
       },
       "YtdlpStatus": {
         "type": "object",
@@ -1211,7 +1211,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_url`: Not an `http:`/`https:` URL; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_url`: Not an `http:`/`https:` URL; `invalid_name`: Name empty after sanitising (ADR 0006, 0009)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1229,7 +1229,7 @@
           "Jobs"
         ],
         "summary": "Queue a playlist's picked videos",
-        "description": "Every item is validated as for `POST /api/jobs` before any job is created, so the batch is all or none; an error message names the item (e.g. \"Video 3: ...\"). The body may be up to 512 KiB (ADR 0011).",
+        "description": "Every item is validated as for `POST /api/jobs` before any job is created, so the batch is all or none; an error message names the item (e.g. \"Video 3: ...\"). The body may be up to 512 KiB (ADR 0010).",
         "requestBody": {
           "required": true,
           "content": {
@@ -1252,7 +1252,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_url`: Not an `http:`/`https:` URL; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_url`: Not an `http:`/`https:` URL; `invalid_name`: Name empty after sanitising (ADR 0006, 0009)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1424,7 +1424,7 @@
           "Probe"
         ],
         "summary": "Preview a URL",
-        "description": "Reads a video or playlist with yt-dlp and suggests names and folders. Not persisted, takes no job slot (ADR 0008). The client debounces requests, aborts superseded ones, and ignores responses for a URL that is no longer in the field.",
+        "description": "Reads a video or playlist with yt-dlp and suggests names and folders. Not persisted, takes no job slot (ADR 0007). The client debounces requests, aborts superseded ones, and ignores responses for a URL that is no longer in the field.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1475,7 +1475,7 @@
           "Library"
         ],
         "summary": "List library files",
-        "description": "Rescans the download directory and its folders (joining a rescan that started after the latest mutation, ADR 0010). The rescan also queues background probes for files without media details; their results bump `libraryRev` at most every 2 s while probing runs, and once more when it finishes. A rescan that changes nothing does not bump it.",
+        "description": "Rescans the download directory and its folders (joining a rescan that started after the latest mutation, ADR 0009). The rescan also queues background probes for files without media details; their results bump `libraryRev` at most every 2 s while probing runs, and once more when it finishes. A rescan that changes nothing does not bump it.",
         "responses": {
           "200": {
             "description": "Every file.",
@@ -1660,7 +1660,7 @@
           "Library"
         ],
         "summary": "Rename a file",
-        "description": "Renames to `sanitise(baseName) + suffix` (the suffix is protected, ADR 0010), in the same folder. A conflict means another file in that folder has that name (case-insensitive).",
+        "description": "Renames to `sanitise(baseName) + suffix` (the suffix is protected, ADR 0009), in the same folder. A conflict means another file in that folder has that name (case-insensitive).",
         "parameters": [
           {
             "schema": {
@@ -1705,7 +1705,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0006, 0009)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1797,7 +1797,7 @@
           "Library"
         ],
         "summary": "Move a file to another folder",
-        "description": "Keeps the index row (media details) and thumbnail (ADR 0015). A target that matches an existing folder by letter case only uses that folder; moving to the current folder changes nothing. A conflict means the target already holds a file with that name (case-insensitive), or a non-folder entry holds the folder name.",
+        "description": "Keeps the index row (media details) and thumbnail (ADR 0009). A target that matches an existing folder by letter case only uses that folder; moving to the current folder changes nothing. A conflict means the target already holds a file with that name (case-insensitive), or a non-folder entry holds the folder name.",
         "parameters": [
           {
             "schema": {
@@ -1842,7 +1842,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0006, 0009)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1922,7 +1922,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0006, 0009)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1985,7 +1985,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0006, 0009)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2067,7 +2067,7 @@
           "Folders"
         ],
         "summary": "Check a playlist-linked folder for new videos",
-        "description": "Probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0016). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
+        "description": "Probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0013). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
         "parameters": [
           {
             "schema": {

@@ -1,4 +1,4 @@
-// Library folders (ADR 0015) and playlist-linked folders (ADR 0016).
+// Library folders (ADR 0009) and playlist-linked folders (ADR 0013).
 import { z } from '@hono/zod-openapi'
 import { Job } from './jobs.ts'
 
@@ -42,7 +42,7 @@ export const CheckFolderResponse = z
     }),
   })
   .openapi('CheckFolderResponse', {
-    description: 'The outcome of checking a playlist-linked folder for new videos (ADR 0016).',
+    description: 'The outcome of checking a playlist-linked folder for new videos (ADR 0013).',
   })
 export type CheckFolderResponse = z.infer<typeof CheckFolderResponse>
 

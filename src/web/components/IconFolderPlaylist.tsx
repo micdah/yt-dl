@@ -1,6 +1,6 @@
 import { createReactComponent } from '@tabler/icons-react'
 
-/** A folder linked to a playlist (ADR 0016): Tabler's folder with a play mark. */
+/** A folder linked to a playlist (ADR 0013): Tabler's folder with a play mark. */
 export const IconFolderPlaylist = createReactComponent(
   'outline',
   'folder-playlist',

@@ -1,4 +1,4 @@
-// Library files and their media details (ADR 0010, 0015).
+// Library files and their media details (ADR 0009).
 import { z } from '@hono/zod-openapi'
 
 export const FileRef = z
@@ -9,7 +9,7 @@ export const FileRef = z
       .openapi({ description: 'null for the root of the download folder.' }),
     name: z.string(),
   })
-  .openapi('FileRef', { description: 'A library file: its folder and its file name (ADR 0015).' })
+  .openapi('FileRef', { description: 'A library file: its folder and its file name (ADR 0009).' })
 export type FileRef = z.infer<typeof FileRef>
 
 export const VideoDetails = z
@@ -70,7 +70,7 @@ export const MediaDetails = z
   })
   .openapi('MediaDetails', {
     description:
-      "Read from the file with ffprobe (ADR 0010). Fields ffprobe doesn't report are null.",
+      "Read from the file with ffprobe (ADR 0009). Fields ffprobe doesn't report are null.",
   })
 export type MediaDetails = z.infer<typeof MediaDetails>
 
@@ -86,7 +86,7 @@ export const LibraryFile = z
       .openapi({ description: 'Protected part, e.g. " [aqz-KE-bpKQ].mp4" or ".mkv".' }),
     kind: z.enum(['video', 'audio']).openapi({ description: 'From the extension.' }),
     size: z.number().openapi({ description: 'Bytes.' }),
-    createdAt: z.string().openapi({ description: 'Birthtime, falling back to mtime (ADR 0010).' }),
+    createdAt: z.string().openapi({ description: 'Birthtime, falling back to mtime (ADR 0009).' }),
     durationSec: z.number().nullable().openapi({ description: 'null until metadata is read.' }),
     sourceUrl: z.string().nullable(),
     thumbnailUrl: z.string().openapi({
@@ -95,7 +95,7 @@ export const LibraryFile = z
     }),
     media: MediaDetails.nullable().openapi({
       description:
-        "null until probed in the background, or when the file couldn't be read (ADR 0010).",
+        "null until probed in the background, or when the file couldn't be read (ADR 0009).",
     }),
   })
   .openapi('LibraryFile')

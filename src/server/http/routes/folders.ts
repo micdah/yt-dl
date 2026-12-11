@@ -1,4 +1,4 @@
-// Library folders (ADR 0015) and playlist-linked folders (ADR 0016).
+// Library folders (ADR 0009) and playlist-linked folders (ADR 0013).
 import { createRoute } from '@hono/zod-openapi'
 import {
   CheckFolderResponse,
@@ -12,7 +12,7 @@ import { createRouter, errorResponses, json } from '../router.ts'
 
 const tags = ['Folders']
 
-// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0015)
 export function folderRoutes({ library, jobs }: Pick<AppDependencies, 'library' | 'jobs'>) {
   return createRouter()
     .openapi(
@@ -70,7 +70,7 @@ export function folderRoutes({ library, jobs }: Pick<AppDependencies, 'library' 
         tags,
         summary: 'Check a playlist-linked folder for new videos',
         description:
-          "Probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0016). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
+          "Probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0013). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
         request: { params: FolderParam },
         responses: {
           200: { description: 'What was queued.', content: json(CheckFolderResponse) },

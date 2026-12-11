@@ -101,7 +101,7 @@
   color: var(--app-color-accent);
 }
 
-/* Drop targets while files are dragged (ADR 0015). */
+/* Drop targets while files are dragged (docs/design/README.md). */
 .row[data-drop="allowed"] {
   outline: 1px dashed var(--mantine-color-blue-6);
   outline-offset: -1px;

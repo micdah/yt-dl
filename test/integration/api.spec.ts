@@ -617,6 +617,8 @@ describe('folders over HTTP', () => {
   })
 })
 
+// @hono/structured-logger is tested upstream against Hono 4; these pin down its hook order,
+// c.error and the final status under Hono 5.
 describe('server log over HTTP', () => {
   let server: ServerLogger
 

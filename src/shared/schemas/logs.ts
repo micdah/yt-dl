@@ -1,4 +1,4 @@
-// Server log entries for the in-app viewer (ADR 0019).
+// Server log entries for the in-app viewer (ADR 0016).
 import { z } from '@hono/zod-openapi'
 
 export const LogLevel = z

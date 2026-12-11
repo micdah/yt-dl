@@ -1,4 +1,4 @@
-// Media metadata and thumbnails via ffprobe/ffmpeg (ADR 0010).
+// Media metadata and thumbnails via ffprobe/ffmpeg (ADR 0009).
 import { stat } from 'node:fs/promises'
 import { z } from 'zod'
 import type { AudioDetails, MediaDetails, VideoDetails } from '../../shared/schemas/index.ts'
@@ -66,7 +66,7 @@ const FfprobeOutput = z
 /** ffprobe's `-print_format json` output, as far as it is read here. */
 export type FfprobeOutput = z.input<typeof FfprobeOutput>
 
-/** ffprobe and ffmpeg; failures are logged here, where their stderr is known (ADR 0019). */
+/** ffprobe and ffmpeg; failures are logged here, where their stderr is known (ADR 0016). */
 export function createFfmpegMediaTool(log: Logger): MediaTool {
   return {
     async probe(file: string): Promise<MediaInfo> {

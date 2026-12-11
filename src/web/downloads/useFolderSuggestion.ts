@@ -28,7 +28,7 @@ export interface FolderSuggestion {
 }
 
 /**
- * Folder field state for the download form (ADR 0015, 0016). It follows the preview's suggested
+ * Folder field state for the download form (ADR 0009, 0013). It follows the preview's suggested
  * folder (the uploader's, or the playlist's) until the user edits it. An edit belongs to the URL
  * it was made for, so a URL change resets the field, and a preview that arrives late never
  * overwrites an edit. The field shows labels; `folder` is the on-disk folder it resolves to.

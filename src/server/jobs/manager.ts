@@ -1,4 +1,4 @@
-// Download jobs: lifecycle, concurrency and persistence (ADR 0009).
+// Download jobs: lifecycle, concurrency and persistence (ADR 0008).
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
@@ -49,7 +49,7 @@ export interface JobManagerOptions {
   maxConcurrent: number
   doneVisibleMs?: number
   shutdownGraceMs?: number
-  /** The `jobs` logger (ADR 0019). */
+  /** The `jobs` logger (ADR 0016). */
   log: Logger
 }
 
@@ -75,7 +75,7 @@ function validFolder(request: CreateJobRequest): string | null | undefined {
   return name
 }
 
-/** Why a job failed, for its log entry: outside causes are warnings, our own faults errors (ADR 0019). */
+/** Why a job failed, for its log entry: outside causes are warnings, our own faults errors (ADR 0016). */
 interface Failure {
   err?: unknown
   internal: boolean
@@ -124,7 +124,7 @@ export class JobManager {
     this.#log = options.log
   }
 
-  /** Recovers persisted jobs, then opens the queue once `ready` settles (ADR 0005, 0009). */
+  /** Recovers persisted jobs, then opens the queue once `ready` settles (ADR 0005, 0008). */
   async start(ready: Promise<unknown>): Promise<void> {
     const rows = this.#options.db.prepare('SELECT seq, data FROM jobs ORDER BY seq').all() as {
       seq: number
@@ -194,7 +194,7 @@ export class JobManager {
 
   /**
    * Queues the videos of a playlist-linked folder's playlist that aren't in the library and have
-   * no unfinished job, into that folder (ADR 0016). A check already running for it is joined.
+   * no unfinished job, into that folder (ADR 0013). A check already running for it is joined.
    */
   checkPlaylistFolder(folder: string): Promise<CheckFolderResponse> {
     const running = this.#checks.get(folder)
@@ -499,7 +499,7 @@ export class JobManager {
       `Probed job ${shortId(job)}: "${job.name}"`,
     )
 
-    // One copy per video (ADR 0007): finalise checks again, in case another job got there first.
+    // One copy per video (ADR 0009): finalise checks again, in case another job got there first.
     const existing = (await this.#options.library.existingByVideoId()).get(target.videoId)
     if (existing) {
       if (tracked.cancelRequested || this.#stopping) return this.#settleCancel(tracked)
@@ -626,7 +626,7 @@ export class JobManager {
     }
   }
 
-  /** A cancelled job is removed as soon as its process has closed (ADR 0009). */
+  /** A cancelled job is removed as soon as its process has closed (ADR 0008). */
   #settleCancel(tracked: Tracked): void {
     if (tracked.cancelRequested && !this.#stopping) this.#remove(tracked.job.id)
   }
@@ -669,7 +669,7 @@ export class JobManager {
     this.#deleteRow(id)
   }
 
-  /** Progress is not stored; rows are written on state changes only (ADR 0009). */
+  /** Progress is not stored; rows are written on state changes only (ADR 0008). */
   #persist(job: Job): void {
     const data = JSON.stringify({ ...job, progress: null })
     const { db } = this.#options

@@ -27,7 +27,7 @@ export function keysBetween(order: readonly string[], from: string, to: string):
   return order.slice(Math.min(start, end), Math.max(start, end) + 1)
 }
 
-/** Multi-select over the shown files; only shown files can stay selected (ADR 0015). */
+/** Multi-select over the shown files; only shown files can stay selected (docs/design/README.md). */
 export function useSelection(shown: readonly LibraryFile[]): Selection {
   const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [anchor, setAnchor] = useState<string | null>(null)

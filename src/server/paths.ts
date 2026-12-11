@@ -1,4 +1,4 @@
-// Path safety for every file endpoint (ADR 0011).
+// Path safety for every file endpoint (ADR 0010).
 import { lstat } from 'node:fs/promises'
 import { dirname, extname, join, resolve } from 'node:path'
 import { MEDIA_EXTENSIONS } from './naming.ts'

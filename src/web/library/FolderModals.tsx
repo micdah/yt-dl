@@ -90,7 +90,7 @@ export function RenameFolderModal(props: {
 
   function submit(event: FormEvent): void {
     event.preventDefault()
-    // Only the label is edited; a playlist link stays (ADR 0016).
+    // Only the label is edited; a playlist link stays (ADR 0013).
     const renamed = playlistId ? linkedFolderName(name.trim(), playlistId) : name
     rename.mutate(
       { folder: props.folder, name: renamed },
@@ -187,7 +187,7 @@ type LinkProbe =
   | { status: 'error'; message: string }
   | { status: 'ready'; playlist: PlaylistProbe; placement: PlaylistPlacement }
 
-/** Why a probed link can't be linked to a folder, or null when it can (ADR 0016). */
+/** Why a probed link can't be linked to a folder, or null when it can (ADR 0013). */
 function linkProblem(
   probe: ProbeResponse,
   folders: readonly string[],
@@ -204,7 +204,7 @@ function linkProblem(
   return other ? `This playlist is already linked to “${folderLabel(other)}”.` : null
 }
 
-/** Links a folder to a YouTube playlist by adding the playlist id to its name (ADR 0016). */
+/** Links a folder to a YouTube playlist by adding the playlist id to its name (ADR 0013). */
 export function LinkFolderModal(props: {
   folder: string
   /** Files in the folder as the folder column counts them; undefined until the library loads. */
@@ -218,7 +218,7 @@ export function LinkFolderModal(props: {
   const folders = (useFolders().data?.folders ?? []).map((folder) => folder.name)
   const rename = useRenameFolder()
   const label = folderLabel(props.folder)
-  // A video opened from a playlist links that playlist, as in the download form (ADR 0008).
+  // A video opened from a playlist links that playlist, as in the download form (ADR 0007).
   const trimmed = playlistUrlOf(url.trim()) ?? url.trim()
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: probes again only when the link changes
@@ -419,7 +419,7 @@ function PlacementRow(props: {
   )
 }
 
-/** Where the playlist's videos already are, so a wrong folder stands out (ADR 0016). */
+/** Where the playlist's videos already are, so a wrong folder stands out (ADR 0013). */
 function PlacementSummary(props: {
   playlist: PlaylistProbe
   placement: PlaylistPlacement

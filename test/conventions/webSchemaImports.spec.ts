@@ -1,4 +1,4 @@
-// The web app imports API schemas for their types only, so zod never reaches its bundle (ADR 0018).
+// The web app imports API schemas for their types only, so zod never reaches its bundle (ADR 0015).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'

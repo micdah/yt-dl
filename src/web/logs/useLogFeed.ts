@@ -44,7 +44,7 @@ function capped(state: State): State {
 }
 
 /**
- * The server log for the viewer (ADR 0019): the newest page, then polls for what's new every 2 s
+ * The server log for the viewer (ADR 0016): the newest page, then polls for what's new every 2 s
  * while open and the tab is visible (TanStack pauses intervals for a hidden tab, ADR 0003).
  */
 export function useLogFeed({

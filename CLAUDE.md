@@ -2,16 +2,16 @@
 
 ## Docs
 
-- `docs/adr/` is the source of truth for how and why things work. Read the relevant ADR before changing behaviour, and follow the coherence rule in `docs/adr/README.md`.
-- HTTP API contract (ADR 0018): the zod schemas in `src/shared/schemas/` and the domain routes in `src/server/http/routes/`; each schema's type is declared beside it and imported from `src/shared/schemas/index.ts` (web code: `import type` only). After changing either, run `npm run openapi` and keep `src/web/data/client.ts`, its in-memory mock `test/support/mockClient.ts` and the conventions in `docs/design/api.md` in step.
+- `docs/adr/` records what was decided and why, and the rules changes must follow. Read the relevant ADR before changing behaviour. Edit an ADR only when a decision changes, following the authoring rules and coherence rule in `docs/adr/README.md`.
+- HTTP API contract (ADR 0015): the zod schemas in `src/shared/schemas/` and the domain routes in `src/server/http/routes/`; each schema's type is declared beside it and imported from `src/shared/schemas/index.ts` (web code: `import type` only). After changing either, run `npm run openapi` and keep `src/web/data/client.ts`, its in-memory mock `test/support/mockClient.ts` and the conventions in `docs/design/api.md` in step.
 - UI decisions: `docs/design/README.md`. yt-dlp findings behind the ADRs: `docs/research/`.
 
 ## Code
 
 - Node runs the server's `.ts` files directly via type stripping (ADR 0002): no enums, namespaces or parameter properties, and type-only imports must use `import type`.
 - Everything except tests declares explicit types (Biome `useExplicitType`, ADR 0002); React components return `JSX.Element` (or `JSX.Element | null`).
-- Unit tests sit beside their source as `*.spec.ts(x)`; all other test code lives in `test/` (ADR 0012). Production code never imports from `test/` or a spec file.
-- Web colours come from scheme-aware role variables (`--app-color-*` in `src/web/theme.ts`, or Mantine's own), never fixed palette shades like `gray.7` (ADR 0017).
+- Unit tests sit beside their source as `*.spec.ts(x)`; all other test code lives in `test/` (ADR 0011). Production code never imports from `test/` or a spec file.
+- Web colours come from scheme-aware role variables (`--app-color-*` in `src/web/theme.ts`, or Mantine's own), never fixed palette shades like `gray.7` (ADR 0014).
 
 ## Commands
 

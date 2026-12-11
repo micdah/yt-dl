@@ -14,7 +14,7 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, ErrorStatus>> = {
   internal: 500,
 }
 
-/** An error with a contract error code (ADR 0018); its message is shown to the user. */
+/** An error with a contract error code (ADR 0015); its message is shown to the user. */
 export class AppError extends Error {
   readonly code: ErrorCode
 

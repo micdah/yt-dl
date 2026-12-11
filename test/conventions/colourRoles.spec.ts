@@ -1,4 +1,4 @@
-// Every colour in the web UI comes from a scheme-aware role variable (ADR 0017). Fixed palette
+// Every colour in the web UI comes from a scheme-aware role variable (ADR 0014). Fixed palette
 // shades and colour literals only read in one colour scheme, so this fails on any that isn't
 // listed below. Exceptions are counted, so a new use of an allowed colour fails too.
 import { readdirSync, readFileSync } from 'node:fs'

@@ -21,7 +21,7 @@ export interface NameSuggestion {
 }
 
 /**
- * Preview and name field state for the download form (ADR 0007, 0008): every URL change clears
+ * Preview and name field state for the download form (ADR 0006, 0007): every URL change clears
  * the name, then fills it with the new video's suggestion (playlists have no single name);
  * responses for a superseded URL are dropped.
  */

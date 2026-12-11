@@ -182,7 +182,7 @@ function movedTo(folder: string | null): string {
   return folder === null ? 'out of any folder' : `to “${folderLabel(folder)}”`
 }
 
-/** What checking a playlist-linked folder did (ADR 0016). */
+/** What checking a playlist-linked folder did (ADR 0013). */
 function notifyChecked(folder: string, result: CheckFolderResponse): void {
   const label = folderLabel(folder)
   const queued = result.queued.length

@@ -226,7 +226,7 @@ function youtubeMedia(info: VideoInfo): MediaDetails {
   }
 }
 
-/** A rough stand-in for the server's folder sanitiser (ADR 0015). */
+/** A rough stand-in for the server's folder sanitiser (ADR 0009). */
 function cleanFolder(name: string): string | null {
   return name.replace(/[/\\:*?"<>|]/g, '＿').replace(/^[\s.]+|[\s.]+$/g, '') || null
 }
@@ -266,7 +266,7 @@ const PLAYLIST_IDS = [
   'talk-05eeee',
 ]
 
-/** A second playlist, whose linked folder is in the seeded library (ADR 0016). */
+/** A second playlist, whose linked folder is in the seeded library (ADR 0013). */
 const CONFERENCE_ID = 'PLblenderConference2026'
 const CONFERENCE = {
   title: 'Blender Conference 2026',
@@ -289,7 +289,7 @@ interface SimJob extends Job {
   progressLoggedAt?: number
 }
 
-/** The job manager's log entry for entering a state (ADR 0019). */
+/** The job manager's log entry for entering a state (ADR 0016). */
 const STATE_LOG: Partial<Record<Job['state'], [level: 'info' | 'warn', text: string]>> = {
   probing: ['info', 'Started job'],
   downloading: ['info', 'Downloading job'],
@@ -325,7 +325,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       `ERROR: [youtube:tab] ${playlistId}: The playlist does not exist.`,
       422,
     )
-  /** One folder per playlist (ADR 0016); `except` is the folder being renamed. */
+  /** One folder per playlist (ADR 0013); `except` is the folder being renamed. */
   function rejectSecondLink(name: string, except: string | null) {
     const playlistId = linkedTo(name)
     const other = playlistId && folders.find((f) => f !== except && linkedTo(f) === playlistId)
@@ -386,7 +386,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     })
   }
 
-  // One copy per video, across the root and every folder (ADR 0007).
+  // One copy per video, across the root and every folder (ADR 0009).
   const existingFile = (id: string): FileRef | null => {
     const file = files.find((candidate) => videoIdOfFile(candidate.name) === id)
     return file ? { folder: file.folder, name: file.name } : null

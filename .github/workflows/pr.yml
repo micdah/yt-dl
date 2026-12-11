@@ -26,8 +26,10 @@ jobs:
       - run: npm run check
       - run: npm test
 
-  # Renders the README screenshots and demo for review and links them from the job summary (ADR 0013).
-  # One unzipped artifact per image, so each link opens the image itself.
+  # Renders the README screenshots and demo for review and links them from the job summary (ADR 0012).
+  # One unzipped artifact per image, so each link opens the image itself. The summary links rather than
+  # embeds them: artifact downloads need a signed-in GitHub session, which image embeds don't have.
+  # A new screenshot or demo in the script needs its own upload step and summary link here.
   screenshots:
     runs-on: ubuntu-latest
     steps:
@@ -206,7 +208,7 @@ jobs:
           persist-credentials: false
       - name: Smoke (image, server, asset URLs)
         run: test/smoke/smoke.sh --skip-download
-      # YouTube often blocks GitHub-hosted runners, so a failed download doesn't fail the PR (ADR 0013).
+      # YouTube often blocks GitHub-hosted runners, so a failed download doesn't fail the PR (ADR 0012).
       - name: Smoke (real download, non-blocking)
         continue-on-error: true
         run: test/smoke/smoke.sh

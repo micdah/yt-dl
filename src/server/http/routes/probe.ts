@@ -1,4 +1,4 @@
-// URL preview before downloading (ADR 0008).
+// URL preview before downloading (ADR 0007).
 import { createRoute } from '@hono/zod-openapi'
 import { ProbeRequest, ProbeResponse, type VideoProbe } from '../../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../../shared/url.ts'
@@ -14,7 +14,7 @@ import { ProbeError } from '../../ytdlp/client.ts'
 import type { AppDependencies } from '../app.ts'
 import { createRouter, errorResponses, json } from '../router.ts'
 
-// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0015)
 export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 'library'>) {
   return createRouter().openapi(
     createRoute({
@@ -23,7 +23,7 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
       tags: ['Probe'],
       summary: 'Preview a URL',
       description:
-        'Reads a video or playlist with yt-dlp and suggests names and folders. Not persisted, takes no job slot (ADR 0008). The client debounces requests, aborts superseded ones, and ignores responses for a URL that is no longer in the field.',
+        'Reads a video or playlist with yt-dlp and suggests names and folders. Not persisted, takes no job slot (ADR 0007). The client debounces requests, aborts superseded ones, and ignores responses for a URL that is no longer in the field.',
       request: { body: { content: json(ProbeRequest), required: true } },
       responses: {
         200: { description: 'A video or a playlist, by `kind`.', content: json(ProbeResponse) },

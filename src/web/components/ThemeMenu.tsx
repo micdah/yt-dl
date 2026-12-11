@@ -23,7 +23,7 @@ const OPTIONS: Option[] = [
   { value: 'dark', label: 'Dark', Icon: IconMoon },
 ]
 
-/** Header control for the colour scheme; Mantine stores the choice per browser (ADR 0017). */
+/** Header control for the colour scheme; Mantine stores the choice per browser (ADR 0014). */
 export function ThemeMenu(): JSX.Element {
   const { colorScheme, setColorScheme } = useMantineColorScheme()
   const device = useColorScheme()

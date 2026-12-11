@@ -1,4 +1,4 @@
-// File naming rules (ADR 0007).
+// File naming rules (ADR 0006).
 import { extname } from 'node:path'
 import { linkedFolderName, splitPlaylistSuffix } from '../shared/names.ts'
 
@@ -45,7 +45,7 @@ const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
 
 const byteLength = (text: string): number => Buffer.byteLength(text, 'utf8')
 
-/** Folder order wherever "the first by name" decides (ADR 0015): case-insensitive, numbers by value. */
+/** Folder order wherever "the first by name" decides (ADR 0009): case-insensitive, numbers by value. */
 export const compareFolderNames: (a: string, b: string) => number = new Intl.Collator(undefined, {
   sensitivity: 'base',
   numeric: true,
@@ -79,8 +79,8 @@ export function sanitiseBaseName(text: string): string | null {
 }
 
 /**
- * Sanitises a folder name (ADR 0015); null when nothing usable remains. A playlist link's
- * ` [<id>]` (ADR 0016) is kept whole: the label is truncated to make room for it.
+ * Sanitises a folder name (ADR 0009); null when nothing usable remains. A playlist link's
+ * ` [<id>]` (ADR 0013) is kept whole: the label is truncated to make room for it.
  */
 export function sanitiseFolderName(text: string): string | null {
   const cleaned = clean(text)
@@ -92,7 +92,7 @@ export function sanitiseFolderName(text: string): string | null {
 }
 
 /**
- * A playlist's default folder (ADR 0016): the folder already linked to it, else a new one named
+ * A playlist's default folder (ADR 0013): the folder already linked to it, else a new one named
  * after the playlist, linked when it can be. Null when the playlist has no usable name.
  */
 export function playlistFolder(

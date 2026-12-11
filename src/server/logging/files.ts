@@ -1,4 +1,4 @@
-// The log files pino-roll writes (`yt-dl.<n>.log`) and the pino lines in them (ADR 0019).
+// The log files pino-roll writes (`yt-dl.<n>.log`) and the pino lines in them (ADR 0016).
 import { closeSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs'
 import { join } from 'node:path'
 

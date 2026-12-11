@@ -1,4 +1,4 @@
-// The generated OpenAPI document and its interactive viewer (ADR 0018).
+// The generated OpenAPI document and its interactive viewer (ADR 0015).
 
 import { swaggerUI } from '@hono/swagger-ui'
 import type { OpenAPIHono } from '@hono/zod-openapi'
@@ -11,7 +11,7 @@ const CONFIG = {
     // The contract's version, not the app's, so the committed document doesn't change on release.
     version: '1',
     description:
-      'Cross-cutting conventions (limits, encoding, error codes, the job state machine) are in docs/design/api.md.',
+      'Cross-cutting conventions (limits, encoding, error codes) are in docs/design/api.md.',
   },
   // Relative to this document, so "Try it out" works under a reverse-proxy path prefix (ADR 0004).
   servers: [{ url: '..' }],

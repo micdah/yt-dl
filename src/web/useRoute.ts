@@ -2,7 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 
 export type Route = 'downloads' | 'library'
 
-/** What the Library shows: every file, the files outside any folder, or one folder (ADR 0015). */
+/** What the Library shows: every file, the files outside any folder, or one folder (ADR 0009). */
 export type FolderView = { kind: 'all' } | { kind: 'root' } | { kind: 'folder'; name: string }
 
 const LIBRARY = '#/library'

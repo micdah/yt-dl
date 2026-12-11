@@ -1,4 +1,4 @@
-// The server's log, for the in-app viewer (ADR 0019).
+// The server's log, for the in-app viewer (ADR 0016).
 import { createRoute } from '@hono/zod-openapi'
 import { LogsQuery, LogsResponse } from '../../../shared/schemas/index.ts'
 import { readLogs } from '../../logging/reader.ts'
@@ -7,7 +7,7 @@ import { createRouter, errorResponses, json } from '../router.ts'
 
 const tags = ['Logs']
 
-// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0015)
 export function logRoutes({ logs }: Pick<AppDependencies, 'logs'>) {
   return createRouter().openapi(
     createRoute({

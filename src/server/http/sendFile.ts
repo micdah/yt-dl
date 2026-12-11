@@ -72,7 +72,7 @@ function contentDisposition(name: string): string {
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeAttrValue(name)}`
 }
 
-/** Streams a file with HTTP range support (ADR 0010). */
+/** Streams a file with HTTP range support (ADR 0009). */
 export async function sendFile(path: string, options: SendFileOptions = {}): Promise<Response> {
   const { size } = await stat(path)
   const headers = new Headers({
