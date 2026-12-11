@@ -45,6 +45,10 @@ COPY src/server ./src/server
 COPY --from=web /app/dist/web ./dist/web
 COPY docker/entrypoint.sh /entrypoint.sh
 
+# Set by CI to the release version (ADR 0012); declared late so it doesn't bust the layer cache.
+ARG APP_VERSION=""
+ENV APP_VERSION=${APP_VERSION}
+
 # HOME is set because an arbitrary PUID has no passwd entry.
 ENV NODE_ENV=production \
     HOME=/config \

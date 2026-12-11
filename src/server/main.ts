@@ -9,13 +9,15 @@ import { JobManager } from './jobs/manager.ts'
 import { Library } from './library/library.ts'
 import { createFfmpegMediaTool } from './library/media.ts'
 import { createLogger, type LogArea, type Logger } from './logging/logger.ts'
+import { appVersion } from './version.ts'
 import { YtdlpBinary } from './ytdlp/binary.ts'
 import { createYtdlp } from './ytdlp/client.ts'
 import { fetchLatestYtdlpVersion } from './ytdlp/latest.ts'
 
-const { version } = JSON.parse(
+const packageJson = JSON.parse(
   readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
 ) as { version: string }
+const version = appVersion(process.env, packageJson.version)
 
 /**
  * Checks the app can write to a directory (creating it), exiting with an actionable message if
