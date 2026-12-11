@@ -79,6 +79,7 @@ const FOLDERS_MIN_WIDTH = 240
 const FOLDERS_MAX_WIDTH = 360
 const HIDDEN_KEY = 'yt-dl.library.foldersHidden'
 const WIDTH_KEY = 'yt-dl.library.foldersWidth'
+const SORT_KEY = 'yt-dl.library.sort'
 
 type FolderDialog = { kind: 'new' } | { kind: 'rename' | 'delete' | 'link'; folder: string } | null
 type BulkDialog = {
@@ -121,6 +122,23 @@ function readWidth(): number {
 function writeWidth(width: number) {
   try {
     localStorage.setItem(WIDTH_KEY, String(width))
+  } catch {
+    // Not remembered, but still applied for this visit.
+  }
+}
+
+function readSort(): LibrarySort {
+  try {
+    const stored = localStorage.getItem(SORT_KEY)
+    return SORT_OPTIONS.find((option) => option.value === stored)?.value ?? 'name-asc'
+  } catch {
+    return 'name-asc'
+  }
+}
+
+function writeSort(sort: LibrarySort) {
+  try {
+    localStorage.setItem(SORT_KEY, sort)
   } catch {
     // Not remembered, but still applied for this visit.
   }
@@ -238,7 +256,7 @@ export function LibraryPage() {
   const layout = useRef<HTMLDivElement>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<LibrarySort>('name-asc')
+  const [sort, setSortState] = useState(readSort)
   const [open, setOpen] = useState<{ action: 'play' | 'rename'; file: LibraryFile } | null>(null)
   const [bulk, setBulk] = useState<BulkDialog>(null)
   const [folderDialog, setFolderDialog] = useState<FolderDialog>(null)
@@ -420,6 +438,10 @@ export function LibraryPage() {
   const setHidden = (next: boolean) => {
     setHiddenState(next)
     writeHidden(next)
+  }
+  const setSort = (next: LibrarySort) => {
+    setSortState(next)
+    writeSort(next)
   }
 
   const sidebarInline = wide && !hidden

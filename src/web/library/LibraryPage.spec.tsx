@@ -59,6 +59,26 @@ describe('LibraryPage', () => {
     expect(names.at(-1)).toBe('Old clip.avi')
   })
 
+  it('remembers the chosen sort', async () => {
+    const { user } = await setup()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'name-desc')
+    expect(localStorage.getItem('yt-dl.library.sort')).toBe('name-desc')
+  })
+
+  it('applies a remembered sort', async () => {
+    localStorage.setItem('yt-dl.library.sort', 'name-desc')
+    await setup()
+    expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('name-desc')
+    expect(tileNames()[0]).toBe('Old clip.avi')
+  })
+
+  it('falls back to name ascending for an unknown remembered sort', async () => {
+    localStorage.setItem('yt-dl.library.sort', 'size')
+    await setup()
+    expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('name-asc')
+    expect(tileNames().at(-1)).toBe('Old clip.avi')
+  })
+
   it('sorts newest first by upload date, falling back to the Added date', async () => {
     const { user } = await setup()
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'newest')
