@@ -46,7 +46,7 @@ The Library browses what's actually in `/downloads`, including files added, rena
   - **Play in browser:** `<video>`/`<audio>`, which doesn't start until the user presses play, from a dedicated media route with HTTP Range support. The route validates first, then streams the file. Generic static serving is never used for `/downloads`. See the AV1 caveat in ADR 0006.
   - **Download to browser:** the same route with `Content-Disposition: attachment`.
   - **Source link:** shown when `sourceUrl` is known.
-- **Sorting** (name or date, asc/desc; **default name ascending**, case-insensitive, with the folder breaking a tie between equal names), **search** (name substring, with an inline clear button) and the **folder selection** (ADR 0015) are done client-side. Search applies within the selected folder.
+- **Sorting** (name or date, asc/desc; **default name ascending**, case-insensitive, with the folder breaking a tie between equal names), **search** (name substring, with an inline clear button) and the **folder selection** (ADR 0015) are done client-side. The chosen sort is remembered per browser. Search applies within the selected folder.
 - **Sort date:** the upload date when the file's embedded date tag (`media.date`, written by yt-dlp's `--embed-metadata`) is a whole day (`YYYY-MM-DD`), otherwise the created date. Partial tags such as a year are ignored. The tile and player show this same date (see `docs/design/README.md`). Name breaks a tie.
 
 ## Consequences
