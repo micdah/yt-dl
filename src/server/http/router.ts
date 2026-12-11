@@ -1,4 +1,4 @@
-// Shared setup for every OpenAPI router (ADR 0018).
+// Shared setup for every OpenAPI router (ADR 0015).
 import type { StructuredLoggerEnv } from '@hono/structured-logger'
 import { type Hook, OpenAPIHono } from '@hono/zod-openapi'
 import type { ErrorCode } from '../../shared/schemas/index.ts'
@@ -33,7 +33,7 @@ export function createRouter(): OpenAPIHono<AppEnv> {
 const DESCRIPTIONS: Record<ErrorCode, string> = {
   invalid_request: 'Body or parameter missing or malformed',
   invalid_url: 'Not an `http:`/`https:` URL',
-  invalid_name: 'Name empty after sanitising (ADR 0007, 0015)',
+  invalid_name: 'Name empty after sanitising (ADR 0006, 0009)',
   not_found: "Job, file or folder doesn't exist",
   conflict: "State doesn't allow the action, or the name is taken",
   probe_failed: "yt-dlp couldn't read the URL; `message` is its `ERROR:` line",

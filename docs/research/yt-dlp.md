@@ -13,8 +13,8 @@ docker build -t yt-dl-scratch docs/research/scratch
 
 | Goal                             | Result       | Notes for implementation                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Infer file name                  | ✅           | `--print filename -o '%(title)s [%(id)s].%(ext)s'` (with `--simulate`) gives the final name, e.g. `Me at the zoo [jNQXAC9IVRw].webm`. Field values are sanitised (`/` → `⧸`). The extension depends on the chosen format/merge container. _ADR 0007: the app builds `"Uploader - Title [id]"` from probe JSON instead._                                                                                                                     |
-| `%` in `-o`                      | ⚠️           | Literal `%` in `-o` is interpreted: `100%%` → `100%`, `%(title)s` is expanded, and an unterminated `%(` makes yt-dlp exit 2. Names must be escaped (`%` → `%%`).                                                                                                                                                                                                                                                                            |
+| Infer file name                  | ✅           | `--print filename -o '%(title)s [%(id)s].%(ext)s'` (with `--simulate`) gives the final name, e.g. `Me at the zoo [jNQXAC9IVRw].webm`. Field values are sanitised (`/` → `⧸`). The extension depends on the chosen format/merge container. _ADR 0006: the app builds `"Uploader - Title [id]"` from probe JSON instead._                                                                                                                     |
+| `%` in `-o`                      | ⚠️           | Literal `%` in `-o` is interpreted: `100%%` → `100%`, `%(title)s` is expanded, and an unterminated `%(` makes yt-dlp exit 2. Names must be escaped (`%` → `%%`). _Not needed: yt-dlp never sees a name (ADR 0001, 0006)._                                                                                                                                                                                                                   |
 | Overwrite mid-download           | ⚠️           | If the target appears **after** the download started, `MoveFiles` replaces it (`WARNING: Replacing existing file`) and exits 0. With `-w` the file stays in temp, yet `FINAL` still prints the target path and the exit code is 0. _ADR 0001: yt-dlp's home is the job dir and the app does the final move itself._                                                                                                                         |
 | Cookies                          | ⚠️           | `--cookies FILE` both reads **and writes back** the jar on exit, so concurrent processes would rewrite a shared file. Use a per-job copy.                                                                                                                                                                                                                                                                                                   |
 | Custom name                      | ✅ with care | **yt-dlp does not sanitise literal text in `-o`**: `-o '../etc/My: name/x.%(ext)s'` printed `../etc/My: name/x.webm`. The app must sanitise the user's name itself (strip path separators, leading dots, control chars, limit length) and only append `.%(ext)s`.                                                                                                                                                                           |
@@ -43,7 +43,7 @@ docker build -t yt-dl-scratch docs/research/scratch
 - `--embed-thumbnail` adds an attached-pic stream (PNG) to mp4 and m4a. `ffmpeg -i f -map 0:v -frames:v 1 cover.jpg` extracts it in about 0.07 s.
 - In-browser AV1 playback needs decoder support (Chrome, Firefox, Edge; Safari only with AV1 hardware).
 
-Decisions: ADR 0006 (format), 0007 (naming), 0008 (playlists), 0005 (updates).
+Decisions: ADR 0001 (format), ADR 0006 (naming), ADR 0007 (playlists), ADR 0005 (updates).
 
 ## Playlist probe
 
@@ -52,23 +52,7 @@ Measured with yt-dlp `2026.10.26` outside the scratch image, against public Blen
 - `--flat-playlist -J` on `playlist?list=…` (84 videos) returned `_type: "playlist"` with `id`, `title`, `uploader`, `channel`, `webpage_url` and `playlist_count`, in about 1 s. The JSON was 116 KB.
 - Each entry is `_type: "url"`, `ie_key: "Youtube"`, with `id`, `url` (`https://www.youtube.com/watch?v=<id>`), `title`, `duration`, `uploader`, `uploader_id`, `channel`, `channel_id`, `thumbnails` (two `i.ytimg.com` sizes, largest last), `view_count`, `live_status` and `availability`. `live_status` and `availability` were `null` for every public video.
 - A channel tab (`@name/videos`) is also a `playlist`, but its entries have **no** `uploader` or `channel` (both `null`). The playlist-level `uploader`/`channel` name the channel.
-- No private or deleted entries were observed: YouTube hides unavailable videos from playlists by default. The `[Private video]` / `[Deleted video]` titles and `availability` values that ADR 0008 checks for are best effort.
-
-## Reference command (what the app will run)
-
-The exact arguments are defined in ADR 0001, 0006 and 0007. After the probe, the app runs roughly:
-
-```sh
-yt-dlp --js-runtimes node --no-playlist --newline --no-colors --progress \
-  --progress-template 'download:P %(info.format_id)s %(progress)j' \
-  --progress-template 'postprocess:PP %(progress.status)s %(progress.postprocessor)s' \
-  -f 'bv*+ba/b' --merge-output-format mp4 --embed-metadata --embed-thumbnail \
-  -P /downloads/.incomplete/<jobId> \
-  -o 'media.%(ext)s' \
-  --print 'before_dl:FORMATS %(requested_formats.:.{format_id,filesize,filesize_approx})j' \
-  --print 'after_move:FINAL %(filepath)s' --no-simulate \
-  -- <url>
-```
+- No private or deleted entries were observed: YouTube hides unavailable videos from playlists by default. The `[Private video]` / `[Deleted video]` titles and `availability` values that ADR 0007 checks for are best effort.
 
 ## Scratch scripts
 

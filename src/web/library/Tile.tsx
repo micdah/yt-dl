@@ -58,7 +58,7 @@ function fileMeta(file: LibraryFile): string {
 
 export interface TileProps {
   file: LibraryFile
-  /** Shows the file's folder on its thumbnail (ADR 0015). */
+  /** Shows the file's folder on its thumbnail (docs/design/README.md). */
   showFolder?: boolean
   /** Something is selected, so a click selects instead of playing. */
   selecting?: boolean

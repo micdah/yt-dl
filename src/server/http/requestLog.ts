@@ -1,4 +1,5 @@
-// Logs each request's start and end (ADR 0019).
+// Logs each request's start and end (ADR 0016). Not pino-http: it needs Node's request and response
+// objects, which app.request() in tests doesn't have.
 import { structuredLogger } from '@hono/structured-logger'
 import type { Context, MiddlewareHandler } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -48,6 +49,7 @@ export function requestLogging(log: Logger): MiddlewareHandler<AppEnv> {
     return `${c.req.method} ${c.req.path} -> ${c.res.status} in ${duration(ms)}${result ? `: ${result}` : ''}`
   }
   return structuredLogger<AppEnv, Logger>({
+    // A server-assigned number, not Hono's requestId, which trusts a client-supplied X-Request-Id.
     createLogger: () => log.child({ req: ++requests }),
     onRequest: (logger: Logger, c: Context<AppEnv>): void => {
       logger[isQuiet(c) ? 'debug' : 'info']({ query: query(c) }, `${c.req.method} ${c.req.path}`)

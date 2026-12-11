@@ -1,4 +1,4 @@
-// The committed OpenAPI document (docs/design/openapi.json), generated from the routes (ADR 0018).
+// The committed OpenAPI document (docs/design/openapi.json), generated from the routes (ADR 0015).
 import { fileURLToPath } from 'node:url'
 import { type AppDependencies, createApp } from '../../src/server/http/app.ts'
 import { openApiDocument } from '../../src/server/http/routes/docs.ts'

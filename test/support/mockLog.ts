@@ -1,4 +1,4 @@
-// The mock client's server log (ADR 0019): entries kept in memory, paged and filtered like the server.
+// The mock client's server log (ADR 0016): entries kept in memory, paged and filtered like the server.
 import type { LogEntry, LogLevel, LogsQuery, LogsResponse } from '../../src/shared/schemas/index.ts'
 
 const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 }

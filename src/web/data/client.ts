@@ -71,7 +71,7 @@ async function unwrap<T extends ClientResponse<unknown>>(call: Promise<T>): Prom
 }
 
 // hc puts path params into the URL as given and encodes queries with `+` for spaces. The folder
-// is a query parameter and must use %20: a proxy that strips a path prefix may decode it (ADR 0015).
+// is a query parameter and must use %20: a proxy that strips a path prefix may decode it (docs/design/api.md, Paths).
 const encodeQuerySpaces: typeof fetch = (
   input: RequestInfo | URL,
   init?: RequestInit,

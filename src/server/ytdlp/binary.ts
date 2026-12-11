@@ -23,7 +23,7 @@ export interface YtdlpBinaryOptions {
   db: DatabaseSync
   /** Returns the newest release, e.g. `fetchLatestYtdlpVersion`. */
   fetchLatestVersion: (signal: AbortSignal) => Promise<string>
-  /** The `ytdlp` logger (ADR 0019). */
+  /** The `ytdlp` logger (ADR 0016). */
   log: Logger
   now?: () => number
 }

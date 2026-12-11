@@ -82,7 +82,7 @@ export function useLibrary(): UseQueryResult<LibraryResponse> {
   })
 }
 
-/** Every folder, empty ones included; refetched with the library (ADR 0015). */
+/** Every folder, empty ones included; refetched with the library (ADR 0009). */
 export function useFolders(): UseQueryResult<FoldersResponse> {
   const api = useApi()
   return useQuery({
@@ -242,7 +242,7 @@ export function useUpdateYtdlp(): UseMutationResult<YtdlpStatus, Error, void> {
   })
 }
 
-/** Checks a playlist-linked folder for new videos and queues them (ADR 0016). */
+/** Checks a playlist-linked folder for new videos and queues them (ADR 0013). */
 export function useCheckFolder(): UseMutationResult<CheckFolderResponse, Error, string> {
   const api = useApi()
   return useInvalidating((folder: string) => api.checkFolder(folder), [queryKeys.jobs])

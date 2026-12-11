@@ -1,4 +1,4 @@
-// Download jobs (ADR 0009). The state machine is in docs/design/api.md.
+// Download job routes and their state machine (ADR 0008).
 import { createRoute } from '@hono/zod-openapi'
 import {
   CreateJobRequest,
@@ -13,7 +13,7 @@ import { createRouter, errorResponses, json } from '../router.ts'
 
 const tags = ['Jobs']
 
-// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0015)
 export function jobRoutes({ jobs, library }: Pick<AppDependencies, 'jobs' | 'library'>) {
   return createRouter()
     .openapi(
@@ -52,7 +52,7 @@ export function jobRoutes({ jobs, library }: Pick<AppDependencies, 'jobs' | 'lib
         tags,
         summary: "Queue a playlist's picked videos",
         description:
-          'Every item is validated as for `POST /api/jobs` before any job is created, so the batch is all or none; an error message names the item (e.g. "Video 3: ..."). The body may be up to 512 KiB (ADR 0011).',
+          'Every item is validated as for `POST /api/jobs` before any job is created, so the batch is all or none; an error message names the item (e.g. "Video 3: ..."). The body may be up to 512 KiB (ADR 0010).',
         request: { body: { content: json(CreateJobsRequest), required: true } },
         responses: {
           201: { description: 'The new jobs.', content: json(CreateJobsResponse) },

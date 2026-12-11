@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end check: builds the image, downloads a short public video through the API in a
 # throwaway container, and verifies it lands in the library. Needs Docker and internet access.
-# --skip-download stops after the server checks; CI runs it that way as a blocking step (ADR 0013).
+# --skip-download stops after the server checks; CI runs it that way as a blocking step (ADR 0012).
 set -euo pipefail
 
 readonly IMAGE="yt-dl:smoke"

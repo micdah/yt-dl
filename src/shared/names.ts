@@ -1,4 +1,4 @@
-// The ` [<id>]` suffix of file names (ADR 0007), shared by server and client.
+// The ` [<id>]` suffix of file names (ADR 0006), shared by server and client.
 
 const ID_SUFFIX = / \[[^[\]]+\]$/
 
@@ -18,7 +18,7 @@ export function splitProtectedSuffix(fileName: string): { baseName: string; suff
   return { baseName: base, suffix: fileName.slice(base.length) }
 }
 
-// Playlist-linked folders (ADR 0016): `<label> [<playlistId>]` on disk, shown as `<label>`.
+// Playlist-linked folders (ADR 0013): `<label> [<playlistId>]` on disk, shown as `<label>`.
 
 /** YouTube playlist ids a folder can be linked to; mixes (`RD...`) and private lists are left out. */
 const PLAYLIST_ID = /^(?:PL|OL|UU|FL)[A-Za-z0-9_-]{10,}$/

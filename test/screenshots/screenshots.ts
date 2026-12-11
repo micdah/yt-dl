@@ -14,7 +14,7 @@ const outputDir = fileURLToPath(new URL('../../docs/screenshots/', import.meta.u
 const FIXED_TIME = new Date('2026-06-15T10:00:00Z')
 const VIEWPORT = { width: 1280, height: 800 }
 
-// Every image is rendered in both colour schemes; the README picks one by the reader's theme (ADR 0017).
+// Every image is rendered in both colour schemes; the README picks one by the reader's theme (ADR 0014).
 type Scheme = 'light' | 'dark'
 const SCHEMES: Scheme[] = ['light', 'dark']
 
@@ -123,7 +123,7 @@ async function captureLibrary(page: Page, url: string, scheme: Scheme): Promise<
   })
 }
 
-/** A playlist-linked folder just after checking it for new videos (ADR 0016). */
+/** A playlist-linked folder just after checking it for new videos (ADR 0013). */
 async function captureLinkedFolder(page: Page, url: string, scheme: Scheme): Promise<void> {
   await openApp(page, `${url}#/library`)
   await page

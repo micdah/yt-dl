@@ -5,7 +5,7 @@ import { useFolders } from '../data/queries.ts'
 import { isOnlyDots, sortFolderNames } from '../lib/library.ts'
 import type { FolderSuggestion } from './useFolderSuggestion.ts'
 
-/** What saving a playlist into the chosen folder means for its link (ADR 0016). */
+/** What saving a playlist into the chosen folder means for its link (ADR 0013). */
 function playlistHint(state: FolderSuggestion, linkedFolder: string | undefined): string {
   const { choice, playlist } = state
   if (!playlist) return ''
@@ -24,7 +24,7 @@ function playlistHint(state: FolderSuggestion, linkedFolder: string | undefined)
     : 'An existing folder, so it isn’t linked. Type a new name to create a linked folder.'
 }
 
-/** The download form's Folder field, for a single video or a playlist's batch (ADR 0015, 0016). */
+/** The download form's Folder field, for a single video or a playlist's batch (ADR 0009, 0013). */
 export function FolderField({ state }: { state: FolderSuggestion }): JSX.Element {
   const names = (useFolders().data?.folders ?? []).map((folder) => folder.name)
   const { playlist } = state

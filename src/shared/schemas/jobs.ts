@@ -1,4 +1,4 @@
-// Download jobs (ADR 0009); the state machine is in docs/design/api.md.
+// Download jobs and their state machine (ADR 0008).
 import { z } from '@hono/zod-openapi'
 import { MAX_BATCH_JOBS } from '../constants.ts'
 
@@ -16,7 +16,7 @@ export const JobState = z
   ])
   .openapi('JobState', {
     description:
-      '`skipped`: the video is already in the library; nothing downloaded or kept (ADR 0007).',
+      '`skipped`: the video is already in the library; nothing downloaded or kept (ADR 0009).',
   })
 export type JobState = z.infer<typeof JobState>
 
@@ -57,7 +57,7 @@ export const Job = z
     }),
     fileName: z.string().nullable().openapi({
       description:
-        'Final name in the download folder, set after finalise; may carry " (n)" (ADR 0007). When skipped: the existing file.',
+        'Final name in the download folder, set after finalise; may carry " (n)" (ADR 0006). When skipped: the existing file.',
     }),
     sourceUrl: z.string().nullable().openapi({ description: "The probe's `webpage_url`." }),
     state: JobState,
@@ -68,7 +68,7 @@ export const Job = z
     finishedAt: z.string().nullable().openapi({ description: '`done` / `skipped` / `failed`.' }),
     folder: z.string().nullable().openapi({
       description:
-        "Target folder; null is the download root. Set after the probe when `folderFromUploader`. When skipped: the existing file's folder (ADR 0015).",
+        "Target folder; null is the download root. Set after the probe when `folderFromUploader`. When skipped: the existing file's folder (ADR 0009).",
     }),
     folderFromUploader: z.boolean().openapi({
       description:
@@ -83,7 +83,7 @@ export const JobsResponse = z
     jobs: z.array(Job).openapi({ description: 'Oldest first.' }),
     slots: z.object({ used: z.number(), max: z.number() }),
     libraryRev: z.number().openapi({
-      description: 'Bumped whenever the library index or its folders change (ADR 0010, 0015).',
+      description: 'Bumped whenever the library index or its folders change (ADR 0009).',
     }),
   })
   .openapi('JobsResponse')
@@ -96,11 +96,11 @@ export const CreateJobRequest = z
     {
       url: z.string({ error: '"url" must be text.' }),
       customName: z.string({ error: '"customName" must be text.' }).optional().openapi({
-        description: 'Sent only when the user changed the suggestion (ADR 0007).',
+        description: 'Sent only when the user changed the suggestion (ADR 0006).',
       }),
       folder: z.string({ error: '"folder" must be text or null.' }).nullable().optional().openapi({
         description:
-          "Omitted: the uploader's folder, picked by the job's probe; null: the download root (ADR 0015).",
+          "Omitted: the uploader's folder, picked by the job's probe; null: the download root (ADR 0009).",
       }),
     },
     { error: JOB_ITEM_ERROR },

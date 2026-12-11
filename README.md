@@ -309,7 +309,7 @@ npm run dev                                     # UI on :5173
 
 `test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube. `--skip-download` stops after checking that the server starts as the owner of `/downloads` (and refuses a root-owned one) and serves relative asset URLs.
 
-Pull requests run `npm run check`, `npm test` and the smoke script, and render the screenshots and demo, linked from the `screenshots` job's summary; see [ADR 0013](docs/adr/0013-ci-and-releases.md).
+Pull requests run `npm run check`, `npm test` and the smoke script, and render the screenshots and demo, linked from the `screenshots` job's summary; see [ADR 0012](docs/adr/0012-ci-releases-and-dependencies.md).
 
 ### Screenshots
 
@@ -340,7 +340,7 @@ This tool downloads whatever a link points to. Only download content you have th
 
 ## Documentation
 
-- [`docs/adr/`](docs/adr/): architecture decision records, the source of truth for how and why things work.
+- [`docs/adr/`](docs/adr/): architecture decision records: what was decided and why, and the rules changes must follow.
 - [`docs/design/openapi.json`](docs/design/openapi.json): the HTTP API as an OpenAPI document, also served at `/api/openapi.json` with Swagger UI at `/api/docs`; [`docs/design/api.md`](docs/design/api.md) covers its conventions.
 - [`docs/design/README.md`](docs/design/README.md): UI design decisions.
 - [`docs/research/`](docs/research/): yt-dlp and file-share findings behind the decisions.

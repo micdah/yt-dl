@@ -89,7 +89,7 @@ function download(entries: LogEntry[]): void {
   setTimeout(() => URL.revokeObjectURL(url), 1_000)
 }
 
-/** The server log beside the page (ADR 0019, docs/design/README.md "Server logs drawer"). */
+/** The server log beside the page (ADR 0016, docs/design/README.md "Server logs"). */
 export function LogsDrawer({
   opened,
   onClose,

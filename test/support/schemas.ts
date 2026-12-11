@@ -1,4 +1,4 @@
-// Checks responses against the schemas their routes declare, so the contract can't drift (ADR 0018).
+// Checks responses against the schemas their routes declare, so the contract can't drift (ADR 0015).
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { expect } from 'vitest'
 import type { z } from 'zod'

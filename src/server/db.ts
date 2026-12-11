@@ -28,7 +28,7 @@ const MIGRATIONS = [
   ALTER TABLE files ADD COLUMN media TEXT;
   UPDATE files SET meta_done = 0;
   `,
-  // The key becomes the path relative to the download root ("name" or "folder/name", ADR 0015).
+  // The key becomes the path relative to the download root ("name" or "folder/name", ADR 0009).
   `
   ALTER TABLE files RENAME COLUMN name TO path;
   `,
@@ -38,10 +38,11 @@ const MIGRATIONS = [
 const RUNS: ReadonlySet<string | symbol> = new Set(['run', 'get', 'all', 'iterate'])
 
 /**
- * Logs every statement once, with its SQL and values filled in (ADR 0019): at debug level with its
+ * Logs every statement once, with its SQL and values filled in (ADR 0016): at debug level with its
  * duration when it succeeds, or as a warning with the error when it fails, which is then rethrown
- * unchanged for the caller to log what it was doing. node:sqlite reports no failures, so the
- * database and its statements are wrapped.
+ * unchanged for the caller to log what it was doing. node:sqlite reports no failures (its
+ * sqlite.db.query diagnostics channel carries no error and skips failed prepares), so the database
+ * and its statements are wrapped.
  */
 function logStatements(db: DatabaseSync, log: Logger): DatabaseSync {
   /** Runs one statement; `sql` is read afterwards, so a statement's bound values are filled in. */

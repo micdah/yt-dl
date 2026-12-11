@@ -1,4 +1,4 @@
-// URL preview before downloading (ADR 0008).
+// URL preview before downloading (ADR 0007).
 import { z } from '@hono/zod-openapi'
 import { FileRef } from './library.ts'
 
@@ -8,15 +8,15 @@ export const ProbeRequest = z
 
 const naming = {
   suggestedName: z.string().openapi({
-    description: 'Inferred base name without " [id]" and extension (ADR 0007).',
+    description: 'Inferred base name without " [id]" and extension (ADR 0006).',
   }),
   suffix: z.string().openapi({ description: '" [<id>].mp4" as displayed next to the name field.' }),
   suggestedFolder: z.string().nullable().openapi({
     description:
-      "The uploader's folder, sanitised as the server would; null without an uploader (ADR 0015).",
+      "The uploader's folder, sanitised as the server would; null without an uploader (ADR 0009).",
   }),
   existingFile: FileRef.nullable().openapi({
-    description: 'The library file that already holds this video, in any folder (ADR 0007).',
+    description: 'The library file that already holds this video, in any folder (ADR 0009).',
   }),
 }
 
@@ -66,10 +66,10 @@ export const PlaylistProbe = z
     uploader: z.string().nullable().openapi({ description: 'Uploader, else channel.' }),
     linkable: z
       .boolean()
-      .openapi({ description: 'A YouTube playlist a folder can be linked to (ADR 0016).' }),
+      .openapi({ description: 'A YouTube playlist a folder can be linked to (ADR 0013).' }),
     suggestedFolder: z.string().nullable().openapi({
       description:
-        'For the whole batch: the folder linked to this playlist, else a new one named after it, linked when `linkable` (ADR 0016).',
+        'For the whole batch: the folder linked to this playlist, else a new one named after it, linked when `linkable` (ADR 0013).',
     }),
     entries: z
       .array(PlaylistEntry)

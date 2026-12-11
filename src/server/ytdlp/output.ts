@@ -80,7 +80,7 @@ export function parseStderrLine(line: string): YtdlpEvent | null {
   return null
 }
 
-/** Folds progress events into overall job progress across all requested parts (ADR 0009). */
+/** Folds progress events into overall job progress across all requested parts (ADR 0008). */
 export class ProgressTracker {
   #parts: { formatId: string; size: number | null; downloaded: number; reported: number | null }[] =
     []

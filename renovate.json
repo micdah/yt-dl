@@ -11,7 +11,7 @@
       "enabled": false
     },
     {
-      "description": "Node majors span the image, CI's node-version and @types/node (ADR 0014); open only on approval from the dashboard.",
+      "description": "Node majors span the image, CI's node-version and @types/node (ADR 0012); open only on approval from the dashboard.",
       "matchDepNames": ["node", "@types/node"],
       "matchUpdateTypes": ["major"],
       "groupName": "Node.js major",
@@ -37,7 +37,7 @@
     },
     {
       "customType": "regex",
-      "description": "Swagger UI assets that /api/docs loads from jsDelivr (ADR 0018).",
+      "description": "Swagger UI assets that /api/docs loads from jsDelivr (ADR 0015).",
       "managerFilePatterns": ["/^src/server/http/routes/docs\\.ts$/"],
       "matchStrings": ["const SWAGGER_UI_VERSION = '(?<currentValue>[^']+)'"],
       "depNameTemplate": "swagger-ui-dist",

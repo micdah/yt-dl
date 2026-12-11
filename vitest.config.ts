@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   define: { __SOURCE_URL__: JSON.stringify('https://example.test/source') },
   test: {
-    // Unit specs sit beside their source; everything else test-related lives under test/ (ADR 0012).
+    // Unit specs sit beside their source; everything else test-related lives under test/ (ADR 0011).
     projects: [
       {
         extends: true,

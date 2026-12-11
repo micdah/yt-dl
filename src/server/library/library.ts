@@ -1,4 +1,4 @@
-// The library: the download directory as truth, SQLite as cache (ADR 0010, 0015).
+// The library: the download directory as truth, SQLite as cache (ADR 0009).
 import { createHash, randomUUID } from 'node:crypto'
 import type { Dirent, Stats } from 'node:fs'
 import { mkdir, readdir, rename, rm, rmdir, stat, unlink } from 'node:fs/promises'
@@ -64,7 +64,7 @@ export interface LibraryOptions {
   thumbsDir: string
   db: DatabaseSync
   media: MediaTool
-  /** The `library` logger (ADR 0019). */
+  /** The `library` logger (ADR 0016). */
   log: Logger
 }
 
@@ -134,7 +134,7 @@ export class Library {
     this.#log = options.log
   }
 
-  /** Bumped whenever the index or the folders change (ADR 0010); polled via GET /api/jobs. */
+  /** Bumped whenever the index or the folders change (ADR 0009); polled via GET /api/jobs. */
   get rev(): number {
     return this.#rev
   }
@@ -175,7 +175,7 @@ export class Library {
   }
 
   /**
-   * Maps each sanitised video id found in a file name to that file (ADR 0007), read from disk.
+   * Maps each sanitised video id found in a file name to that file (ADR 0006), read from disk.
    * The root and every folder count: the library keeps one copy per video wherever it is.
    */
   async existingByVideoId(): Promise<Map<string, FileRef>> {
@@ -190,7 +190,7 @@ export class Library {
   }
 
   /**
-   * Moves a finished download into its folder under a free name (ADR 0001, 0007, 0015), unless a
+   * Moves a finished download into its folder under a free name (ADR 0001, 0006, 0009), unless a
    * file for the same video is already in the library: then the download is discarded.
    */
   finalise(request: FinaliseRequest): Promise<FinaliseResult> {
@@ -307,7 +307,7 @@ export class Library {
     })
   }
 
-  /** Renames a folder; another folder with that name is a conflict, never a merge (ADR 0015). */
+  /** Renames a folder; another folder with that name is a conflict, never a merge (ADR 0009). */
   renameFolder(folder: string, name: string): Promise<LibraryFolder> {
     return this.#mutate(async () => {
       const path = await this.#requireFolder(folder)
@@ -337,7 +337,7 @@ export class Library {
     })
   }
 
-  /** Deletes a folder only when nothing at all is in it on disk (ADR 0015). */
+  /** Deletes a folder only when nothing at all is in it on disk (ADR 0009). */
   deleteFolder(folder: string): Promise<void> {
     return this.#mutate(async () => {
       const path = await this.#requireFolder(folder)
@@ -460,7 +460,7 @@ export class Library {
     }
   }
 
-  /** The file as it is on disk now, through the path-safety helper (ADR 0011). */
+  /** The file as it is on disk now, through the path-safety helper (ADR 0010). */
   async #version(key: string): Promise<FileVersion | null> {
     const path = await this.filePath(refOf(key))
     const stats = path ? await stat(path).catch(() => null) : null
@@ -569,7 +569,7 @@ export class Library {
     return this.#queue.run(task)
   }
 
-  /** Visible, non-symlink directories directly in the download root (ADR 0015). */
+  /** Visible, non-symlink directories directly in the download root (ADR 0009). */
   async #folderNames(): Promise<string[]> {
     const entries = await readdir(this.#dir, { withFileTypes: true })
     return entries.filter(isFolder).map((entry) => entry.name)
@@ -667,7 +667,7 @@ export class Library {
     return entries.find((entry) => entry.name.toLowerCase() === name.toLowerCase()) ?? null
   }
 
-  /** A playlist is linked to one folder at most (ADR 0016); `except` is the folder being renamed. */
+  /** A playlist is linked to one folder at most (ADR 0013); `except` is the folder being renamed. */
   async #rejectSecondLink(name: string, except: string | null): Promise<void> {
     const { playlistId } = splitPlaylistSuffix(name)
     if (!playlistId) return

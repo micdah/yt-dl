@@ -20,7 +20,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 # Pinned yt-dlp one-file binary for musl, checked against the release's SHA2-256SUMS (ADR 0005).
-# Renovate bumps the version (ADR 0014).
+# Renovate bumps the version (ADR 0012).
 FROM ${NODE_IMAGE} AS ytdlp
 ARG YTDLP_VERSION=2026.12.06
 RUN apk add --no-cache curl
@@ -45,6 +45,7 @@ COPY src/server ./src/server
 COPY --from=web /app/dist/web ./dist/web
 COPY docker/entrypoint.sh /entrypoint.sh
 
+# HOME is set because an arbitrary PUID has no passwd entry.
 ENV NODE_ENV=production \
     HOME=/config \
     XDG_CACHE_HOME=/config/cache \

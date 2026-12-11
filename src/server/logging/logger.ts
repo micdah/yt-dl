@@ -1,4 +1,4 @@
-// Server logging (ADR 0019): pino, rotated files via pino-roll, readable stdout via pino-pretty.
+// Server logging (ADR 0016): pino, rotated files via pino-roll, readable stdout via pino-pretty.
 import { once } from 'node:events'
 import { join } from 'node:path'
 import pino, { type Logger } from 'pino'
@@ -87,6 +87,7 @@ export function createLogger({
       },
     })
   }
+  // Levels stay numeric (no formatters.level): multiple targets route lines by them.
   const transport = pino.transport({ targets })
   const recent = new RecentLines()
   const logger = pino(

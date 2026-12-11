@@ -1,4 +1,4 @@
-// Reads log entries back for GET /api/logs (ADR 0019): polls from memory, pages from the files.
+// Reads log entries back for GET /api/logs (ADR 0016): polls from memory, pages from the files.
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import type { LogEntry, LogLevel } from '../../shared/schemas/index.ts'

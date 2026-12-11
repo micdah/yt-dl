@@ -43,14 +43,14 @@ export interface FolderInputProps {
   onChange: (value: string, picked: string | null) => void
   /** What the field resolves to, when the caller decides it; otherwise resolved from the text. */
   choice?: FolderChoice
-  /** The playlist being downloaded, so the field can show what gets linked (ADR 0016). */
+  /** The playlist being downloaded, so the field can show what gets linked (ADR 0013). */
   playlist?: PlaylistLink
   label?: ReactNode
   /** Accessible name when there is no visible label. */
   ariaLabel?: string
   description?: ReactNode
   error?: ReactNode
-  /** No folder is known yet: the server picks the uploader's (ADR 0015). */
+  /** No folder is known yet: the server picks the uploader's (ADR 0009). */
   pending?: boolean
   edited?: boolean
   onReset?: () => void
@@ -60,8 +60,8 @@ export interface FolderInputProps {
 }
 
 /**
- * A folder field with the existing folders as suggestions (ADR 0015), shown by their labels
- * (ADR 0016). An empty value means no folder; a name that matches no folder is marked as new,
+ * A folder field with the existing folders as suggestions (ADR 0009), shown by their labels
+ * (ADR 0013). An empty value means no folder; a name that matches no folder is marked as new,
  * since saving there creates it, and as linked when it will be linked to the playlist.
  */
 export function FolderInput(props: FolderInputProps): JSX.Element {

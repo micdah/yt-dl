@@ -9,7 +9,7 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # Turns on debug logging (ADR 0019); the image itself is built for production.
+      # Turns on debug logging (ADR 0016); the image itself is built for production.
       NODE_ENV: development
     volumes:
       - ./src:/app/src:ro

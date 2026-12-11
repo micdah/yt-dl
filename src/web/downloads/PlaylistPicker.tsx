@@ -58,9 +58,9 @@ export function playlistCounts(playlist: PlaylistProbe): PlaylistCounts {
 }
 
 /**
- * The videos of a pasted playlist (ADR 0008): new videos start ticked, up to one batch's worth;
+ * The videos of a pasted playlist (ADR 0007): new videos start ticked, up to one batch's worth;
  * videos already in the library and unavailable ones are shown but can't be picked. Each video
- * goes to the batch `folder` (on-disk; null is no folder) unless its row picks another (ADR 0015).
+ * goes to the batch `folder` (on-disk; null is no folder) unless its row picks another (ADR 0009).
  * The parent remounts it per URL.
  */
 export function PlaylistPicker(props: {
@@ -122,7 +122,7 @@ export function PlaylistPicker(props: {
     setSubmitted(picked)
     const jobs = picked.map((entry) => {
       const name = nameOf(entry).trim()
-      // As for a single video (ADR 0007): only a changed, non-empty name is sent.
+      // As for a single video (docs/design/README.md): only a changed, non-empty name is sent.
       const customName = name === '' || name === entry.suggestedName ? undefined : name
       // Always sent: the preview already gave the folder, so the probe needn't pick one.
       return { url: entry.url, customName, folder: folderOf(entry) }

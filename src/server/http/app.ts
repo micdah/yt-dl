@@ -1,4 +1,4 @@
-// The HTTP app: cross-cutting middleware around one router per domain (ADR 0018).
+// The HTTP app: cross-cutting middleware around one router per domain (ADR 0015).
 import { serveStatic } from '@hono/node-server/serve-static'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { MiddlewareHandler } from 'hono'
@@ -29,19 +29,19 @@ export interface AppDependencies {
   ytdlpBinary: YtdlpBinary
   /** Built SPA; omitted in tests. */
   webDir?: string
-  /** The `http` logger for request entries (ADR 0019). */
+  /** The `http` logger for request entries (ADR 0016). */
   log: Logger
   /** What GET /api/logs reads; omitted in tests that don't read the log. */
   logs?: { source: LogSource; debug: boolean }
 }
 
 const MAX_REQUEST_BYTES = 16 * 1024
-// A playlist's picked videos: up to MAX_BATCH_JOBS URLs with names (ADR 0011).
+// A playlist's picked videos: up to MAX_BATCH_JOBS URLs with names (ADR 0010).
 const MAX_BATCH_REQUEST_BYTES = 512 * 1024
 const BATCH_PATH = '/api/jobs/batch'
 
 /** Every `/api` route, relative to `/api`. Its type drives the web client (`hc`). */
-// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0015)
 export function apiRoutes(deps: AppDependencies) {
   return createRouter()
     .route('/', jobRoutes(deps))

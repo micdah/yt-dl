@@ -8,7 +8,7 @@ export const theme = createTheme({
 })
 
 /**
- * Colour roles for both colour schemes (ADR 0017). Components use these, or Mantine's own
+ * Colour roles for both colour schemes (ADR 0014). Components use these, or Mantine's own
  * scheme-aware variables, instead of fixed palette shades.
  */
 export const cssVariablesResolver: CSSVariablesResolver = (t: MantineTheme) => ({

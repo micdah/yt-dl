@@ -1,4 +1,4 @@
-// The yt-dlp CLI behind a small interface (ADR 0001, 0006, 0008).
+// The yt-dlp CLI behind a small interface (ADR 0001, 0007).
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -26,7 +26,7 @@ export interface YtdlpOptions {
   cookiesFile: string
   tmpDir: string
   killGraceMs?: number
-  /** The `ytdlp` logger (ADR 0019). */
+  /** The `ytdlp` logger (ADR 0016). */
   log: Logger
 }
 

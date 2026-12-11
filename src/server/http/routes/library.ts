@@ -1,4 +1,4 @@
-// Library files: listing, media streaming, rename, move and delete (ADR 0010, 0011, 0015).
+// Library files: listing, media streaming, rename, move and delete (ADR 0009, 0010).
 import { createRoute, z } from '@hono/zod-openapi'
 import type { FileRef } from '../../../shared/schemas/index.ts'
 import {
@@ -24,7 +24,7 @@ const fileRef = (params: { name: string }, query: { folder?: string }): FileRef 
   name: params.name,
 })
 
-// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0015)
 export function libraryRoutes({ library }: Pick<AppDependencies, 'library'>) {
   return createRouter()
     .openapi(
@@ -34,7 +34,7 @@ export function libraryRoutes({ library }: Pick<AppDependencies, 'library'>) {
         tags,
         summary: 'List library files',
         description:
-          'Rescans the download directory and its folders (joining a rescan that started after the latest mutation, ADR 0010). The rescan also queues background probes for files without media details; their results bump `libraryRev` at most every 2 s while probing runs, and once more when it finishes. A rescan that changes nothing does not bump it.',
+          'Rescans the download directory and its folders (joining a rescan that started after the latest mutation, ADR 0009). The rescan also queues background probes for files without media details; their results bump `libraryRev` at most every 2 s while probing runs, and once more when it finishes. A rescan that changes nothing does not bump it.',
         responses: { 200: { description: 'Every file.', content: json(LibraryResponse) } },
       }),
       async (c) => c.json(await library.list(), 200),
@@ -103,7 +103,7 @@ export function libraryRoutes({ library }: Pick<AppDependencies, 'library'>) {
         tags,
         summary: 'Rename a file',
         description:
-          'Renames to `sanitise(baseName) + suffix` (the suffix is protected, ADR 0010), in the same folder. A conflict means another file in that folder has that name (case-insensitive).',
+          'Renames to `sanitise(baseName) + suffix` (the suffix is protected, ADR 0009), in the same folder. A conflict means another file in that folder has that name (case-insensitive).',
         request: {
           params: FileNameParam,
           query: FolderQuery,
@@ -126,7 +126,7 @@ export function libraryRoutes({ library }: Pick<AppDependencies, 'library'>) {
         tags,
         summary: 'Move a file to another folder',
         description:
-          'Keeps the index row (media details) and thumbnail (ADR 0015). A target that matches an existing folder by letter case only uses that folder; moving to the current folder changes nothing. A conflict means the target already holds a file with that name (case-insensitive), or a non-folder entry holds the folder name.',
+          'Keeps the index row (media details) and thumbnail (ADR 0009). A target that matches an existing folder by letter case only uses that folder; moving to the current folder changes nothing. A conflict means the target already holds a file with that name (case-insensitive), or a non-folder entry holds the folder name.',
         request: {
           params: FileNameParam,
           query: FolderQuery,

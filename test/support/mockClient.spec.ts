@@ -1,5 +1,5 @@
 // The mock stands in for the server in UI tests and `npm run dev:mock`, so it must answer what
-// the contract's schemas allow (ADR 0018).
+// the contract's schemas allow (ADR 0015).
 import { describe, expect, it } from 'vitest'
 import {
   CheckFolderResponse,

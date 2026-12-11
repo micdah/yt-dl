@@ -2,7 +2,7 @@ import { ActionIcon, Tooltip } from '@mantine/core'
 import { IconListDetails } from '@tabler/icons-react'
 import type { JSX } from 'react'
 
-/** Header button that opens and closes the server logs drawer (ADR 0019). */
+/** Header button that opens and closes the server logs drawer (ADR 0016). */
 export function LogsButton({
   opened,
   onToggle,
