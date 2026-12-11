@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { YtdlpStatus } from '../../shared/schemas/index.ts'
 import { readSetting, writeSetting } from '../db.ts'
 import { AppError } from '../errors.ts'
+import { type Logger, silentLogger } from '../logging/logger.ts'
 import { runToCompletion } from '../process.ts'
 import { lastErrorLine } from './output.ts'
 import { compareVersions, shouldInstallBundled } from './version.ts'
@@ -22,7 +23,8 @@ export interface YtdlpBinaryOptions {
   db: DatabaseSync
   /** Returns the newest release, e.g. `fetchLatestYtdlpVersion`. */
   fetchLatestVersion: (signal: AbortSignal) => Promise<string>
-  log?: (message: string) => void
+  /** The `ytdlp` logger (ADR 0019). */
+  log?: Logger
   now?: () => number
 }
 
@@ -40,8 +42,11 @@ export class YtdlpBinary {
   #checking: Promise<void> | null = null
   readonly #abort = new AbortController()
 
+  readonly #log: Logger
+
   constructor(options: YtdlpBinaryOptions) {
     this.#options = options
+    this.#log = options.log ?? silentLogger
   }
 
   get path(): string {
@@ -59,9 +64,14 @@ export class YtdlpBinary {
       await copyFile(bundled, temporary)
       await chmod(temporary, 0o755)
       await rename(temporary, working)
-      this.#options.log?.(`yt-dlp ${bundledVersion} installed from the image`)
+      this.#log.info(
+        { from: workingVersion, to: bundledVersion },
+        `Installed yt-dlp ${bundledVersion} from the image`,
+      )
     }
     this.#version = (await versionOf(working)) ?? workingVersion
+    if (this.#version) this.#log.info(`Using yt-dlp ${this.#version} from ${working}`)
+    else this.#log.error(`yt-dlp at ${working} doesn't report a version`)
   }
 
   status(): YtdlpStatus {
@@ -123,9 +133,16 @@ export class YtdlpBinary {
         : (lastErrorLine(run.stderr) ?? (run.stderr || 'yt-dlp could not be updated.'))
     const lastUpdate: LastUpdate = { at: new Date().toISOString(), fromVersion, toVersion, error }
     writeSetting(this.#options.db, LAST_UPDATE_KEY, lastUpdate)
-    this.#options.log?.(
-      error ? `yt-dlp update failed: ${error}` : `yt-dlp ${fromVersion} -> ${toVersion}`,
-    )
+    if (error) {
+      this.#log.warn({ stderr: run.stderr.trim() || undefined }, `yt-dlp update failed: ${error}`)
+    } else if (toVersion === fromVersion) {
+      this.#log.info(`yt-dlp ${toVersion} is up to date`)
+    } else {
+      this.#log.info(
+        { from: fromVersion, to: toVersion },
+        `Updated yt-dlp ${fromVersion} -> ${toVersion}`,
+      )
+    }
   }
 
   #now(): number {
@@ -141,10 +158,20 @@ export class YtdlpBinary {
   async #checkLatest(): Promise<void> {
     const startedAt = this.#now()
     let version: string | null
+    this.#log.debug('Checking GitHub for the latest yt-dlp release')
     try {
       version = await this.#options.fetchLatestVersion(this.#abort.signal)
+      const newer = this.#version && compareVersions(version, this.#version) > 0
+      this.#log[newer ? 'info' : 'debug'](
+        { latest: version, running: this.#version },
+        newer
+          ? `yt-dlp ${version} is available (running ${this.#version})`
+          : `Latest yt-dlp release is ${version}`,
+      )
     } catch (error) {
-      this.#options.log?.(`yt-dlp release check failed: ${(error as Error).message}`)
+      if (!this.#abort.signal.aborted) {
+        this.#log.warn({ err: error }, `yt-dlp release check failed: ${(error as Error).message}`)
+      }
       version = null
     }
     // An update that finished meanwhile has the newer answer.

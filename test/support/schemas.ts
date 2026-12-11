@@ -2,6 +2,7 @@
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { expect } from 'vitest'
 import type { z } from 'zod'
+import type { AppEnv } from '../../src/server/http/router.ts'
 import { ErrorResponse } from '../../src/shared/schemas/index.ts'
 
 /** Parses `value` with `schema`, failing the test with zod's issues when it doesn't conform. */
@@ -21,7 +22,7 @@ interface DocumentedRoute {
   responses: Record<string, DocumentedResponse>
 }
 
-function documentedRoutes(app: OpenAPIHono): DocumentedRoute[] {
+function documentedRoutes(app: OpenAPIHono<AppEnv>): DocumentedRoute[] {
   return app.openAPIRegistry.definitions.flatMap((definition) =>
     definition.type === 'route'
       ? [
@@ -47,10 +48,10 @@ function jsonOf(response: Response): Promise<unknown> {
  * Wraps `app.request` so that every response from a documented route has a documented status
  * and, for JSON, a body matching that status's schema. Other `/api` JSON must be an error envelope.
  */
-export function withResponseChecks<T extends OpenAPIHono>(app: T): T {
+export function withResponseChecks<T extends OpenAPIHono<AppEnv>>(app: T): T {
   const routes = documentedRoutes(app)
   const request = app.request.bind(app)
-  app.request = (async (...args: Parameters<OpenAPIHono['request']>) => {
+  app.request = (async (...args: Parameters<OpenAPIHono<AppEnv>['request']>) => {
     const response = await request(...args)
     const [input, init] = args
     const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost')

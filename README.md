@@ -177,10 +177,10 @@ Images are `linux/amd64`, published by builds of `master`, and tagged `latest` a
 
 ### Volumes
 
-| Path         | Contents                                                                                                                                                                   |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/downloads` | Finished downloads and the library. Must be writable by `PUID:PGID`. Work in progress lives in `/downloads/.incomplete/` and is cleared on start.                          |
-| `/config`    | Database, thumbnail cache, the working yt-dlp binary (`bin/yt-dlp`) and its cache. Owned by `PUID:PGID` (the container fixes ownership on start). Keep it on a local disk. |
+| Path         | Contents                                                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/downloads` | Finished downloads and the library. Must be writable by `PUID:PGID`. Work in progress lives in `/downloads/.incomplete/` and is cleared on start.                                                |
+| `/config`    | Database, thumbnail cache, server log (`logs/`), the working yt-dlp binary (`bin/yt-dlp`) and its cache. Owned by `PUID:PGID` (the container fixes ownership on start). Keep it on a local disk. |
 
 ### Environment
 
@@ -190,6 +190,10 @@ Images are `linux/amd64`, published by builds of `master`, and tagged `latest` a
 | `UMASK`          | `002`   | Permission mask for new files. Has no effect on CIFS/SMB mounts, where the mount options decide. |
 | `PORT`           | `8080`  | HTTP port inside the container.                                                                  |
 | `MAX_CONCURRENT` | `3`     | Downloads running at once; more wait in a queue.                                                 |
+
+### Logs
+
+The server logs to `/config/logs/` (the newest five files of 5 MB) and to the container's output (`docker logs`). The list icon in the app's header opens the log beside the page, filtered by level, with each entry's details. Debug entries are only written in development.
 
 ### Cookies
 

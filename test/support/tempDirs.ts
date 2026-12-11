@@ -8,6 +8,7 @@ export interface TempDirs {
   config: string
   incomplete: string
   thumbs: string
+  logs: string
   cleanup(): Promise<void>
 }
 
@@ -20,9 +21,11 @@ export async function createTempDirs(): Promise<TempDirs> {
     config: join(root, 'config'),
     incomplete: join(root, 'downloads', '.incomplete'),
     thumbs: join(root, 'config', 'thumbs'),
+    logs: join(root, 'config', 'logs'),
   }
   await mkdir(dirs.incomplete, { recursive: true })
   await mkdir(dirs.thumbs, { recursive: true })
   await mkdir(join(dirs.config, 'tmp'), { recursive: true })
+  await mkdir(dirs.logs, { recursive: true })
   return { ...dirs, cleanup: () => rm(root, { recursive: true, force: true }) }
 }

@@ -22,7 +22,7 @@ Versions are pinned exactly: npm packages in `package.json`, GitHub Actions by c
 ## Consequences
 
 - Each merged Renovate PR publishes a new image version.
-- A major update of a package whose major ADR 0002 names (React, Mantine, Vite, TypeScript, Hono, zod, Biome, Vitest) updates ADR 0002 in the same PR.
+- A major update of a package whose major ADR 0002 names (React, Mantine, Vite, TypeScript, Hono, zod, pino, Biome, Vitest) updates ADR 0002 in the same PR.
 - An update of `zod` or `@hono/zod-openapi` can change the generated OpenAPI document; its PR then fails the `docs/design/openapi.json` check until `npm run openapi` is run on the branch and committed by hand (ADR 0018). CI doesn't regenerate it: that would need a write token in a job that runs the updated dependencies, which ADR 0013 avoids.
 - A Biome update, even a patch in the grouped non-major PR, can change what the nursery rule `useExplicitType` reports (ADR 0002); the PR then fails `npm run check` until the new diagnostics are fixed on the branch.
 - The yt-dlp checksum comes from the same release as the binary, so it catches a corrupt download but not a tampered release.

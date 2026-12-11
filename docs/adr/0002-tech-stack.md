@@ -19,6 +19,7 @@ Simple, easy to maintain, one toolchain. Exact versions are pinned in `package.j
   `tsc --noEmit` (TypeScript 7) type-checks everything.
 - **HTTP:** Hono 5 + `@hono/node-server`. `serveStatic` is used for the built SPA only. Media is served by a dedicated route (ADR 0010, 0011).
 - **API contract:** zod 4 schemas, with routes declared through `@hono/zod-openapi`, which validates requests and generates the OpenAPI document; `@hono/swagger-ui` serves its viewer. The web client is Hono's typed `hc` client (ADR 0018).
+- **Logging:** pino 10, writing rotated files with pino-roll and readable stdout with pino-pretty; `@hono/structured-logger` logs requests (ADR 0019).
 - **Configurable paths:** env vars `DOWNLOADS_DIR`, `CONFIG_DIR` and `YTDLP_BUNDLED`, defaulting to the container paths (ADR 0004). The working yt-dlp copy is always `<CONFIG_DIR>/bin/yt-dlp` (ADR 0005). This lets tests and dev use temp dirs and a fake yt-dlp.
 - **Storage:** built-in `node:sqlite` (`DatabaseSync`), one DB file `/config/yt-dl.db` for jobs and the library index. No ORM; plain SQL with a tiny migration list.
 - **Icons:** `@tabler/icons-react` (the set Mantine's docs use).

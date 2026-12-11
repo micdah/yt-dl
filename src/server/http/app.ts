@@ -8,13 +8,17 @@ import { HTTPException } from 'hono/http-exception'
 import { AppError } from '../errors.ts'
 import type { JobManager } from '../jobs/manager.ts'
 import type { Library } from '../library/library.ts'
+import { type Logger, silentLogger } from '../logging/logger.ts'
+import type { LogSource } from '../logging/reader.ts'
 import type { YtdlpBinary } from '../ytdlp/binary.ts'
 import type { Ytdlp } from '../ytdlp/client.ts'
-import { createRouter } from './router.ts'
+import { requestLogging } from './requestLog.ts'
+import { type AppEnv, createRouter } from './router.ts'
 import { addDocs } from './routes/docs.ts'
 import { folderRoutes } from './routes/folders.ts'
 import { jobRoutes } from './routes/jobs.ts'
 import { libraryRoutes } from './routes/library.ts'
+import { logRoutes } from './routes/logs.ts'
 import { probeRoutes } from './routes/probe.ts'
 import { ytdlpRoutes } from './routes/ytdlp.ts'
 
@@ -25,7 +29,10 @@ export interface AppDependencies {
   ytdlpBinary: YtdlpBinary
   /** Built SPA; omitted in tests. */
   webDir?: string
-  log?: (message: string) => void
+  /** The `http` logger for request entries (ADR 0019). */
+  log?: Logger
+  /** What GET /api/logs reads; omitted in tests that don't read the log. */
+  logs?: { source: LogSource; debug: boolean }
 }
 
 const MAX_REQUEST_BYTES = 16 * 1024
@@ -42,11 +49,12 @@ export function apiRoutes(deps: AppDependencies) {
     .route('/', libraryRoutes(deps))
     .route('/', folderRoutes(deps))
     .route('/', ytdlpRoutes(deps))
+    .route('/', logRoutes(deps))
 }
 
 export type ApiType = ReturnType<typeof apiRoutes>
 
-export function createApp(deps: AppDependencies): OpenAPIHono {
+export function createApp(deps: AppDependencies): OpenAPIHono<AppEnv> {
   const app = createRouter()
 
   const limitBody = (maxSize: number): MiddlewareHandler =>
@@ -58,6 +66,7 @@ export function createApp(deps: AppDependencies): OpenAPIHono {
     })
   const smallBody = limitBody(MAX_REQUEST_BYTES)
 
+  app.use(requestLogging(deps.log ?? silentLogger))
   app.use('/api/*', compress())
   app.use('/api/*', (c, next) => (c.req.path === BATCH_PATH ? next() : smallBody(c, next)))
   app.use(BATCH_PATH, limitBody(MAX_BATCH_REQUEST_BYTES))
@@ -91,7 +100,6 @@ export function createApp(deps: AppDependencies): OpenAPIHono {
     if (error instanceof HTTPException && error.status < 500) {
       return c.json({ error: { code: 'invalid_request', message: 'Expected a JSON object.' } }, 400)
     }
-    deps.log?.(`unexpected error on ${c.req.method} ${c.req.path}: ${error.stack ?? error}`)
     return c.json({ error: { code: 'internal', message: 'Something went wrong.' } }, 500)
   })
 

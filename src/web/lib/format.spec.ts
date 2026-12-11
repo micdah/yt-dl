@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatDay, formatDuration, isHttpUrl, shortUrl } from './format.ts'
+import {
+  formatBytes,
+  formatDay,
+  formatDuration,
+  formatLogDay,
+  formatLogTime,
+  isHttpUrl,
+  logEntryText,
+  shortUrl,
+} from './format.ts'
 
 describe('formatBytes', () => {
   it.each([
@@ -42,5 +51,41 @@ describe('isHttpUrl', () => {
 describe('shortUrl', () => {
   it('drops scheme and www', () => {
     expect(shortUrl('https://www.youtube.com/watch?v=x')).toBe('youtube.com/watch?v=x')
+  })
+})
+
+describe('log formatting', () => {
+  const at = new Date(2026, 11, 11, 14, 3, 22, 418)
+
+  it('shows an entry time to the millisecond, in local time', () => {
+    expect(formatLogTime(at.toISOString())).toBe('14:03:22.418')
+  })
+
+  it('names today in the day header', () => {
+    const yesterday = new Date(2026, 11, 10, 23, 59)
+    expect(formatLogDay(at.toISOString(), at)).toBe('Today · Fri 11 Dec 2026')
+    expect(formatLogDay(yesterday.toISOString(), at)).toBe('Thu 10 Dec 2026')
+  })
+
+  it('writes an entry as text with its fields and stack', () => {
+    const text = logEntryText({
+      cursor: '7',
+      time: '2026-12-11T13:03:22.418Z',
+      level: 'error',
+      msg: 'Job 7b02 failed',
+      area: 'jobs',
+      req: 12,
+      err: { type: 'Error', message: 'EACCES', stack: 'Error: EACCES\n    at rename' },
+      fields: { job: '7b02', attempt: 2 },
+    })
+    expect(text).toBe(
+      [
+        '2026-12-11T13:03:22.418Z ERROR jobs #12   Job 7b02 failed',
+        '    job: 7b02',
+        '    attempt: 2',
+        '    Error: EACCES',
+        '        at rename',
+      ].join('\n'),
+    )
   })
 })

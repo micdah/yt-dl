@@ -1,13 +1,17 @@
 import { type JSX, type MouseEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
-import classes from './LibraryPage.module.css'
+import classes from './ResizeHandle.module.css'
 
-export interface FolderResizeHandleProps {
+export interface ResizeHandleProps {
+  /** The accessible name, e.g. "Resize folders". */
+  label: string
+  /** The resized element's edge the handle sits on; dragging away from the element grows it. */
+  edge: 'left' | 'right'
   width: number
   min: number
   max: number
   /**
-   * Called when a drag starts. Returns where the column's right edge sits for a given width,
-   * up to a constant, for layouts where the edge doesn't move one-for-one with the width.
+   * Called when a drag starts. Returns where the right edge sits for a given width, up to a
+   * constant, for layouts where it doesn't move one-for-one with the width. Only for `right`.
    */
   measureEdge?: () => (width: number) => number
   /** Called on every move while dragging. */
@@ -30,6 +34,12 @@ interface Drag {
 const limitOf = (width: number, min: number, max: number): 'min' | 'max' | undefined =>
   width <= min ? 'min' : width >= max ? 'max' : undefined
 
+/** At a limit the edge can only move one way, which the cursor shows: `e` (east) or `w` (west). */
+function cursorAt(edge: 'left' | 'right', limit: 'min' | 'max' | undefined): 'e' | 'w' | undefined {
+  if (!limit) return undefined
+  return (edge === 'right') === (limit === 'min') ? 'e' : 'w'
+}
+
 /** The width, within the limits, whose edge lands nearest `target`; `edgeAt` rises with the width. */
 function widthAt(
   target: number,
@@ -47,8 +57,10 @@ function widthAt(
   return low > min && target - edgeAt(low - 1) < edgeAt(low) - target ? low - 1 : low
 }
 
-/** The folder column's right edge: drag to resize, double-click to reset. */
-export function FolderResizeHandle({
+/** A resizable element's edge: drag to resize, double-click to reset. */
+export function ResizeHandle({
+  label,
+  edge,
   width,
   min,
   max,
@@ -56,7 +68,7 @@ export function FolderResizeHandle({
   onResize,
   onCommit,
   onReset,
-}: FolderResizeHandleProps): JSX.Element {
+}: ResizeHandleProps): JSX.Element {
   const drag = useRef<Drag | null>(null)
   // The live width, kept here so a drag only re-renders the handle.
   const [live, setLive] = useState<number | null>(null)
@@ -70,7 +82,7 @@ export function FolderResizeHandle({
     event.currentTarget.setPointerCapture(event.pointerId)
     // Dragging past a limit moves the pointer off the handle; this keeps it from selecting text.
     const root = document.documentElement
-    root.dataset.resizing = limitOf(width, min, max) ?? ''
+    root.dataset.resizing = cursorAt(edge, limitOf(width, min, max)) ?? ''
     const preventSelect = (selectEvent: Event): void => selectEvent.preventDefault()
     document.addEventListener('selectstart', preventSelect)
     const current: Drag = {
@@ -78,7 +90,7 @@ export function FolderResizeHandle({
       x: event.clientX,
       from: width,
       width,
-      edgeAt: measureEdge?.() ?? ((columnWidth: number) => columnWidth),
+      edgeAt: (edge === 'right' && measureEdge?.()) || ((elementWidth: number) => elementWidth),
       finish: () => {
         document.removeEventListener('selectstart', preventSelect)
         delete root.dataset.resizing
@@ -94,11 +106,13 @@ export function FolderResizeHandle({
   function move(event: PointerEvent<HTMLHRElement>): void {
     const current = drag.current
     if (current?.pointerId !== event.pointerId) return
-    const target = current.edgeAt(current.from) + event.clientX - current.x
+    // A left edge grows the element as it moves left, so the pointer's movement is mirrored.
+    const moved = (event.clientX - current.x) * (edge === 'left' ? -1 : 1)
+    const target = current.edgeAt(current.from) + moved
     const next = widthAt(target, current.edgeAt, min, max)
     if (next === current.width) return
     current.width = next
-    document.documentElement.dataset.resizing = limitOf(next, min, max) ?? ''
+    document.documentElement.dataset.resizing = cursorAt(edge, limitOf(next, min, max)) ?? ''
     setLive(next)
     onResize(next)
   }
@@ -110,10 +124,11 @@ export function FolderResizeHandle({
   return (
     <hr
       aria-orientation="vertical"
-      aria-label="Resize folders"
-      className={classes.resizeHandle}
+      aria-label={label}
+      className={classes.handle}
+      data-edge={edge}
       data-active={live !== null || undefined}
-      data-limit={limitOf(live ?? width, min, max)}
+      data-cursor={cursorAt(edge, limitOf(live ?? width, min, max))}
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={end}

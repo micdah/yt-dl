@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { type Logger, silentLogger } from '../logging/logger.ts'
 import { type RunningProcess, runToCompletion, startProcess } from '../process.ts'
 import { lastErrorLine, parseStderrLine, parseStdoutLine, type YtdlpEvent } from './output.ts'
 import { ProbeError, type ProbeInfo, parseProbe } from './probe.ts'
@@ -25,6 +26,8 @@ export interface YtdlpOptions {
   cookiesFile: string
   tmpDir: string
   killGraceMs?: number
+  /** The `ytdlp` logger (ADR 0019). */
+  log?: Logger
 }
 
 const PROBE_TIMEOUT_MS = 60_000
@@ -50,6 +53,8 @@ const DOWNLOAD_ARGS = [
 ]
 
 export function createYtdlp(options: YtdlpOptions): Ytdlp {
+  const log = options.log ?? silentLogger
+
   function baseArgs(cookieCopy: string | null): string[] {
     return [
       '--js-runtimes',
@@ -69,20 +74,32 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
   return {
     async probe(url: string, signal?: AbortSignal): Promise<ProbeInfo> {
       const cookieCopy = copyCookies(join(options.tmpDir, `probe-${randomUUID()}.txt`))
+      const args = [...baseArgs(cookieCopy), '--flat-playlist', '-J', '--', url]
+      log.debug({ args }, `Running yt-dlp to probe ${url}`)
+      const startedAt = Date.now()
       try {
-        const run = await runToCompletion(
-          options.binary,
-          [...baseArgs(cookieCopy), '--flat-playlist', '-J', '--', url],
-          { timeoutMs: PROBE_TIMEOUT_MS, signal },
-        )
+        const run = await runToCompletion(options.binary, args, {
+          timeoutMs: PROBE_TIMEOUT_MS,
+          signal,
+        })
         if (run.code !== 0) {
-          throw new ProbeError(
-            'probe_failed',
-            run.timedOut
-              ? 'Looking up the video took too long.'
-              : (lastErrorLine(run.stderr) ?? "yt-dlp couldn't read this URL."),
-          )
+          const message = run.timedOut
+            ? 'Looking up the video took too long.'
+            : (lastErrorLine(run.stderr) ?? "yt-dlp couldn't read this URL.")
+          if (!signal?.aborted) {
+            log.warn(
+              {
+                url,
+                code: run.code,
+                timedOut: run.timedOut,
+                stderr: run.stderr.trim() || undefined,
+              },
+              `yt-dlp couldn't probe ${url}: ${message}`,
+            )
+          }
+          throw new ProbeError('probe_failed', message)
         }
+        log.debug({ url }, `Probed ${url} in ${((Date.now() - startedAt) / 1000).toFixed(2)} s`)
         return parseProbe(run.stdout, url)
       } finally {
         if (cookieCopy) await rm(cookieCopy, { force: true })
@@ -96,30 +113,34 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
       // Kept in /config, not the job dir: the share is readable by every SMB client.
       const cookieCopy = copyCookies(join(options.tmpDir, `download-${randomUUID()}.txt`))
       const emit = (event: YtdlpEvent | null) => event && onEvent(event)
-      const running = startProcess(
-        options.binary,
-        [
-          ...baseArgs(cookieCopy),
-          ...DOWNLOAD_ARGS,
-          '-P',
-          jobDir,
-          // A fixed name: the real one is applied at finalise, and literal template text would be
-          // subject to yt-dlp's %(field)s and $VAR expansion.
-          '-o',
-          'media.%(ext)s',
-          '--',
-          url,
-        ],
-        {
-          onStdoutLine: (line: string) => emit(parseStdoutLine(line)),
-          onStderrLine: (line: string) => emit(parseStderrLine(line)),
-          killGraceMs: options.killGraceMs,
+      const args: string[] = [
+        ...baseArgs(cookieCopy),
+        ...DOWNLOAD_ARGS,
+        '-P',
+        jobDir,
+        // A fixed name: the real one is applied at finalise, and literal template text would be
+        // subject to yt-dlp's %(field)s and $VAR expansion.
+        '-o',
+        'media.%(ext)s',
+        '--',
+        url,
+      ]
+      log.debug({ args }, `Running yt-dlp to download ${url}`)
+      const running = startProcess(options.binary, args, {
+        onStdoutLine: (line: string) => emit(parseStdoutLine(line)),
+        onStderrLine: (line: string) => {
+          if (line.trim()) log.debug({ url }, `yt-dlp: ${line.trim()}`)
+          emit(parseStderrLine(line))
         },
-      )
-      if (!cookieCopy) return running
+        killGraceMs: options.killGraceMs,
+      })
+      const closed = running.closed.then((exit) => {
+        log.debug({ url, code: exit.code }, `yt-dlp download of ${url} exited with ${exit.code}`)
+        return exit
+      })
       return {
         ...running,
-        closed: running.closed.finally(() => rm(cookieCopy, { force: true })),
+        closed: cookieCopy ? closed.finally(() => rm(cookieCopy, { force: true })) : closed,
       }
     },
   }

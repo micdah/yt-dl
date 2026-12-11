@@ -77,7 +77,11 @@ export function folderRoutes({ library, jobs }: Pick<AppDependencies, 'library' 
           ...errorResponses('invalid_request', 'not_found', 'probe_failed'),
         },
       }),
-      async (c) => c.json(await jobs.checkPlaylistFolder(c.req.valid('param').folder), 200),
+      async (c) => {
+        const result = await jobs.checkPlaylistFolder(c.req.valid('param').folder)
+        c.set('logResult', `${result.queued.length} queued`)
+        return c.json(result, 200)
+      },
     )
     .openapi(
       createRoute({

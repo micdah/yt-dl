@@ -1,11 +1,15 @@
 // Shared setup for every OpenAPI router (ADR 0018).
+import type { StructuredLoggerEnv } from '@hono/structured-logger'
 import { type Hook, OpenAPIHono } from '@hono/zod-openapi'
-import type { Env } from 'hono'
 import type { ErrorCode } from '../../shared/schemas/index.ts'
 import { ErrorResponse } from '../../shared/schemas/index.ts'
 import { AppError, ERROR_STATUS, type ErrorStatus } from '../errors.ts'
+import type { Logger } from '../logging/logger.ts'
 
-type DefaultHook = Hook<unknown, Env, string, unknown>
+/** Every router's context: the request's logger, and a summary a handler adds to its log entry. */
+export type AppEnv = StructuredLoggerEnv<Logger> & { Variables: { logResult?: string } }
+
+type DefaultHook = Hook<unknown, AppEnv, string, unknown>
 
 /** Turns the first schema issue into the contract's `invalid_request` error. */
 const defaultHook: DefaultHook = (result: Parameters<DefaultHook>[0]): void => {
@@ -21,8 +25,8 @@ const defaultHook: DefaultHook = (result: Parameters<DefaultHook>[0]): void => {
   throw new AppError('invalid_request', `${prefix}${issue?.message ?? 'Invalid request.'}`)
 }
 
-export function createRouter(): OpenAPIHono {
-  return new OpenAPIHono({ defaultHook })
+export function createRouter(): OpenAPIHono<AppEnv> {
+  return new OpenAPIHono<AppEnv>({ defaultHook })
 }
 
 // The same table as docs/design/api.md, which explains the codes for readers of the conventions.

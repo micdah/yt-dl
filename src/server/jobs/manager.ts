@@ -17,6 +17,7 @@ import type {
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { FinaliseRequest, FinaliseResult } from '../library/library.ts'
+import { type Logger, silentLogger } from '../logging/logger.ts'
 import {
   defaultFolder,
   inferredBaseName,
@@ -34,6 +35,7 @@ const SLOT_STATES: readonly JobState[] = ['probing', 'downloading', 'processing'
 const UNFINISHED_STATES: readonly JobState[] = ['queued', ...SLOT_STATES]
 const INTERRUPTED_MESSAGE = 'The server restarted during this download.'
 const MAX_PLAYLIST_TITLE_LENGTH = 300
+const PROGRESS_LOG_INTERVAL_MS = 2_000
 
 export interface JobManagerOptions {
   db: DatabaseSync
@@ -47,7 +49,8 @@ export interface JobManagerOptions {
   maxConcurrent: number
   doneVisibleMs?: number
   shutdownGraceMs?: number
-  log?: (message: string) => void
+  /** The `jobs` logger (ADR 0019). */
+  log?: Logger
 }
 
 interface DownloadTarget {
@@ -59,7 +62,7 @@ interface DownloadTarget {
 
 type Outcome =
   | { kind: 'done'; folder: string | null; fileName: string; skipped: boolean }
-  | { kind: 'failed'; message: string }
+  | { kind: 'failed'; message: string; failure?: Failure }
   | { kind: 'cancelled' }
   | { kind: 'stopped' }
 
@@ -70,6 +73,21 @@ function validFolder(request: CreateJobRequest): string | null | undefined {
   const name = sanitiseFolderName(folder)
   if (!name) throw new AppError('invalid_name', "The folder name can't be empty or only dots.")
   return name
+}
+
+/** Why a job failed, for its log entry: outside causes are warnings, our own faults errors (ADR 0019). */
+interface Failure {
+  err?: unknown
+  internal: boolean
+}
+
+/** Short enough to read in a log line; the full id is in the entry's `job` field. */
+const shortId = (job: Job): string => job.id.slice(0, 8)
+
+/** Where a job saves, as the log describes it. */
+function destination(job: Job): string {
+  if (job.folderFromUploader && job.folder === null) return "the uploader's folder"
+  return job.folder === null ? 'no folder' : `"${job.folder}"`
 }
 
 function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
@@ -88,6 +106,7 @@ interface Tracked {
   finalising: boolean
   running: Promise<void> | null
   removal?: NodeJS.Timeout
+  progressLoggedAt?: number
 }
 
 export class JobManager {
@@ -98,8 +117,11 @@ export class JobManager {
   #accepting = false
   #stopping = false
 
+  readonly #log: Logger
+
   constructor(options: JobManagerOptions) {
     this.#options = options
+    this.#log = options.log ?? silentLogger
   }
 
   /** Recovers persisted jobs, then opens the queue once `ready` settles (ADR 0005, 0009). */
@@ -126,6 +148,15 @@ export class JobManager {
       }
       this.#jobs.set(job.id, this.#track(job))
       this.#persist(job)
+    }
+    if (this.#jobs.size > 0) {
+      const interrupted = [...this.#jobs.values()].filter(
+        ({ job }) => job.state === 'interrupted',
+      ).length
+      this.#log.info(
+        { jobs: this.#jobs.size, interrupted },
+        `Recovered ${this.#jobs.size} jobs from the database, ${interrupted} interrupted`,
+      )
     }
     await rm(this.#options.incompleteDir, { recursive: true, force: true })
     await mkdir(this.#options.incompleteDir, { recursive: true })
@@ -213,12 +244,17 @@ export class JobManager {
             batch.map((entry) => ({ url: entry.url, folder })),
             info.title?.trim().slice(0, MAX_PLAYLIST_TITLE_LENGTH) || null,
           )
-    return {
+    const result = {
       playlistTitle: info.title,
       queued,
       pending: missing.length - fresh.length,
       remaining: fresh.length - batch.length,
     }
+    this.#log.info(
+      { folder, queued: queued.length, pending: result.pending, remaining: result.remaining },
+      `Checked "${label}" for new videos: ${queued.length} queued`,
+    )
+    return result
   }
 
   #validate(request: CreateJobRequest): CreateJobRequest {
@@ -265,9 +301,33 @@ export class JobManager {
       throw error
     }
     for (const job of jobs) this.#jobs.set(job.id, this.#track(job))
+    this.#logQueued(jobs, playlistTitle)
     const created = jobs.map((job) => structuredClone(job))
     this.#pump()
     return created
+  }
+
+  #logQueued(jobs: Job[], playlistTitle: string | null): void {
+    const [first] = jobs
+    if (jobs.length === 1 && first) {
+      this.#log.info(
+        {
+          job: first.id,
+          url: first.url,
+          folder: first.folder,
+          playlist: playlistTitle ?? undefined,
+        },
+        `Queued job ${shortId(first)} into ${destination(first)}: ${first.url}`,
+      )
+      return
+    }
+    this.#log.info(
+      { jobs: jobs.length, playlist: playlistTitle ?? undefined, folder: first?.folder },
+      `Queued ${jobs.length} jobs${playlistTitle ? ` from playlist "${playlistTitle}"` : ''}`,
+    )
+    for (const job of jobs) {
+      this.#log.debug({ job: job.id, url: job.url }, `Queued job ${shortId(job)}: ${job.url}`)
+    }
   }
 
   /** Returns the job while it is cancelling, or null once a queued job was removed. */
@@ -276,6 +336,7 @@ export class JobManager {
     const { job } = tracked
     if (job.state === 'queued') {
       this.#remove(id)
+      this.#log.info({ job: id }, `Removed queued job ${shortId(job)}`)
       return null
     }
     if (!CANCELLABLE_JOB_STATES.includes(job.state) || tracked.finalising) {
@@ -283,6 +344,7 @@ export class JobManager {
     }
     tracked.cancelRequested = true
     this.#setState(tracked, 'cancelling')
+    this.#log.info({ job: id }, `Cancelling job ${shortId(job)}`)
     tracked.probeAbort?.abort()
     tracked.process?.stop()
     return structuredClone(job)
@@ -307,6 +369,7 @@ export class JobManager {
     })
     tracked.cancelRequested = false
     this.#setState(tracked, 'queued')
+    this.#log.info({ job: id, url: job.url }, `Retrying job ${shortId(job)}`)
     const queued = structuredClone(job)
     this.#pump()
     return queued
@@ -318,6 +381,7 @@ export class JobManager {
       throw new AppError('conflict', 'Only failed or interrupted downloads can be dismissed.')
     }
     this.#remove(id)
+    this.#log.info({ job: id }, `Dismissed job ${shortId(job)}`)
   }
 
   /** Stops running downloads so they don't outlive the server; they come back as interrupted. */
@@ -325,6 +389,7 @@ export class JobManager {
     this.#stopping = true
     this.#accepting = false
     const running = [...this.#jobs.values()].filter((tracked) => tracked.running)
+    if (running.length > 0) this.#log.info(`Stopping ${running.length} running jobs`)
     for (const tracked of running) {
       clearTimeout(tracked.removal)
       tracked.probeAbort?.abort()
@@ -371,9 +436,16 @@ export class JobManager {
       if (this.#slotsUsed() >= this.#options.maxConcurrent) return
       if (tracked.job.state !== 'queued') continue
       this.#setState(tracked, 'probing')
+      this.#log.info(
+        { job: tracked.job.id, url: tracked.job.url },
+        `Started job ${shortId(tracked.job)} (${this.#slotsUsed()} of ${this.#options.maxConcurrent} slots in use)`,
+      )
       const run: Promise<void> = this.#run(tracked)
         .catch((error: unknown) =>
-          this.#fail(tracked, `Unexpected error: ${(error as Error).message}`),
+          this.#fail(tracked, `Unexpected error: ${(error as Error).message}`, {
+            err: error,
+            internal: true,
+          }),
         )
         .finally(() => {
           // A retry may already have started a newer run for this job.
@@ -391,7 +463,12 @@ export class JobManager {
     try {
       info = await this.#options.ytdlp.probe(job.url, tracked.probeAbort.signal)
     } catch (error) {
-      if (!this.#stopping && !tracked.cancelRequested) this.#fail(tracked, (error as Error).message)
+      if (!this.#stopping && !tracked.cancelRequested) {
+        this.#fail(tracked, (error as Error).message, {
+          err: error instanceof ProbeError ? undefined : error,
+          internal: !(error instanceof ProbeError),
+        })
+      }
       return this.#settleCancel(tracked)
     } finally {
       tracked.probeAbort = null
@@ -399,7 +476,9 @@ export class JobManager {
 
     if (tracked.cancelRequested || this.#stopping) return this.#settleCancel(tracked)
     if (info.kind === 'playlist') {
-      return this.#fail(tracked, 'This is a playlist. Pick its videos in the form.')
+      return this.#fail(tracked, 'This is a playlist. Pick its videos in the form.', {
+        internal: false,
+      })
     }
     const target: DownloadTarget = {
       videoId: sanitiseId(info.videoId),
@@ -415,6 +494,10 @@ export class JobManager {
       sourceUrl: info.webpageUrl,
     })
     if (job.folderFromUploader) job.folder = defaultFolder(info)
+    this.#log.debug(
+      { job: job.id, videoId: info.videoId, folder: job.folder },
+      `Probed job ${shortId(job)}: "${job.name}"`,
+    )
 
     // One copy per video (ADR 0007): finalise checks again, in case another job got there first.
     const existing = (await this.#options.library.existingByVideoId()).get(target.videoId)
@@ -427,14 +510,18 @@ export class JobManager {
     try {
       outcome = await this.#download(tracked, target)
     } catch (error) {
-      outcome = { kind: 'failed', message: `Unexpected error: ${(error as Error).message}` }
+      outcome = {
+        kind: 'failed',
+        message: `Unexpected error: ${(error as Error).message}`,
+        failure: { err: error, internal: true },
+      }
     }
     // Clean up before reporting, so a retry never races this job's leftovers.
     await rm(target.jobDir, { recursive: true, force: true })
 
     if (outcome.kind === 'stopped') return
     if (outcome.kind === 'cancelled') return this.#settleCancel(tracked)
-    if (outcome.kind === 'failed') return this.#fail(tracked, outcome.message)
+    if (outcome.kind === 'failed') return this.#fail(tracked, outcome.message, outcome.failure)
     this.#finish(tracked, { folder: outcome.folder, name: outcome.fileName }, outcome.skipped)
   }
 
@@ -446,6 +533,13 @@ export class JobManager {
     job.progress = null
     job.finishedAt = new Date().toISOString()
     this.#setState(tracked, skipped ? 'skipped' : 'done')
+    const saved = file.folder === null ? file.name : `${file.folder}/${file.name}`
+    this.#log.info(
+      { job: job.id, folder: file.folder, file: file.name },
+      skipped
+        ? `Skipped job ${shortId(job)}: already in the library as "${saved}"`
+        : `Finished job ${shortId(job)}: saved "${saved}"`,
+    )
     tracked.removal = setTimeout(() => this.#remove(job.id), this.#options.doneVisibleMs ?? 10_000)
   }
 
@@ -458,6 +552,7 @@ export class JobManager {
     const beforeStart = interruption()
     if (beforeStart) return beforeStart
     this.#setState(tracked, 'downloading')
+    this.#log.info({ job: job.id }, `Downloading job ${shortId(job)}: "${job.name}"`)
 
     const tracker = new ProgressTracker()
     let finalPath: string | null = null
@@ -468,8 +563,15 @@ export class JobManager {
         if (event.type === 'formats') tracker.setFormats(event.formats)
         else if (event.type === 'progress' && job.state === 'downloading') {
           job.progress = tracker.update(event)
+          this.#logProgress(tracked)
         } else if (event.type === 'postprocess') {
-          if (job.state === 'downloading') this.#setState(tracked, 'processing')
+          if (job.state === 'downloading') {
+            this.#setState(tracked, 'processing')
+            this.#log.info(
+              { job: job.id, postprocessor: event.postprocessor },
+              `Downloaded job ${shortId(job)}, post-processing (${event.postprocessor})`,
+            )
+          }
           job.progress = { ...tracker.snapshot(), postprocessor: event.postprocessor }
         } else if (event.type === 'final') finalPath = event.path
         else if (event.type === 'error') lastError = event.message
@@ -484,13 +586,22 @@ export class JobManager {
       return {
         kind: 'failed',
         message: lastError ?? exit.error ?? `yt-dlp stopped unexpectedly (exit code ${exit.code}).`,
+        failure: { internal: false },
       }
     }
     if (!finalPath) {
-      return { kind: 'failed', message: 'yt-dlp finished without reporting the downloaded file.' }
+      return {
+        kind: 'failed',
+        message: 'yt-dlp finished without reporting the downloaded file.',
+        failure: { internal: false },
+      }
     }
     if (!resolve(finalPath).startsWith(resolve(target.jobDir) + sep)) {
-      return { kind: 'failed', message: 'yt-dlp reported a file outside the download folder.' }
+      return {
+        kind: 'failed',
+        message: 'yt-dlp reported a file outside the download folder.',
+        failure: { internal: false },
+      }
     }
 
     tracked.finalising = true
@@ -508,6 +619,7 @@ export class JobManager {
       return {
         kind: 'failed',
         message: `Couldn't move the finished file: ${(error as Error).message}`,
+        failure: { err: error, internal: true },
       }
     } finally {
       tracked.finalising = false
@@ -519,12 +631,29 @@ export class JobManager {
     if (tracked.cancelRequested && !this.#stopping) this.#remove(tracked.job.id)
   }
 
-  #fail(tracked: Tracked, message: string): void {
-    tracked.job.error = message
-    tracked.job.progress = null
-    tracked.job.finishedAt = new Date().toISOString()
+  #fail(tracked: Tracked, message: string, failure: Failure = { internal: false }): void {
+    const { job } = tracked
+    job.error = message
+    job.progress = null
+    job.finishedAt = new Date().toISOString()
     this.#setState(tracked, 'failed')
-    this.#options.log?.(`job ${tracked.job.id} failed: ${message}`)
+    this.#log[failure.internal ? 'error' : 'warn'](
+      { job: job.id, url: job.url, err: failure.err },
+      `Job ${shortId(job)} failed: ${message}`,
+    )
+  }
+
+  /** Progress at debug level, at most every couple of seconds per job. */
+  #logProgress(tracked: Tracked): void {
+    const { job } = tracked
+    const now = Date.now()
+    if (!job.progress || now - (tracked.progressLoggedAt ?? 0) < PROGRESS_LOG_INTERVAL_MS) return
+    tracked.progressLoggedAt = now
+    const { percent, speedBps, etaSec } = job.progress
+    this.#log.debug(
+      { job: job.id, percent, speedBps, etaSec },
+      `Job ${shortId(job)}: ${percent === null ? '?' : percent.toFixed(1)}%`,
+    )
   }
 
   #setState(tracked: Tracked, state: JobState): void {

@@ -1,6 +1,6 @@
 // The mock stands in for the server in UI tests and `npm run dev:mock`, so it must answer what
 // the contract's schemas allow (ADR 0018).
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   CheckFolderResponse,
   CreateJobsResponse,
@@ -10,6 +10,7 @@ import {
   LibraryFile,
   LibraryFolder,
   LibraryResponse,
+  LogsResponse,
   ProbeResponse,
   YtdlpStatus,
 } from '../../src/shared/schemas/index.ts'
@@ -63,5 +64,17 @@ describe('the mock client answers within the contract', () => {
     const client = createMockClient({ seed: true })
     expectSchema(YtdlpStatus, await client.ytdlpStatus())
     expectSchema(YtdlpStatus, await client.updateYtdlp())
+  })
+
+  it('for the server log', async () => {
+    const client = createMockClient({ seed: true })
+    const latest = expectSchema(LogsResponse, await client.logs({ minLevel: 'debug', limit: 3 }))
+    expectSchema(LogsResponse, await client.logs({ before: latest.older ?? undefined }))
+    await client.probe('https://youtu.be/aqz-KE-bpKQ')
+    const polled = expectSchema(LogsResponse, await client.logs({ after: latest.newer }))
+    expect(polled.entries.map((entry) => entry.msg)).toEqual([
+      'POST /api/probe',
+      expect.stringMatching(/^POST \/api\/probe -> 200 in \d+ ms$/),
+    ])
   })
 })

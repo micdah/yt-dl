@@ -7,6 +7,9 @@ export interface Config {
   downloadsDir: string
   incompleteDir: string
   configDir: string
+  logsDir: string
+  /** Debug logging is on (ADR 0019). */
+  development: boolean
   thumbsDir: string
   tmpDir: string
   databaseFile: string
@@ -31,6 +34,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     downloadsDir,
     incompleteDir: join(downloadsDir, '.incomplete'),
     configDir,
+    logsDir: join(configDir, 'logs'),
+    development: env.NODE_ENV !== 'production',
     thumbsDir: join(configDir, 'thumbs'),
     tmpDir: join(configDir, 'tmp'),
     databaseFile: join(configDir, 'yt-dl.db'),

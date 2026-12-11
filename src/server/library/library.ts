@@ -12,6 +12,7 @@ import type {
   LibraryResponse,
 } from '../../shared/schemas/index.ts'
 import { AppError } from '../errors.ts'
+import { type Logger, silentLogger } from '../logging/logger.ts'
 import {
   AUDIO_EXTENSIONS,
   compareFolderNames,
@@ -63,6 +64,8 @@ export interface LibraryOptions {
   thumbsDir: string
   db: DatabaseSync
   media: MediaTool
+  /** The `library` logger (ADR 0019). */
+  log?: Logger
 }
 
 interface FileVersion {
@@ -106,6 +109,7 @@ export class Library {
   readonly #thumbsDir: string
   readonly #db: DatabaseSync
   readonly #media: MediaTool
+  readonly #log: Logger
   readonly #queue = new SerialQueue()
   readonly #thumbnailLimiter = new Limiter(2)
   /** Keyed by file version, so a changed file never shares an older version's probe. */
@@ -127,6 +131,7 @@ export class Library {
     this.#thumbsDir = options.thumbsDir
     this.#db = options.db
     this.#media = options.media
+    this.#log = options.log ?? silentLogger
   }
 
   /** Bumped whenever the index or the folders change (ADR 0010); polled via GET /api/jobs. */
@@ -219,6 +224,7 @@ export class Library {
       })
       this.#rev += 1
       this.#probePending()
+      this.#log.debug({ folder, file: fileName }, `Added "${keyOf({ folder, name: fileName })}"`)
       return { folder, fileName, skipped: false }
     })
   }
@@ -245,6 +251,7 @@ export class Library {
 
       const renamed = await this.#reindex(existing, { folder, name: newName })
       this.#rev += 1
+      this.#log.info({ folder, from: name, to: newName }, `Renamed "${keyOf(ref)}" to "${newName}"`)
       return toLibraryFile(renamed)
     })
   }
@@ -269,6 +276,10 @@ export class Library {
       const moved = await this.#reindex(existing, { folder, name: ref.name })
       this.#rev += 1
       this.#probePending()
+      this.#log.info(
+        { from: ref.folder, to: folder, file: ref.name },
+        `Moved "${keyOf(ref)}" to ${folder === null ? 'no folder' : `"${folder}"`}`,
+      )
       return toLibraryFile(moved)
     })
   }
@@ -279,6 +290,7 @@ export class Library {
       await unlink(path)
       await this.#forget(keyOf(ref))
       this.#rev += 1
+      this.#log.info({ folder: ref.folder, file: ref.name }, `Deleted "${keyOf(ref)}"`)
     })
   }
 
@@ -290,6 +302,7 @@ export class Library {
       if (clash) throw new AppError('conflict', `"${clash.name}" already exists.`)
       await this.#rejectSecondLink(wanted, null)
       await this.#makeFolder(wanted)
+      this.#log.info({ folder: wanted }, `Created folder "${wanted}"`)
       return { name: wanted, empty: true }
     })
   }
@@ -319,6 +332,7 @@ export class Library {
       for (const row of rows) await this.#reindex(row, { ...refOf(row.path), folder: wanted })
       this.#rev += 1
       this.#probePending()
+      this.#log.info({ from: folder, to: wanted }, `Renamed folder "${folder}" to "${wanted}"`)
       return { name: wanted, empty }
     })
   }
@@ -343,6 +357,7 @@ export class Library {
         throw error
       })
       this.#rev += 1
+      this.#log.info({ folder }, `Deleted folder "${folder}"`)
     })
   }
 
@@ -519,7 +534,9 @@ export class Library {
       this.#probeBacklog.delete(key)
       this.#backgroundProbes += 1
       this.#probeInBackground(key)
-        .catch(() => {})
+        .catch((error: unknown) =>
+          this.#log.error({ err: error, file: key }, `Background probe of "${key}" failed`),
+        )
         .finally(() => {
           this.#backgroundProbes -= 1
           this.#pumpProbes()
@@ -577,6 +594,8 @@ export class Library {
   }
 
   async #reconcile(): Promise<void> {
+    const startedAt = Date.now()
+    const counts = { added: 0, removed: 0, changed: 0 }
     const onDisk = new Map<string, Stats>()
     for (const { ref, path } of await this.#mediaOnDisk()) {
       const stats = await stat(path).catch(() => null)
@@ -592,18 +611,28 @@ export class Library {
       if (!stats) {
         await this.#forget(row.path, row)
         changed = true
+        counts.removed += 1
       } else if (stats.size !== row.size || Math.trunc(stats.mtimeMs) !== row.mtime_ms) {
         await this.#removeThumb(row)
         this.#upsert(newRow(row.path, stats))
         changed = true
+        counts.changed += 1
       }
     }
     for (const [key, stats] of onDisk) {
       if (known.has(key)) continue
       this.#upsert(newRow(key, stats))
       changed = true
+      counts.added += 1
     }
     if (changed) this.#rev += 1
+    const seconds = ((Date.now() - startedAt) / 1000).toFixed(2)
+    this.#log[changed ? 'info' : 'debug'](
+      { files: onDisk.size, ...counts },
+      changed
+        ? `Scanned the library: ${onDisk.size} files, ${counts.added} added, ${counts.removed} removed, ${counts.changed} changed (${seconds} s)`
+        : `Scanned the library: ${onDisk.size} files, no changes (${seconds} s)`,
+    )
     await this.#removeOrphanThumbs()
     this.#probePending()
   }
