@@ -22,6 +22,8 @@ A single-user app on a trusted LAN that spawns processes with user input and ren
   A file name is rejected by the same rules, except that it must resolve to a regular file, and its parent must be `/downloads` or the validated folder.
 - `/downloads` is never exposed via generic static serving, which follows symlinks and serves dotfiles such as `.incomplete/*`. Only the validated media route serves it.
 - `/config` contents (DB, cookies, thumbnails dir) are never served except through the thumbnail endpoint, which uses derived keys.
+- The OpenAPI document (`/api/openapi.json`) and its Swagger UI page (`/api/docs`) are unauthenticated like the rest. The page loads Swagger UI's script and stylesheet from jsDelivr, pinned to one version; nothing else in the app loads code from another site.
+- Every request body, path and query parameter is validated against its schema before a handler runs (ADR 0018).
 - JSON bodies are capped at a small size limit (16 KiB). The one exception is the batch endpoint that queues a playlist's picked videos: up to 1000 URLs with names, capped at 512 KiB. Its playlist title, copied onto every job, is cut to 300 characters.
 
 ## Consequences

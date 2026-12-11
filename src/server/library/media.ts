@@ -1,5 +1,6 @@
 // Media metadata and thumbnails via ffprobe/ffmpeg (ADR 0010).
 import { stat } from 'node:fs/promises'
+import { z } from 'zod'
 import type { AudioDetails, MediaDetails, VideoDetails } from '../../shared/api.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { runToCompletion } from '../process.ts'
@@ -22,34 +23,46 @@ export interface MediaTool {
 
 const THUMBNAIL_WIDTH = 480
 
-type Tags = Record<string, string>
+// Lenient: a field of an unexpected type reads as missing rather than failing the probe.
+const optional = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined)
+const string = optional(z.string())
+const number = optional(z.number())
+const Tags = optional(z.record(z.string(), z.string().catch('')))
+type Tags = z.infer<typeof Tags>
 
-interface FfprobeStream {
-  index: number
-  codec_name?: string
-  codec_type?: string
-  profile?: string
-  width?: number
-  height?: number
-  display_aspect_ratio?: string
-  avg_frame_rate?: string
-  r_frame_rate?: string
-  bit_rate?: string
-  bits_per_raw_sample?: string
-  pix_fmt?: string
-  color_transfer?: string
-  sample_rate?: string
-  channels?: number
-  channel_layout?: string
-  disposition?: { default?: number; attached_pic?: number }
-  tags?: Tags
-}
+const FfprobeStream = z.object({
+  index: number,
+  codec_name: string,
+  codec_type: string,
+  profile: string,
+  width: number,
+  height: number,
+  display_aspect_ratio: string,
+  avg_frame_rate: string,
+  r_frame_rate: string,
+  bit_rate: string,
+  bits_per_raw_sample: string,
+  pix_fmt: string,
+  color_transfer: string,
+  sample_rate: string,
+  channels: number,
+  channel_layout: string,
+  disposition: optional(z.object({ default: number, attached_pic: number })),
+  tags: Tags,
+})
+type FfprobeStream = z.infer<typeof FfprobeStream>
 
-export interface FfprobeOutput {
-  format?: { format_long_name?: string; duration?: string; bit_rate?: string; tags?: Tags }
-  streams?: FfprobeStream[]
-  chapters?: unknown[]
-}
+const FfprobeOutput = z
+  .object({
+    format: optional(
+      z.object({ format_long_name: string, duration: string, bit_rate: string, tags: Tags }),
+    ),
+    streams: optional(z.array(FfprobeStream.catch({}))),
+    chapters: optional(z.array(z.unknown())),
+  })
+  .catch({})
+/** ffprobe's `-print_format json` output, as far as it is read here. */
+export type FfprobeOutput = z.input<typeof FfprobeOutput>
 
 export function createFfmpegMediaTool(): MediaTool {
   return {
@@ -70,7 +83,7 @@ export function createFfmpegMediaTool(): MediaTool {
         { timeoutMs: 30_000 },
       )
       if (run.code !== 0) throw new Error(`ffprobe failed: ${run.stderr}`)
-      return parseFfprobe(JSON.parse(run.stdout) as FfprobeOutput)
+      return parseFfprobe(JSON.parse(run.stdout))
     },
 
     async thumbnail(file, out, info) {
@@ -93,7 +106,8 @@ export function createFfmpegMediaTool(): MediaTool {
   }
 }
 
-export function parseFfprobe(output: FfprobeOutput): MediaInfo {
+export function parseFfprobe(json: unknown): MediaInfo {
+  const output = FfprobeOutput.parse(json)
   const tags = lowerCaseKeys(output.format?.tags)
   const streams = output.streams ?? []
   const cover = streams.find((stream) => stream.disposition?.attached_pic === 1)
@@ -135,7 +149,7 @@ function videoDetails(stream: FfprobeStream): VideoDetails | null {
     bitRate: positive(stream.bit_rate),
     bitDepth: positive(stream.bits_per_raw_sample) ?? bitDepthOf(pixelFormat),
     chroma: chromaOf(pixelFormat),
-    hdr: HDR_TRANSFERS[stream.color_transfer ?? ''] ?? null,
+    hdr: HDR_TRANSFERS.get(stream.color_transfer ?? '') ?? null,
   }
 }
 
@@ -153,12 +167,12 @@ function audioDetails(stream: FfprobeStream): AudioDetails | null {
   }
 }
 
-const HDR_TRANSFERS: Record<string, 'HDR10' | 'HLG'> = {
-  smpte2084: 'HDR10',
-  'arib-std-b67': 'HLG',
-}
+const HDR_TRANSFERS = new Map<string, 'HDR10' | 'HLG'>([
+  ['smpte2084', 'HDR10'],
+  ['arib-std-b67', 'HLG'],
+])
 
-function lowerCaseKeys(tags: Tags | undefined): Tags {
+function lowerCaseKeys(tags: Tags): Record<string, string> {
   return Object.fromEntries(
     Object.entries(tags ?? {}).map(([key, value]) => [key.toLowerCase(), value]),
   )

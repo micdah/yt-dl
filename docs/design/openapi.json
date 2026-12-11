@@ -1,0 +1,2082 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "yt-dl",
+    "version": "1",
+    "description": "Cross-cutting conventions (limits, encoding, error codes, the job state machine) are in docs/design/api.md."
+  },
+  "servers": [
+    {
+      "url": ".."
+    }
+  ],
+  "components": {
+    "schemas": {
+      "JobsResponse": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "Oldest first."
+          },
+          "slots": {
+            "type": "object",
+            "properties": {
+              "used": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "used",
+              "max"
+            ]
+          },
+          "libraryRev": {
+            "type": "number",
+            "description": "Bumped whenever the library index or its folders change (ADR 0010, 0015)."
+          }
+        },
+        "required": [
+          "jobs",
+          "slots",
+          "libraryRev"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID."
+          },
+          "url": {
+            "type": "string",
+            "description": "As submitted."
+          },
+          "customName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As submitted, unsanitised."
+          },
+          "playlistTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set for jobs created from a playlist (`POST /api/jobs/batch`)."
+          },
+          "videoId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set after the probe."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Intended name without extension, e.g. \"Blender - Sintel [eRsGyueVLvQ]\"; set after the probe."
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Final name in the download folder, set after finalise; may carry \" (n)\" (ADR 0007). When skipped: the existing file."
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The probe's `webpage_url`."
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/JobProgress"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`failed` / `interrupted` only."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`done` / `skipped` / `failed`."
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Target folder; null is the download root. Set after the probe when `folderFromUploader`. When skipped: the existing file's folder (ADR 0015)."
+          },
+          "folderFromUploader": {
+            "type": "boolean",
+            "description": "True when the request left the folder to the job's probe (the uploader's folder)."
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "customName",
+          "playlistTitle",
+          "videoId",
+          "name",
+          "fileName",
+          "sourceUrl",
+          "state",
+          "progress",
+          "error",
+          "createdAt",
+          "updatedAt",
+          "finishedAt",
+          "folder",
+          "folderFromUploader"
+        ]
+      },
+      "JobState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "probing",
+          "downloading",
+          "processing",
+          "cancelling",
+          "done",
+          "skipped",
+          "failed",
+          "interrupted"
+        ],
+        "description": "`skipped`: the video is already in the library; nothing downloaded or kept (ADR 0007)."
+      },
+      "JobProgress": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "0–100 overall; null when the size is unknown (indeterminate bar)."
+          },
+          "downloadedBytes": {
+            "type": "number"
+          },
+          "totalBytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "speedBps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Current part."
+          },
+          "etaSec": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Current part."
+          },
+          "part": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "index": {
+                "type": "number"
+              },
+              "count": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "index",
+              "count"
+            ],
+            "description": "1-based; null for single-format downloads."
+          },
+          "postprocessor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "e.g. \"Merger\", \"EmbedThumbnail\"; set while processing."
+          }
+        },
+        "required": [
+          "percent",
+          "downloadedBytes",
+          "totalBytes",
+          "speedBps",
+          "etaSec",
+          "part",
+          "postprocessor"
+        ],
+        "description": "`downloading` / `processing` only."
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable; shown to the user as is."
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "invalid_request",
+          "invalid_url",
+          "invalid_name",
+          "not_found",
+          "conflict",
+          "probe_failed",
+          "unsupported",
+          "internal"
+        ],
+        "description": "See the error codes table in docs/design/api.md."
+      },
+      "CreateJobRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "customName": {
+            "type": "string",
+            "description": "Sent only when the user changed the suggestion (ADR 0007)."
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Omitted: the uploader's folder, picked by the job's probe; null: the download root (ADR 0015)."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "CreateJobsResponse": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "In request order, all `queued`."
+          }
+        },
+        "required": [
+          "jobs"
+        ]
+      },
+      "CreateJobsRequest": {
+        "type": "object",
+        "properties": {
+          "playlistTitle": {
+            "type": "string",
+            "description": "Stored on every job as `playlistTitle`, trimmed and cut to 300 characters."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateJobRequest"
+            },
+            "minItems": 1,
+            "maxItems": 1000,
+            "description": "In the order they should queue."
+          }
+        },
+        "required": [
+          "jobs"
+        ]
+      },
+      "ProbeResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/VideoProbe"
+          },
+          {
+            "$ref": "#/components/schemas/PlaylistProbe"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "video": "#/components/schemas/VideoProbe",
+            "playlist": "#/components/schemas/PlaylistProbe"
+          }
+        }
+      },
+      "VideoProbe": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "video"
+            ]
+          },
+          "videoId": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Uploader, else channel."
+          },
+          "durationSec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "thumbnailUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The site's own thumbnail URL (yt-dlp `thumbnail`), loaded by the browser directly."
+          },
+          "suggestedName": {
+            "type": "string",
+            "description": "Inferred base name without \" [id]\" and extension (ADR 0007)."
+          },
+          "suffix": {
+            "type": "string",
+            "description": "\" [<id>].mp4\" as displayed next to the name field."
+          },
+          "suggestedFolder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The uploader's folder, sanitised as the server would; null without an uploader (ADR 0015)."
+          },
+          "existingFile": {
+            "$ref": "#/components/schemas/FileRef"
+          }
+        },
+        "required": [
+          "kind",
+          "videoId",
+          "title",
+          "uploader",
+          "durationSec",
+          "thumbnailUrl",
+          "suggestedName",
+          "suffix",
+          "suggestedFolder",
+          "existingFile"
+        ]
+      },
+      "FileRef": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null for the root of the download folder."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "name"
+        ],
+        "description": "The library file that already holds this video, in any folder (ADR 0007)."
+      },
+      "PlaylistProbe": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "playlist"
+            ]
+          },
+          "playlistId": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Uploader, else channel."
+          },
+          "linkable": {
+            "type": "boolean",
+            "description": "A YouTube playlist a folder can be linked to (ADR 0016)."
+          },
+          "suggestedFolder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For the whole batch: the folder linked to this playlist, else a new one named after it, linked when `linkable` (ADR 0016)."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistEntry"
+            },
+            "description": "In playlist order, without duplicates or nested lists."
+          }
+        },
+        "required": [
+          "kind",
+          "playlistId",
+          "title",
+          "uploader",
+          "linkable",
+          "suggestedFolder",
+          "entries"
+        ]
+      },
+      "PlaylistEntry": {
+        "type": "object",
+        "properties": {
+          "videoId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The video's own URL, used to create its job."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entry's uploader or channel, else the playlist's."
+          },
+          "durationSec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "thumbnailUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The site's own thumbnail URL (yt-dlp `thumbnail`), loaded by the browser directly."
+          },
+          "suggestedName": {
+            "type": "string",
+            "description": "Inferred base name without \" [id]\" and extension (ADR 0007)."
+          },
+          "suffix": {
+            "type": "string",
+            "description": "\" [<id>].mp4\" as displayed next to the name field."
+          },
+          "suggestedFolder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The uploader's folder, sanitised as the server would; null without an uploader (ADR 0015)."
+          },
+          "existingFile": {
+            "$ref": "#/components/schemas/FileRef"
+          },
+          "unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it can't be downloaded, e.g. \"Private\"; null when it can."
+          }
+        },
+        "required": [
+          "videoId",
+          "url",
+          "title",
+          "uploader",
+          "durationSec",
+          "thumbnailUrl",
+          "suggestedName",
+          "suffix",
+          "suggestedFolder",
+          "existingFile",
+          "unavailable"
+        ]
+      },
+      "ProbeRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "LibraryResponse": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFile"
+            },
+            "description": "Unsorted; the client sorts and filters."
+          },
+          "libraryRev": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "files",
+          "libraryRev"
+        ]
+      },
+      "LibraryFile": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null for the download root."
+          },
+          "name": {
+            "type": "string",
+            "description": "Full file name, unique within its folder."
+          },
+          "baseName": {
+            "type": "string",
+            "description": "Editable part: the name minus a trailing \" [<id>]\" and the extension."
+          },
+          "suffix": {
+            "type": "string",
+            "description": "Protected part, e.g. \" [aqz-KE-bpKQ].mp4\" or \".mkv\"."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "video",
+              "audio"
+            ],
+            "description": "From the extension."
+          },
+          "size": {
+            "type": "number",
+            "description": "Bytes."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Birthtime, falling back to mtime (ADR 0010)."
+          },
+          "durationSec": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "null until metadata is read."
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thumbnailUrl": {
+            "type": "string",
+            "description": "Relative: `api/library/<name>/thumbnail?[folder=<folder>&]v=<key>` on this app, never another site. The key changes with size and mtime."
+          },
+          "media": {
+            "$ref": "#/components/schemas/MediaDetails"
+          }
+        },
+        "required": [
+          "folder",
+          "name",
+          "baseName",
+          "suffix",
+          "kind",
+          "size",
+          "createdAt",
+          "durationSec",
+          "sourceUrl",
+          "thumbnailUrl",
+          "media"
+        ]
+      },
+      "MediaDetails": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "formatName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ffprobe `format_long_name`, e.g. \"QuickTime / MOV\"."
+          },
+          "bitRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Overall bitrate, bits/s."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tag written by `--embed-metadata`."
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"YYYY-MM-DD\" when the tag is a full date, otherwise the raw tag."
+          },
+          "chapters": {
+            "type": "number"
+          },
+          "video": {
+            "$ref": "#/components/schemas/VideoDetails"
+          },
+          "audio": {
+            "$ref": "#/components/schemas/AudioDetails"
+          }
+        },
+        "required": [
+          "formatName",
+          "bitRate",
+          "title",
+          "artist",
+          "date",
+          "chapters",
+          "video",
+          "audio"
+        ],
+        "description": "null until probed in the background, or when the file couldn't be read (ADR 0010)."
+      },
+      "VideoDetails": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "codec": {
+            "type": "string",
+            "description": "ffprobe `codec_name`: av1, vp9, h264, hevc…"
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "aspectRatio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display aspect ratio, e.g. \"16:9\"."
+          },
+          "frameRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Average, e.g. 29.97."
+          },
+          "bitRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Bits/s; often missing in mkv/webm."
+          },
+          "bitDepth": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "chroma": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chroma subsampling, e.g. \"4:2:0\"."
+          },
+          "hdr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "HDR10",
+              "HLG",
+              null
+            ]
+          }
+        },
+        "required": [
+          "codec",
+          "profile",
+          "width",
+          "height",
+          "aspectRatio",
+          "frameRate",
+          "bitRate",
+          "bitDepth",
+          "chroma",
+          "hdr"
+        ],
+        "description": "First video stream that isn't an attached cover."
+      },
+      "AudioDetails": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "codec": {
+            "type": "string",
+            "description": "\"opus\", \"aac\", \"mp3\"…"
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channels": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "channelLayout": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "e.g. \"stereo\", \"5.1(side)\"."
+          },
+          "sampleRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Hz."
+          },
+          "bitRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Bits/s."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 639 tag; null when untagged (\"und\")."
+          }
+        },
+        "required": [
+          "codec",
+          "profile",
+          "channels",
+          "channelLayout",
+          "sampleRate",
+          "bitRate",
+          "language"
+        ],
+        "description": "Default audio stream, else the first."
+      },
+      "RenameRequest": {
+        "type": "object",
+        "properties": {
+          "baseName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseName"
+        ]
+      },
+      "MoveRequest": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Target folder, created when missing; null moves the file to the download root."
+          }
+        },
+        "required": [
+          "folder"
+        ]
+      },
+      "FoldersResponse": {
+        "type": "object",
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFolder"
+            },
+            "description": "Unsorted; the client sorts by name."
+          }
+        },
+        "required": [
+          "folders"
+        ]
+      },
+      "LibraryFolder": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "Nothing at all in the directory on disk, so it can be deleted."
+          }
+        },
+        "required": [
+          "name",
+          "empty"
+        ]
+      },
+      "FolderRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CheckFolderResponse": {
+        "type": "object",
+        "properties": {
+          "playlistTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queued": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "description": "Jobs created for the playlist's videos that aren't in the library yet, in playlist order; empty when there is nothing new."
+          },
+          "pending": {
+            "type": "number",
+            "description": "New videos left out because their job hasn't finished yet."
+          },
+          "remaining": {
+            "type": "number",
+            "description": "New videos beyond one batch (`MAX_BATCH_JOBS`), for a later check."
+          }
+        },
+        "required": [
+          "playlistTitle",
+          "queued",
+          "pending",
+          "remaining"
+        ],
+        "description": "The outcome of checking a playlist-linked folder for new videos (ADR 0016)."
+      },
+      "YtdlpStatus": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "`yt-dlp --version` of the working copy in /config/bin (ADR 0005)."
+          },
+          "latestVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Newest release on GitHub; null until checked, or when the check failed."
+          },
+          "updateAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`latestVersion` is newer than `version`; null when `latestVersion` is null."
+          },
+          "updating": {
+            "type": "boolean"
+          },
+          "lastUpdate": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "fromVersion": {
+                "type": "string"
+              },
+              "toVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "null when the update failed."
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "at",
+              "fromVersion",
+              "toVersion",
+              "error"
+            ],
+            "description": "Stored in SQLite, so it survives restarts; null until the first attempt."
+          }
+        },
+        "required": [
+          "version",
+          "latestVersion",
+          "updateAvailable",
+          "updating",
+          "lastUpdate"
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/api/jobs": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "List jobs",
+        "description": "Polled by the client (ADR 0003). Returns all jobs, oldest first.",
+        "responses": {
+          "200": {
+            "description": "All jobs and the slot usage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Queue a download",
+        "description": "`customName` and `folder` are checked at once; a named folder is stored sanitised and created at finalise when missing, and an existing folder that differs only by letter case is used instead. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new job, `queued`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_url`: Not an `http:`/`https:` URL; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/batch": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Queue a playlist's picked videos",
+        "description": "Every item is validated as for `POST /api/jobs` before any job is created, so the batch is all or none; an error message names the item (e.g. \"Video 3: …\"). The body may be up to 512 KiB (ADR 0011).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJobsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new jobs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateJobsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_url`: Not an `http:`/`https:` URL; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Cancel a job",
+        "description": "A `queued` job is removed. A `probing`, `downloading` or `processing` job moves to `cancelling`. While finalising, or in any other state, the cancel is refused.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The job id."
+            },
+            "required": true,
+            "description": "The job id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The job, now `cancelling`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "The queued job was removed."
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}/retry": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Retry a failed or interrupted job",
+        "description": "The job goes back to `queued` with `videoId`, `name`, `fileName`, `sourceUrl`, `progress`, `error` and `finishedAt` cleared, and `folder` too when `folderFromUploader` is set (the new probe picks it again). Other states are a conflict.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The job id."
+            },
+            "required": true,
+            "description": "The job id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job, `queued` again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}": {
+      "delete": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Dismiss a failed or interrupted job",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The job id."
+            },
+            "required": true,
+            "description": "The job id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dismissed."
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/probe": {
+      "post": {
+        "tags": [
+          "Probe"
+        ],
+        "summary": "Preview a URL",
+        "description": "Reads a video or playlist with yt-dlp and suggests names and folders. Not persisted, takes no job slot (ADR 0008). The client debounces requests, aborts superseded ones, and ignores responses for a URL that is no longer in the field.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProbeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A video or a playlist, by `kind`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_url`: Not an `http:`/`https:` URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`unsupported`: Live stream, multi-part video, or playlist without videos; `probe_failed`: yt-dlp couldn't read the URL; `message` is its `ERROR:` line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library": {
+      "get": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "List library files",
+        "description": "Rescans the download directory and its folders (joining a rescan that started after the latest mutation, ADR 0010). The rescan also queues background probes for files without media details; their results bump `libraryRev` at most every 2 s while probing runs, and once more when it finishes. A rescan that changes nothing does not bump it.",
+        "responses": {
+          "200": {
+            "description": "Every file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/{name}/thumbnail": {
+      "get": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "A file's thumbnail",
+        "description": "Thumbnails always come from the media file itself (embedded cover, else a video frame), never from an outside site. One is generated on the first request, stored as a JPEG in /config/thumbs/ and recorded in the index, so later requests serve that JPEG without reading the media file. Cached as `private, max-age=31536000, immutable`; the URL changes when the file changes. `404` when the file is missing or no thumbnail can be made (audio without cover, unreadable file); the client then shows a placeholder.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The full file name, URL-encoded with `encodeURIComponent`."
+            },
+            "required": true,
+            "description": "The full file name, URL-encoded with `encodeURIComponent`.",
+            "name": "name",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The file's folder; omitted for a file in the download root."
+            },
+            "required": false,
+            "description": "The file's folder; omitted for a file in the download root.",
+            "name": "folder",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A JPEG.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/{name}/file": {
+      "get": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Stream or download a file",
+        "description": "Streams the file with `Accept-Ranges: bytes`, honouring a single `bytes=` range (`206`). An unsatisfiable range is `416`; another unit or several ranges are ignored and the whole file is sent. `HEAD` returns the same headers without a body. The `Content-Type` comes from the extension. `?download=1` adds `Content-Disposition: attachment; filename=\"<ASCII fallback>\"; filename*=UTF-8''<name>` (RFC 8187). Never compressed.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The full file name, URL-encoded with `encodeURIComponent`."
+            },
+            "required": true,
+            "description": "The full file name, URL-encoded with `encodeURIComponent`.",
+            "name": "name",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The file's folder; omitted for a file in the download root."
+            },
+            "required": false,
+            "description": "The file's folder; omitted for a file in the download root.",
+            "name": "folder",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "`1` sends the file as an attachment (`Content-Disposition`)."
+            },
+            "required": false,
+            "description": "`1` sends the file as an attachment (`Content-Disposition`).",
+            "name": "download",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file.",
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The requested range.",
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range not satisfiable; `Content-Range: bytes */<size>`."
+          }
+        }
+      }
+    },
+    "/api/library/{name}": {
+      "patch": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Rename a file",
+        "description": "Renames to `sanitise(baseName) + suffix` (the suffix is protected, ADR 0010), in the same folder. A conflict means another file in that folder has that name (case-insensitive).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The full file name, URL-encoded with `encodeURIComponent`."
+            },
+            "required": true,
+            "description": "The full file name, URL-encoded with `encodeURIComponent`.",
+            "name": "name",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The file's folder; omitted for a file in the download root."
+            },
+            "required": false,
+            "description": "The file's folder; omitted for a file in the download root.",
+            "name": "folder",
+            "in": "query"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The renamed file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Delete a file",
+        "description": "Deletes the file, its index row and its thumbnail.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The full file name, URL-encoded with `encodeURIComponent`."
+            },
+            "required": true,
+            "description": "The full file name, URL-encoded with `encodeURIComponent`.",
+            "name": "name",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The file's folder; omitted for a file in the download root."
+            },
+            "required": false,
+            "description": "The file's folder; omitted for a file in the download root.",
+            "name": "folder",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/{name}/move": {
+      "post": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Move a file to another folder",
+        "description": "Keeps the index row (media details) and thumbnail (ADR 0015). A target that matches an existing folder by letter case only uses that folder; moving to the current folder changes nothing. A conflict means the target already holds a file with that name (case-insensitive), or a non-folder entry holds the folder name.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The full file name, URL-encoded with `encodeURIComponent`."
+            },
+            "required": true,
+            "description": "The full file name, URL-encoded with `encodeURIComponent`.",
+            "name": "name",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The file's folder; omitted for a file in the download root."
+            },
+            "required": false,
+            "description": "The file's folder; omitted for a file in the download root.",
+            "name": "folder",
+            "in": "query"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The moved file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/folders": {
+      "get": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "List folders",
+        "description": "Every folder, empty ones included. Hidden directories, symlinks and anything nested deeper are not folders.",
+        "responses": {
+          "200": {
+            "description": "Every folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoldersResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Create an empty folder",
+        "description": "A conflict means any entry already has that name, or another folder is already linked to the name's playlist.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFolder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/folders/{folder}": {
+      "patch": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Rename a folder",
+        "description": "The files inside keep their names, index rows and thumbnails. A case-only rename works. A conflict means another entry has that name (folders are never merged), or another folder is already linked to the new name's playlist.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The folder name, URL-encoded with `encodeURIComponent`."
+            },
+            "required": true,
+            "description": "The folder name, URL-encoded with `encodeURIComponent`.",
+            "name": "folder",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The renamed folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryFolder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed; `invalid_name`: Name empty after sanitising (ADR 0007, 0015)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Delete an empty folder",
+        "description": "Only when the folder is completely empty on disk; the conflict message says whether media files or other (hidden, non-media) files are in the way.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The folder name, URL-encoded with `encodeURIComponent`."
+            },
+            "required": true,
+            "description": "The folder name, URL-encoded with `encodeURIComponent`.",
+            "name": "folder",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/folders/{folder}/check": {
+      "post": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Check a playlist-linked folder for new videos",
+        "description": "Probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0016). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The folder name, URL-encoded with `encodeURIComponent`."
+            },
+            "required": true,
+            "description": "The folder name, URL-encoded with `encodeURIComponent`.",
+            "name": "folder",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckFolderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Job, file or folder doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`probe_failed`: yt-dlp couldn't read the URL; `message` is its `ERROR:` line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ytdlp": {
+      "get": {
+        "tags": [
+          "yt-dlp"
+        ],
+        "summary": "yt-dlp version and update status",
+        "description": "When the cached latest release is stale (ADR 0005), the server checks GitHub first (10 s timeout); a failed check still answers `200`, with `latestVersion: null`.",
+        "responses": {
+          "200": {
+            "description": "The status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YtdlpStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ytdlp/update": {
+      "post": {
+        "tags": [
+          "yt-dlp"
+        ],
+        "summary": "Update yt-dlp",
+        "description": "Runs `yt-dlp -U` (ADR 0005) and answers when it finishes (60 s timeout). A conflict means an update is already running.",
+        "responses": {
+          "200": {
+            "description": "The new status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YtdlpStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

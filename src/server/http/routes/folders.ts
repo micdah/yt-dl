@@ -1,0 +1,97 @@
+// Library folders (ADR 0015) and playlist-linked folders (ADR 0016).
+import { createRoute } from '@hono/zod-openapi'
+import {
+  CheckFolderResponse,
+  FolderParam,
+  FolderRequest,
+  FoldersResponse,
+  LibraryFolder,
+} from '../../../shared/schemas/index.ts'
+import type { AppDependencies } from '../app.ts'
+import { createRouter, errorResponses, json } from '../router.ts'
+
+const tags = ['Folders']
+
+const listFolders = createRoute({
+  method: 'get',
+  path: '/folders',
+  tags,
+  summary: 'List folders',
+  description:
+    'Every folder, empty ones included. Hidden directories, symlinks and anything nested deeper are not folders.',
+  responses: { 200: { description: 'Every folder.', content: json(FoldersResponse) } },
+})
+
+const createFolder = createRoute({
+  method: 'post',
+  path: '/folders',
+  tags,
+  summary: 'Create an empty folder',
+  description:
+    "A conflict means any entry already has that name, or another folder is already linked to the name's playlist.",
+  request: { body: { content: json(FolderRequest), required: true } },
+  responses: {
+    201: { description: 'The new folder.', content: json(LibraryFolder) },
+    ...errorResponses('invalid_request', 'invalid_name', 'conflict'),
+  },
+})
+
+const renameFolder = createRoute({
+  method: 'patch',
+  path: '/folders/{folder}',
+  tags,
+  summary: 'Rename a folder',
+  description:
+    "The files inside keep their names, index rows and thumbnails. A case-only rename works. A conflict means another entry has that name (folders are never merged), or another folder is already linked to the new name's playlist.",
+  request: { params: FolderParam, body: { content: json(FolderRequest), required: true } },
+  responses: {
+    200: { description: 'The renamed folder.', content: json(LibraryFolder) },
+    ...errorResponses('invalid_request', 'invalid_name', 'not_found', 'conflict'),
+  },
+})
+
+const checkFolder = createRoute({
+  method: 'post',
+  path: '/folders/{folder}/check',
+  tags,
+  summary: 'Check a playlist-linked folder for new videos',
+  description:
+    "Probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0016). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
+  request: { params: FolderParam },
+  responses: {
+    200: { description: 'What was queued.', content: json(CheckFolderResponse) },
+    ...errorResponses('invalid_request', 'not_found', 'probe_failed'),
+  },
+})
+
+const deleteFolder = createRoute({
+  method: 'delete',
+  path: '/folders/{folder}',
+  tags,
+  summary: 'Delete an empty folder',
+  description:
+    'Only when the folder is completely empty on disk; the conflict message says whether media files or other (hidden, non-media) files are in the way.',
+  request: { params: FolderParam },
+  responses: { 204: { description: 'Deleted.' }, ...errorResponses('not_found', 'conflict') },
+})
+
+export function folderRoutes({ library, jobs }: Pick<AppDependencies, 'library' | 'jobs'>) {
+  return createRouter()
+    .openapi(listFolders, async (c) => c.json({ folders: await library.folders() }, 200))
+    .openapi(createFolder, async (c) =>
+      c.json(await library.createFolder(c.req.valid('json').name), 201),
+    )
+    .openapi(renameFolder, async (c) =>
+      c.json(
+        await library.renameFolder(c.req.valid('param').folder, c.req.valid('json').name),
+        200,
+      ),
+    )
+    .openapi(checkFolder, async (c) =>
+      c.json(await jobs.checkPlaylistFolder(c.req.valid('param').folder), 200),
+    )
+    .openapi(deleteFolder, async (c) => {
+      await library.deleteFolder(c.req.valid('param').folder)
+      return c.body(null, 204)
+    })
+}

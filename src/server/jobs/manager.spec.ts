@@ -161,13 +161,10 @@ describe('JobManager downloads', () => {
     expect(await readdir(dirs.downloads)).not.toContain('Fake Uploader')
   })
 
-  it('rejects an empty or non-text folder, naming the video in a batch', async () => {
+  it('rejects an empty folder, naming the video in a batch', async () => {
     await manager.start(new Promise(() => {}))
     expect(() => manager.create({ url: VIDEO, folder: ' .. ' })).toThrow(
       expect.objectContaining({ code: 'invalid_name' }),
-    )
-    expect(() => manager.create({ url: VIDEO, folder: 3 as unknown as string })).toThrow(
-      expect.objectContaining({ code: 'invalid_request' }),
     )
     expect(() =>
       manager.createMany({
@@ -244,9 +241,6 @@ describe('JobManager downloads', () => {
     )
     const [long] = manager.createMany({ playlistTitle: 'x'.repeat(1000), jobs: [{ url: VIDEO }] })
     expect(long?.playlistTitle).toHaveLength(300)
-    expect(() => manager.createMany({ jobs: [] })).toThrow(
-      expect.objectContaining({ code: 'invalid_request' }),
-    )
     expect(manager.list().jobs).toHaveLength(3)
   })
 

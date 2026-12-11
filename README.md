@@ -220,6 +220,7 @@ npm run dev:mock    # UI only, against an in-memory simulation of the server
 npm test            # all tests, no network needed
 npm run check       # Biome lint/format check + TypeScript
 npm run format      # apply Biome fixes
+npm run openapi     # regenerate docs/design/openapi.json after an API change
 
 # Real server in a container (reloads on source changes) + UI with hot reload.
 # .dev/ holds its downloads and config; create it first so it is owned by you.
@@ -262,6 +263,6 @@ This tool downloads whatever a link points to. Only download content you have th
 ## Documentation
 
 - [`docs/adr/`](docs/adr/): architecture decision records, the source of truth for how and why things work.
-- [`docs/design/api.md`](docs/design/api.md): the HTTP API.
+- [`docs/design/openapi.json`](docs/design/openapi.json): the HTTP API as an OpenAPI document, also served at `/api/openapi.json` with Swagger UI at `/api/docs`; [`docs/design/api.md`](docs/design/api.md) covers its conventions.
 - [`docs/design/README.md`](docs/design/README.md): UI design decisions.
 - [`docs/research/`](docs/research/): yt-dlp and file-share findings behind the decisions.

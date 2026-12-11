@@ -34,6 +34,14 @@
       "depNameTemplate": "yt-dlp/yt-dlp",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(\\.(?<build>\\d+))?$"
+    },
+    {
+      "customType": "regex",
+      "description": "Swagger UI assets that /api/docs loads from jsDelivr (ADR 0018).",
+      "managerFilePatterns": ["/^src/server/http/routes/docs\\.ts$/"],
+      "matchStrings": ["const SWAGGER_UI_VERSION = '(?<currentValue>[^']+)'"],
+      "depNameTemplate": "swagger-ui-dist",
+      "datasourceTemplate": "npm"
     }
   ]
 }

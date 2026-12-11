@@ -1,3 +1,5 @@
+import { type ClientResponse, hc, type parseResponse } from 'hono/client'
+import type { ApiType } from '../../server/http/app.ts'
 import type {
   CheckFolderResponse,
   CreateJobRequest,
@@ -49,60 +51,80 @@ export class ApiError extends Error {
   }
 }
 
+/** The typed response body for a successful call, as `parseResponse` would infer it. */
+type Body<T extends ClientResponse<unknown>> = Awaited<ReturnType<typeof parseResponse<T>>>
+
+async function unwrap<T extends ClientResponse<unknown>>(call: Promise<T>): Promise<Body<T>> {
+  const response = await call
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as ErrorResponse | null
+    throw new ApiError(
+      body?.error?.code ?? 'internal',
+      body?.error?.message ?? `Request failed (${response.status})`,
+      response.status,
+    )
+  }
+  return (response.status === 204 ? undefined : await response.json()) as Body<T>
+}
+
+// hc puts path params into the URL as given and encodes queries with `+` for spaces. The folder
+// is a query parameter and must use %20: a proxy that strips a path prefix may decode it (ADR 0015).
+const encodeQuerySpaces: typeof fetch = (input, init) => {
+  const url = String(input)
+  const queryStart = url.indexOf('?')
+  const fixed =
+    queryStart === -1
+      ? url
+      : url.slice(0, queryStart) + url.slice(queryStart).replaceAll('+', '%20')
+  return fetch(fixed, init)
+}
+
 // Relative, so the app works under any path prefix behind a reverse proxy (ADR 0004).
 export function createHttpClient(baseUrl = 'api'): ApiClient {
-  async function request<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await fetch(`${baseUrl}${path}`, {
-      ...init,
-      headers: init?.body ? { 'content-type': 'application/json' } : undefined,
-    })
-    if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as ErrorResponse | null
-      throw new ApiError(
-        body?.error?.code ?? 'internal',
-        body?.error?.message ?? `Request failed (${response.status})`,
-        response.status,
-      )
-    }
-    return (response.status === 204 ? undefined : await response.json()) as T
-  }
-
-  const post = <T>(path: string, body?: unknown, signal?: AbortSignal) =>
-    request<T>(path, {
-      method: 'POST',
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    })
-  const send = <T>(method: string, path: string, body: unknown) =>
-    request<T>(path, { method, body: JSON.stringify(body) })
-  // The folder is a query parameter: a proxy that strips a path prefix may decode "%2F" (ADR 0015).
-  const file = ({ folder, name }: FileRef, rest = '', query = new URLSearchParams()) => {
+  const api = hc<ApiType>(baseUrl, { fetch: encodeQuerySpaces })
+  const file = (ref: FileRef) => ({
+    param: { name: encodeURIComponent(ref.name) },
+    query: ref.folder === null ? {} : { folder: ref.folder },
+  })
+  const folder = (name: string) => ({ param: { folder: encodeURIComponent(name) } })
+  const job = (id: string) => ({ param: { id: encodeURIComponent(id) } })
+  const fileUrl = ({ folder, name }: FileRef, download: boolean) => {
+    const query = new URLSearchParams(download ? { download: '1' } : {})
     if (folder !== null) query.set('folder', folder)
     const search = query.toString().replaceAll('+', '%20')
-    return `/library/${encodeURIComponent(name)}${rest}${search ? `?${search}` : ''}`
+    return `${baseUrl}/library/${encodeURIComponent(name)}/file${search ? `?${search}` : ''}`
   }
-  const folderPath = (folder: string) => `/folders/${encodeURIComponent(folder)}`
 
   return {
-    listJobs: () => request('/jobs'),
-    createJob: (body) => post('/jobs', body),
-    createJobs: (body) => post('/jobs/batch', body),
-    cancelJob: (id) => post(`/jobs/${id}/cancel`),
-    retryJob: (id) => post(`/jobs/${id}/retry`),
-    dismissJob: (id) => request(`/jobs/${id}`, { method: 'DELETE' }),
-    probe: (url, signal) => post('/probe', { url }, signal),
-    listLibrary: () => request('/library'),
-    renameFile: (ref, baseName) => send('PATCH', file(ref), { baseName }),
-    moveFile: (ref, folder) => send('POST', file(ref, '/move'), { folder }),
-    deleteFile: (ref) => request(file(ref), { method: 'DELETE' }),
-    fileUrl: (ref, options) =>
-      `${baseUrl}${file(ref, '/file', new URLSearchParams(options?.download ? { download: '1' } : {}))}`,
-    listFolders: () => request('/folders'),
-    createFolder: (name) => send('POST', '/folders', { name }),
-    renameFolder: (folder, name) => send('PATCH', folderPath(folder), { name }),
-    deleteFolder: (folder) => request(folderPath(folder), { method: 'DELETE' }),
-    checkFolder: (folder) => post(`${folderPath(folder)}/check`),
-    ytdlpStatus: () => request('/ytdlp'),
-    updateYtdlp: () => post('/ytdlp/update'),
+    listJobs: () => unwrap(api.jobs.$get()),
+    createJob: (json) => unwrap(api.jobs.$post({ json })),
+    createJobs: (json) => unwrap(api.jobs.batch.$post({ json })),
+    cancelJob: async (id) => {
+      await unwrap(api.jobs[':id'].cancel.$post(job(id)))
+    },
+    retryJob: (id) => unwrap(api.jobs[':id'].retry.$post(job(id))),
+    dismissJob: async (id) => {
+      await unwrap(api.jobs[':id'].$delete(job(id)))
+    },
+    probe: (url, signal) => unwrap(api.probe.$post({ json: { url } }, { init: { signal } })),
+    listLibrary: () => unwrap(api.library.$get()),
+    renameFile: (ref, baseName) =>
+      unwrap(api.library[':name'].$patch({ ...file(ref), json: { baseName } })),
+    moveFile: (ref, target) =>
+      unwrap(api.library[':name'].move.$post({ ...file(ref), json: { folder: target } })),
+    deleteFile: async (ref) => {
+      await unwrap(api.library[':name'].$delete(file(ref)))
+    },
+    fileUrl: (ref, options) => fileUrl(ref, options?.download ?? false),
+    listFolders: () => unwrap(api.folders.$get()),
+    createFolder: (name) => unwrap(api.folders.$post({ json: { name } })),
+    renameFolder: (from, name) =>
+      unwrap(api.folders[':folder'].$patch({ ...folder(from), json: { name } })),
+    deleteFolder: async (name) => {
+      await unwrap(api.folders[':folder'].$delete(folder(name)))
+    },
+    checkFolder: (name) => unwrap(api.folders[':folder'].check.$post(folder(name))),
+    ytdlpStatus: () => unwrap(api.ytdlp.$get()),
+    updateYtdlp: () => unwrap(api.ytdlp.update.$post()),
   }
 }

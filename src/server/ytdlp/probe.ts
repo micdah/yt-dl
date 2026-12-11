@@ -1,4 +1,5 @@
 // Reading yt-dlp's `--flat-playlist -J` output (ADR 0008).
+import { z } from 'zod'
 import { isLinkablePlaylistId } from '../../shared/names.ts'
 import { isHttpUrl, isYoutubeUrl } from '../../shared/url.ts'
 
@@ -48,68 +49,90 @@ export class ProbeError extends Error {
   }
 }
 
-type Json = Record<string, unknown>
+// Lenient: a field of an unexpected type reads as missing rather than failing the probe.
+const text = z.string().min(1).nullable().catch(null)
+const number = z.number().nullable().catch(null)
 
-const stringOrNull = (value: unknown) => (typeof value === 'string' && value ? value : null)
-const numberOrNull = (value: unknown) => (typeof value === 'number' ? value : null)
-
-const UNAVAILABLE_TITLES: Record<string, string> = {
-  '[Private video]': 'Private',
-  '[Deleted video]': 'Deleted',
-}
-const UNAVAILABLE_AVAILABILITY: Record<string, string> = {
-  private: 'Private',
-  premium_only: 'Premium only',
-  subscriber_only: 'Members only',
-  needs_auth: 'Sign-in required',
-}
-const UNAVAILABLE_LIVE: Record<string, string> = { is_live: 'Live', is_upcoming: 'Upcoming' }
-
-function thumbnailOf(info: Json): string | null {
-  const thumbnails = Array.isArray(info.thumbnails) ? (info.thumbnails as Json[]) : []
-  return stringOrNull(thumbnails.at(-1)?.url) ?? stringOrNull(info.thumbnail)
+const ThumbnailFields = {
+  thumbnails: z.array(z.object({ url: text }).catch({ url: null })).catch([]),
+  thumbnail: text,
 }
 
-function unavailableReason(entry: Json): string | null {
+const Entry = z.object({
+  _type: text,
+  ie_key: text,
+  id: text,
+  url: text,
+  title: text,
+  uploader: text,
+  channel: text,
+  duration: number,
+  live_status: text,
+  availability: text,
+  ...ThumbnailFields,
+})
+type Entry = z.infer<typeof Entry>
+
+const Info = z.object({
+  ...Entry.shape,
+  webpage_url: text,
+  entries: z.array(z.unknown()).nullable().catch(null),
+})
+type Info = z.infer<typeof Info>
+
+const UNAVAILABLE_TITLES = new Map([
+  ['[Private video]', 'Private'],
+  ['[Deleted video]', 'Deleted'],
+])
+const UNAVAILABLE_AVAILABILITY = new Map([
+  ['private', 'Private'],
+  ['premium_only', 'Premium only'],
+  ['subscriber_only', 'Members only'],
+  ['needs_auth', 'Sign-in required'],
+])
+const UNAVAILABLE_LIVE = new Map([
+  ['is_live', 'Live'],
+  ['is_upcoming', 'Upcoming'],
+])
+
+function thumbnailOf(info: Entry): string | null {
+  return info.thumbnails.at(-1)?.url ?? info.thumbnail
+}
+
+function unavailableReason(entry: Entry): string | null {
   return (
-    UNAVAILABLE_LIVE[entry.live_status as string] ??
-    UNAVAILABLE_AVAILABILITY[entry.availability as string] ??
-    UNAVAILABLE_TITLES[entry.title as string] ??
+    UNAVAILABLE_LIVE.get(entry.live_status ?? '') ??
+    UNAVAILABLE_AVAILABILITY.get(entry.availability ?? '') ??
+    UNAVAILABLE_TITLES.get(entry.title ?? '') ??
     null
   )
 }
 
 /** Nested lists (e.g. a channel's tabs) have a tab or playlist extractor; jobs need an http(s) URL. */
-function isVideoEntry(entry: Json): boolean {
+function isVideoEntry(entry: Entry): entry is Entry & { id: string; url: string } {
   if (entry._type === 'playlist') return false
-  const ieKey = stringOrNull(entry.ie_key)
-  if (ieKey && /Tab$|Playlist$/.test(ieKey)) return false
-  return (
-    typeof entry.id === 'string' &&
-    entry.id !== '' &&
-    typeof entry.url === 'string' &&
-    isHttpUrl(entry.url)
-  )
+  if (entry.ie_key && /Tab$|Playlist$/.test(entry.ie_key)) return false
+  return entry.id !== null && entry.url !== null && isHttpUrl(entry.url)
 }
 
-function parsePlaylist(info: Json, url: string): PlaylistInfo {
-  const uploader = stringOrNull(info.uploader)
-  const channel = stringOrNull(info.channel)
+function parsePlaylist(info: Info, url: string): PlaylistInfo {
+  const { uploader, channel } = info
   const entries: EntryInfo[] = []
   const seen = new Set<string>()
-  for (const entry of Array.isArray(info.entries) ? (info.entries as Json[]) : []) {
-    if (!entry || typeof entry !== 'object' || !isVideoEntry(entry)) continue
-    const videoId = entry.id as string
-    if (seen.has(videoId)) continue
-    seen.add(videoId)
+  for (const raw of info.entries ?? []) {
+    const parsed = Entry.safeParse(raw)
+    if (!parsed.success || !isVideoEntry(parsed.data)) continue
+    const entry = parsed.data
+    if (seen.has(entry.id)) continue
+    seen.add(entry.id)
     entries.push({
-      videoId,
-      url: entry.url as string,
-      title: stringOrNull(entry.title),
+      videoId: entry.id,
+      url: entry.url,
+      title: entry.title,
       // Channel tabs list entries without an uploader; the playlist's own is the best guess.
-      uploader: stringOrNull(entry.uploader) ?? stringOrNull(entry.channel) ?? uploader,
-      channel: stringOrNull(entry.channel) ?? channel,
-      durationSec: numberOrNull(entry.duration),
+      uploader: entry.uploader ?? entry.channel ?? uploader,
+      channel: entry.channel ?? channel,
+      durationSec: entry.duration,
       thumbnailUrl: thumbnailOf(entry),
       unavailable: unavailableReason(entry),
     })
@@ -117,17 +140,17 @@ function parsePlaylist(info: Json, url: string): PlaylistInfo {
   if (entries.length === 0) {
     throw new ProbeError(
       'unsupported',
-      Array.isArray(info.entries) && info.entries.length > 0
+      info.entries && info.entries.length > 0
         ? 'This link lists playlists, not videos — open one of them.'
         : 'This playlist has no videos.',
     )
   }
-  const playlistId = stringOrNull(info.id) ?? 'unknown'
-  const webpageUrl = stringOrNull(info.webpage_url) ?? url
+  const playlistId = info.id ?? 'unknown'
+  const webpageUrl = info.webpage_url ?? url
   return {
     kind: 'playlist',
     playlistId,
-    title: stringOrNull(info.title),
+    title: info.title,
     uploader,
     channel,
     webpageUrl,
@@ -138,15 +161,15 @@ function parsePlaylist(info: Json, url: string): PlaylistInfo {
 
 /** Interprets the probe JSON; throws ProbeError for unsupported or unreadable answers. */
 export function parseProbe(stdout: string, url: string): ProbeInfo {
-  let info: Json
+  let json: unknown
   try {
-    info = JSON.parse(stdout) as Json
+    json = JSON.parse(stdout)
   } catch {
     throw new ProbeError('probe_failed', "yt-dlp's answer couldn't be read.")
   }
-  if (typeof info !== 'object' || info === null) {
-    throw new ProbeError('probe_failed', "yt-dlp's answer couldn't be read.")
-  }
+  const parsed = Info.safeParse(json)
+  if (!parsed.success) throw new ProbeError('probe_failed', "yt-dlp's answer couldn't be read.")
+  const info = parsed.data
   if (info._type === 'playlist') return parsePlaylist(info, url)
   if (info._type === 'multi_video') {
     throw new ProbeError('unsupported', "Videos made of several parts aren't supported.")
@@ -154,17 +177,15 @@ export function parseProbe(stdout: string, url: string): ProbeInfo {
   if (info.live_status === 'is_live' || info.live_status === 'is_upcoming') {
     throw new ProbeError('unsupported', "Live streams aren't supported.")
   }
-  if (typeof info.id !== 'string' || !info.id) {
-    throw new ProbeError('probe_failed', "yt-dlp didn't report an id for this video.")
-  }
+  if (!info.id) throw new ProbeError('probe_failed', "yt-dlp didn't report an id for this video.")
   return {
     kind: 'video',
     videoId: info.id,
-    title: stringOrNull(info.title),
-    uploader: stringOrNull(info.uploader),
-    channel: stringOrNull(info.channel),
-    durationSec: numberOrNull(info.duration),
-    thumbnailUrl: stringOrNull(info.thumbnail),
-    webpageUrl: stringOrNull(info.webpage_url) ?? url,
+    title: info.title,
+    uploader: info.uploader,
+    channel: info.channel,
+    durationSec: info.duration,
+    thumbnailUrl: info.thumbnail,
+    webpageUrl: info.webpage_url ?? url,
   }
 }

@@ -3,7 +3,7 @@
 ## Docs
 
 - `docs/adr/` is the source of truth for how and why things work. Read the relevant ADR before changing behaviour, and follow the coherence rule in `docs/adr/README.md`.
-- HTTP API contract: `docs/design/api.md`. Keep it in sync with `src/shared/api.ts`, the server routes, `src/web/data/client.ts` and its in-memory mock `test/support/mockClient.ts`.
+- HTTP API contract (ADR 0018): the zod schemas in `src/shared/schemas/` and the domain routes in `src/server/http/routes/`; types in `src/shared/api.ts` derive from them. After changing either, run `npm run openapi` and keep `src/web/data/client.ts`, its in-memory mock `test/support/mockClient.ts` and the conventions in `docs/design/api.md` in step.
 - UI decisions: `docs/design/README.md`. yt-dlp findings behind the ADRs: `docs/research/`.
 
 ## Code
@@ -17,5 +17,6 @@
 - `npm run check`: Biome + tsc. `npm run format` applies Biome fixes.
 - `npm test`: the whole suite, no network, yt-dlp or ffmpeg needed.
 - `npm run dev:mock`: UI against the in-memory mock API, no server.
+- `npm run openapi`: regenerates `docs/design/openapi.json` from the routes; `npm test` fails while it is stale.
 - `npm run screenshots`: regenerates the README screenshots and animated demo (`demo.webp`) in `docs/screenshots/` from the mock UI, in the light and dark colour schemes (`*-dark.*`). Run it whenever a change alters what the Downloads, playlist, Library, linked-folder or player screenshots or the demo show (layout, styling, wording, mock seed data), look at the result, and include the new images in the same change.
 - The real server needs yt-dlp and ffmpeg, so it runs only in the container (`compose.dev.yaml`; see README "Development").

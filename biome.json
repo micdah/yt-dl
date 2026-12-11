@@ -1,7 +1,13 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!dist", "!docs/research/scratch", "!!.claude/worktrees"]
+    "includes": [
+      "**",
+      "!dist",
+      "!docs/research/scratch",
+      "!docs/design/openapi.json",
+      "!!.claude/worktrees"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

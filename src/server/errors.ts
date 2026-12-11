@@ -1,6 +1,6 @@
 import type { ErrorCode } from '../shared/api.ts'
 
-const STATUS: Record<ErrorCode, number> = {
+export const ERROR_STATUS = {
   invalid_request: 400,
   invalid_url: 400,
   invalid_name: 400,
@@ -9,9 +9,9 @@ const STATUS: Record<ErrorCode, number> = {
   probe_failed: 422,
   unsupported: 422,
   internal: 500,
-}
+} as const satisfies Record<ErrorCode, number>
 
-/** An error with a contract error code (docs/design/api.md); its message is shown to the user. */
+/** An error with a contract error code (ADR 0018); its message is shown to the user. */
 export class AppError extends Error {
   readonly code: ErrorCode
 
@@ -21,6 +21,6 @@ export class AppError extends Error {
   }
 
   get status(): number {
-    return STATUS[this.code]
+    return ERROR_STATUS[this.code]
   }
 }
