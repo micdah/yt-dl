@@ -6,7 +6,7 @@ Date: 2026-12-09. Tested on a dedicated test directory on the share (no other pa
 
 `//nas/media` is mounted via CIFS with `uid=<uid>,forceuid,gid=<gid>,forcegid,nounix,file_mode=0755,dir_mode=0755,mapposix`.
 
-- **Ownership and mode are forced by the mount.** Every file shows as `<uid>:<gid> 0755`, and `chmod`/`umask` have no effect. The process must still run as `<uid>` to _write_ (dir mode 0755 owned by `<uid>`), so `PUID/PGID` is still what makes the app work. umask only matters for non-CIFS volumes.
+- **Ownership and mode are forced by the mount.** Every file shows as `<uid>:<gid> 0755`, and `chmod`/`umask` have no effect. The process must still run as `<uid>` to _write_ (dir mode 0755 owned by `<uid>`), so running as the mount's uid (detected from `/downloads`, or set with `PUID`/`PGID`) is what makes the app work. umask only matters for non-CIFS volumes.
 - **Reserved characters** (`: ? * < > | "`) round-trip through this client thanks to `mapposix`. How they look to other clients of the server (e.g. Plex, Windows) depends on the server's mapping, which was not tested. → ADR 0007: the app's sanitiser replaces them with full-width look-alikes.
 
 ## Detecting changes

@@ -48,8 +48,6 @@ COPY docker/entrypoint.sh /entrypoint.sh
 ENV NODE_ENV=production \
     HOME=/config \
     XDG_CACHE_HOME=/config/cache \
-    PUID=1000 \
-    PGID=1000 \
     UMASK=002 \
     PORT=8080
 EXPOSE 8080

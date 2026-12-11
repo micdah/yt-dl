@@ -63,6 +63,32 @@ require_relative_asset_urls() {
   fi
 }
 
+# Without PUID/PGID, the app must run as the owner of /downloads (ADR 0004); /config shows who.
+require_detected_identity() {
+  local expected
+  local actual
+  expected="$(id -u):$(id -g)"
+  actual="$(docker exec "$CONTAINER" stat -c '%u:%g' /config/logs)"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "smoke: app runs as $actual, expected the owner of /downloads ($expected)" >&2
+    exit 1
+  fi
+}
+
+# With nothing mounted, /downloads is root's, and the entrypoint must refuse rather than run as root.
+require_root_folder_refused() {
+  local output
+  # The timeout turns a regression that starts the server into a failure instead of a hang.
+  if output="$(timeout 60 docker run --rm "$IMAGE" 2>&1)"; then
+    echo "smoke: started without a /downloads mount, expected a refusal" >&2
+    exit 1
+  fi
+  if [[ "$output" != *"belongs to root"* ]]; then
+    echo "smoke: unexpected refusal: $output" >&2
+    exit 1
+  fi
+}
+
 # Polls the job list until the download is done, failing on error or timeout.
 wait_for_download() {
   for _ in $(seq 1 120); do
@@ -106,17 +132,18 @@ main() {
   cd "$(dirname "$0")/../.."
 
   docker build --quiet --tag "$IMAGE" . >/dev/null
-  # Like a real deployment, /downloads is a mount the runtime user can write to.
+  require_root_folder_refused
+  # Like a real deployment, /downloads is a folder of the current user's; PUID/PGID are left
+  # for the entrypoint to detect from it.
   DOWNLOADS_DIR="$(mktemp -d)"
   docker run \
     --detach \
     --name "$CONTAINER" \
     --publish "${PORT}:8080" \
-    --env PUID="$(id -u)" \
-    --env PGID="$(id -g)" \
     --volume "${DOWNLOADS_DIR}:/downloads" \
     "$IMAGE" >/dev/null
   wait_for_server
+  require_detected_identity
   require_relative_asset_urls
 
   if [[ "$SKIP_DOWNLOAD" == true ]]; then

@@ -11,8 +11,6 @@ services:
     environment:
       # Turns on debug logging (ADR 0019); the image itself is built for production.
       NODE_ENV: development
-      PUID: "${PUID:-1000}"
-      PGID: "${PGID:-1000}"
     volumes:
       - ./src:/app/src:ro
       - ./.dev/downloads:/downloads
