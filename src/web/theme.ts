@@ -36,6 +36,8 @@ export const cssVariablesResolver: CSSVariablesResolver = (t: MantineTheme) => (
     '--app-color-job-failed': t.colors.red[3],
     '--app-color-job-skipped': t.colors.teal[3],
     '--app-color-job-interrupted': t.colors.orange[3],
+    '--app-color-log-warn-bg': 'rgb(253 126 20 / 0.07)',
+    '--app-color-log-error-bg': 'rgb(250 82 82 / 0.07)',
   },
   dark: {
     '--app-color-page': t.colors.dark[8],
@@ -60,6 +62,8 @@ export const cssVariablesResolver: CSSVariablesResolver = (t: MantineTheme) => (
     '--app-color-job-failed': t.colors.red[9],
     '--app-color-job-skipped': t.colors.teal[9],
     '--app-color-job-interrupted': t.colors.orange[9],
+    '--app-color-log-warn-bg': 'rgb(253 126 20 / 0.1)',
+    '--app-color-log-error-bg': 'rgb(250 82 82 / 0.1)',
     // Mantine's dark grey light variant is darker than the surface; chips and badges read as holes.
     '--mantine-color-gray-light': t.colors.dark[5],
     '--mantine-color-gray-light-hover': t.colors.dark[4],

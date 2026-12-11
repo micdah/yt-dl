@@ -50,6 +50,7 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
           }
         }
         if (info.kind === 'video') {
+          c.set('logResult', `video "${info.title}"`)
           return c.json(
             {
               kind: 'video' as const,
@@ -63,6 +64,7 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
             200,
           )
         }
+        c.set('logResult', `playlist "${info.title}" with ${info.entries.length} videos`)
         return c.json(
           {
             kind: 'playlist' as const,

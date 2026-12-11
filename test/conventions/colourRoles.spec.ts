@@ -40,14 +40,13 @@ const ALLOWED: Record<string, Exception[]> = {
     { colour: 'rgb(', count: 16, reason: 'scrims, badges and checkbox on a thumbnail' },
   ],
   'src/web/library/Tile.tsx': [{ colour: 'rgb(', count: 1, reason: 'menu button on a thumbnail' }],
+  'src/web/components/ResizeHandle.module.css': [
+    { colour: '--mantine-color-blue-6', count: 1, reason: 'resize bar on hover' },
+    { colour: '--mantine-color-blue-8', count: 1, reason: 'resize bar while dragging' },
+  ],
   'src/web/library/LibraryPage.module.css': [
     { colour: '--mantine-color-dark-6', count: 1, reason: 'drag image thumbnail backdrop' },
-    { colour: '--mantine-color-blue-6', count: 1, reason: 'folder column resize bar on hover' },
-    {
-      colour: '--mantine-color-blue-8',
-      count: 2,
-      reason: 'drag image badge, resize bar while dragging',
-    },
+    { colour: '--mantine-color-blue-8', count: 1, reason: 'drag image badge' },
     { colour: '#fff', count: 3, reason: 'drag image borders and count' },
     { colour: 'rgb(', count: 1, reason: 'drag image shadow' },
   ],

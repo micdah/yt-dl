@@ -25,6 +25,7 @@ import type {
   YtdlpStatus,
 } from '../../src/shared/schemas/index.ts'
 import { type ApiClient, ApiError } from '../../src/web/data/client.ts'
+import { MockLog } from './mockLog.ts'
 
 export interface MockOptions {
   latencyMs?: number
@@ -285,10 +286,23 @@ function videoIdOfFile(name: string): string | null {
 
 interface SimJob extends Job {
   stateSince: number
+  progressLoggedAt?: number
+}
+
+/** The job manager's log entry for entering a state (ADR 0019). */
+const STATE_LOG: Partial<Record<Job['state'], [level: 'info' | 'warn', text: string]>> = {
+  probing: ['info', 'Started job'],
+  downloading: ['info', 'Downloading job'],
+  processing: ['info', 'Downloaded job, post-processing'],
+  done: ['info', 'Finished job'],
+  skipped: ['info', 'Skipped job, already in the library:'],
+  cancelling: ['info', 'Cancelling job'],
+  failed: ['warn', 'Job failed:'],
 }
 
 export function createMockClient(options: MockOptions = {}): ApiClient {
   const now = Date.now
+  const log = new MockLog(now)
   const latencyMs = options.latencyMs ?? 0
   const probeDelayMs = options.probeDelayMs ?? 0
   const maxConcurrent = options.maxConcurrent ?? 3
@@ -392,6 +406,14 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     job.state = state
     job.stateSince = at
     job.updatedAt = iso(at)
+    const entry = STATE_LOG[state]
+    if (entry) {
+      const [level, text] = entry
+      const detail = state === 'failed' ? job.error : (job.name ?? job.url)
+      log.add(level, 'jobs', `${text} ${job.id}: ${detail}`, {
+        fields: { job: job.id, url: job.url },
+      })
+    }
   }
 
   function finalise(job: SimJob, at: number) {
@@ -464,6 +486,12 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
           return advance(job, at)
         }
         const fraction = elapsed / DOWNLOAD_MS
+        if (at - (job.progressLoggedAt ?? 0) >= 2_000) {
+          job.progressLoggedAt = at
+          log.add('debug', 'jobs', `Job ${job.id}: ${(fraction * 100).toFixed(1)}%`, {
+            fields: { job: job.id, percent: fraction * 100 },
+          })
+        }
         const partIndex = fraction < 0.8 ? 1 : 2
         job.progress = {
           percent: fraction * 100,
@@ -612,6 +640,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
   }
 
   if (options.seed) {
+    log.seed()
     const start = now()
     const day = 86_400_000
     for (const [id, daysAgo] of [
@@ -717,8 +746,8 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     setState(running, 'probing', start - 6_000)
     createJob('https://www.youtube.com/watch?v=mN0zPOpADL4', null, start, PLAYLIST_TITLE)
     const failed = createJob('https://www.youtube.com/watch?v=gone0000000', null, start)
-    failed.state = 'failed'
     failed.error = 'ERROR: [youtube] gone0000000: Video unavailable'
+    setState(failed, 'failed', start)
     const interrupted = createJob('https://www.youtube.com/watch?v=Y-rmzh0PI3c', null, start)
     Object.assign(interrupted, {
       state: 'interrupted',
@@ -728,7 +757,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
     })
   }
 
-  return {
+  const client: ApiClient = {
     listJobs: () =>
       delay((): JobsResponse => {
         tick()
@@ -966,7 +995,45 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         ytdlp.updateAvailable = false
         return structuredClone(ytdlp)
       }, 1_500),
+    logs: (query) => delay(() => log.read(query)),
   }
+  return withRequestLog(client, log)
+}
+
+const encode = encodeURIComponent
+/** Each method's route, for the mock log's request entries; `logs` and `fileUrl` aren't logged. */
+const ROUTES: { [K in keyof ApiClient]?: (...args: Parameters<ApiClient[K]>) => string } = {
+  listJobs: () => 'GET /api/jobs',
+  createJob: () => 'POST /api/jobs',
+  createJobs: () => 'POST /api/jobs/batch',
+  cancelJob: (id) => `POST /api/jobs/${id}/cancel`,
+  retryJob: (id) => `POST /api/jobs/${id}/retry`,
+  dismissJob: (id) => `DELETE /api/jobs/${id}`,
+  probe: () => 'POST /api/probe',
+  listLibrary: () => 'GET /api/library',
+  renameFile: (file) => `PATCH /api/library/${encode(file.name)}`,
+  moveFile: (file) => `POST /api/library/${encode(file.name)}/move`,
+  deleteFile: (file) => `DELETE /api/library/${encode(file.name)}`,
+  listFolders: () => 'GET /api/folders',
+  createFolder: () => 'POST /api/folders',
+  renameFolder: (folder) => `PATCH /api/folders/${encode(folder)}`,
+  deleteFolder: (folder) => `DELETE /api/folders/${encode(folder)}`,
+  checkFolder: (folder) => `POST /api/folders/${encode(folder)}/check`,
+  ytdlpStatus: () => 'GET /api/ytdlp',
+  updateYtdlp: () => 'POST /api/ytdlp/update',
+}
+
+function withRequestLog(client: ApiClient, log: MockLog): ApiClient {
+  const logged = { ...client } as Record<string, unknown>
+  for (const [name, route] of Object.entries(ROUTES)) {
+    const original = client[name as keyof ApiClient] as (...args: unknown[]) => Promise<unknown>
+    const path = route as (...args: unknown[]) => string
+    logged[name] = (...args: unknown[]) => {
+      const [method = 'GET', url = ''] = path(...args).split(' ')
+      return log.request(method, url, () => original(...args), name === 'listJobs')
+    }
+  }
+  return logged as unknown as ApiClient
 }
 
 export const defaultClient = createMockClient({ seed: true, latencyMs: 120, probeDelayMs: 700 })

@@ -12,7 +12,7 @@ This page covers what doesn't belong to a single endpoint.
 ## Conventions
 
 - Request and response bodies are JSON unless noted. **Request** bodies are capped at 16 KiB: they only ever carry a URL, a name or a folder (ADR 0011). The exception is `POST /api/jobs/batch`, capped at 512 KiB. Responses are not capped.
-- JSON responses are gzip-compressed when the client accepts it. The library listing is about 1 kB per file before compression (most of it media details, which compress well), so even tens of thousands of files fit in one response; there is no pagination.
+- JSON responses are gzip-compressed when the client accepts it. The library listing is about 1 kB per file before compression (most of it media details, which compress well), so even tens of thousands of files fit in one response; it is not paginated. The one paginated endpoint is the server log (`GET /api/logs`, ADR 0019): it pages with opaque cursors, `before` for older entries and `after` for new ones.
 - Timestamps are ISO 8601 strings in UTC. Sizes are bytes, durations are seconds.
 - Errors use a non-2xx status and `{ "error": { "code": ErrorCode, "message": string } }`. `message` is human-readable and shown as is.
 

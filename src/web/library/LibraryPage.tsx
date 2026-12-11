@@ -39,6 +39,7 @@ import {
 import { folderLabel, splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
 import type { CheckFolderResponse, LibraryFile, LibraryFolder } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
+import { ResizeHandle } from '../components/ResizeHandle.tsx'
 import {
   type BulkFailure,
   type BulkResult,
@@ -68,7 +69,6 @@ import {
   NewFolderModal,
   RenameFolderModal,
 } from './FolderModals.tsx'
-import { FolderResizeHandle } from './FolderResizeHandle.tsx'
 import { FolderSidebar } from './FolderSidebar.tsx'
 import classes from './LibraryPage.module.css'
 import { SelectionBar } from './SelectionBar.tsx'
@@ -606,7 +606,9 @@ export function LibraryPage(): JSX.Element {
           >
             {sidebar(false)}
           </Paper>
-          <FolderResizeHandle
+          <ResizeHandle
+            label="Resize folders"
+            edge="right"
             width={width}
             min={FOLDERS_MIN_WIDTH}
             max={FOLDERS_MAX_WIDTH}

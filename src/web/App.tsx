@@ -1,12 +1,14 @@
 import { ActionIcon, AppShell, Badge, Button, Group, Tabs, Text, Tooltip } from '@mantine/core'
 import { IconBrandGithub, IconDownload } from '@tabler/icons-react'
-import type { JSX } from 'react'
+import { type JSX, useState } from 'react'
 import classes from './App.module.css'
 import { ThemeMenu } from './components/ThemeMenu.tsx'
 import { ApiError } from './data/client.ts'
 import { useJobs, useLibrarySync, useUpdateYtdlp, useYtdlpStatus } from './data/queries.ts'
 import { DownloadsPage } from './downloads/DownloadsPage.tsx'
 import { LibraryPage } from './library/LibraryPage.tsx'
+import { LogsButton } from './logs/LogsButton.tsx'
+import { LogsDrawer } from './logs/LogsDrawer.tsx'
 import { type Route, useRoute } from './useRoute.ts'
 
 export function App(): JSX.Element {
@@ -14,6 +16,10 @@ export function App(): JSX.Element {
   const { data } = useJobs()
   useLibrarySync()
   const jobCount = data?.jobs.length ?? 0
+  const [logsOpen, setLogsOpen] = useState(false)
+  const logsButton = (
+    <LogsButton opened={logsOpen} onToggle={(): void => setLogsOpen((open) => !open)} />
+  )
 
   return (
     <AppShell header={{ height: { base: 96, sm: 60 } }} padding="md" bg="var(--app-color-page)">
@@ -35,6 +41,7 @@ export function App(): JSX.Element {
               <Group gap="xs" ml="auto" className={classes.mobileVersion}>
                 <YtdlpVersion className={classes.mobileVersionText} />
                 <YtdlpUpdateButton compact />
+                {logsButton}
                 <ThemeMenu />
                 <SourceLink />
               </Group>
@@ -57,6 +64,7 @@ export function App(): JSX.Element {
             <div className={classes.tools}>
               <YtdlpVersion />
               <YtdlpUpdateButton />
+              {logsButton}
               <ThemeMenu />
               <SourceLink />
             </div>
@@ -64,6 +72,7 @@ export function App(): JSX.Element {
         </Tabs>
       </AppShell.Header>
       <AppShell.Main>{route === 'library' ? <LibraryPage /> : <DownloadsPage />}</AppShell.Main>
+      <LogsDrawer opened={logsOpen} onClose={() => setLogsOpen(false)} />
     </AppShell>
   )
 }

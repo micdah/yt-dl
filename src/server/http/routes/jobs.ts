@@ -59,7 +59,11 @@ export function jobRoutes({ jobs, library }: Pick<AppDependencies, 'jobs' | 'lib
           ...errorResponses('invalid_request', 'invalid_url', 'invalid_name'),
         },
       }),
-      (c) => c.json({ jobs: jobs.createMany(c.req.valid('json')) }, 201),
+      (c) => {
+        const created = jobs.createMany(c.req.valid('json'))
+        c.set('logResult', `${created.length} queued`)
+        return c.json({ jobs: created }, 201)
+      },
     )
     .openapi(
       createRoute({

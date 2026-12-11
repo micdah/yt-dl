@@ -1059,6 +1059,105 @@
           "updating",
           "lastUpdate"
         ]
+      },
+      "LogsResponse": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "description": "Oldest first."
+          },
+          "older": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the page before these; null once the oldest kept entry is shown."
+          },
+          "newer": {
+            "type": "string",
+            "description": "Cursor to poll with (`after`)."
+          },
+          "debug": {
+            "type": "boolean",
+            "description": "Debug entries are being written."
+          }
+        },
+        "required": [
+          "entries",
+          "older",
+          "newer",
+          "debug"
+        ]
+      },
+      "LogEntry": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "description": "Opaque; orders entries across restarts."
+          },
+          "time": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string",
+            "description": "The part of the server: server, http, jobs, ytdlp, library or db."
+          },
+          "req": {
+            "type": "number",
+            "description": "Request number; shared by an API call's start and end entries."
+          },
+          "err": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "stack": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "message"
+            ]
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Any other context the entry carries, such as `job`, `url` or `stderr`."
+          }
+        },
+        "required": [
+          "cursor",
+          "time",
+          "level",
+          "msg",
+          "fields"
+        ]
+      },
+      "LogLevel": {
+        "type": "string",
+        "enum": [
+          "debug",
+          "info",
+          "warn",
+          "error"
+        ],
+        "description": "Debug entries are only written in development."
       }
     },
     "parameters": {}
@@ -2066,6 +2165,90 @@
           },
           "409": {
             "description": "`conflict`: State doesn't allow the action, or the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logs": {
+      "get": {
+        "tags": [
+          "Logs"
+        ],
+        "summary": "Read the server log",
+        "description": "Without a cursor, the newest page. `before` pages back through the rotated files in /config/logs; `after` returns what was written since, for polling. Polled every 2 s while the viewer is open.",
+        "parameters": [
+          {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/LogLevel"
+                },
+                {
+                  "description": "Only entries at this level or above."
+                }
+              ]
+            },
+            "required": false,
+            "description": "Only entries at this level or above.",
+            "name": "minLevel",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$",
+              "description": "A `newer` cursor: entries written since (polling)."
+            },
+            "required": false,
+            "description": "A `newer` cursor: entries written since (polling).",
+            "name": "after",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$",
+              "description": "An `older` cursor: the page before it (Load older)."
+            },
+            "required": false,
+            "description": "An `older` cursor: the page before it (Load older).",
+            "name": "before",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200,
+              "description": "Entries per page."
+            },
+            "required": false,
+            "description": "Entries per page.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: Body or parameter missing or malformed",
             "content": {
               "application/json": {
                 "schema": {

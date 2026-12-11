@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type PrepareOptions, type StatementSync } from 'node:sqlite'
+import type { Logger } from './logging/logger.ts'
 
 // Append only: each entry migrates from user_version N to N + 1.
 const MIGRATIONS = [
@@ -33,8 +34,76 @@ const MIGRATIONS = [
   `,
 ]
 
-export function openDatabase(path: string): DatabaseSync {
-  const db = new DatabaseSync(path)
+/** The statement methods that run SQL. */
+const RUNS: ReadonlySet<string | symbol> = new Set(['run', 'get', 'all', 'iterate'])
+
+/**
+ * Logs every statement once, with its SQL and values filled in (ADR 0019): at debug level with its
+ * duration when it succeeds, or as a warning with the error when it fails, which is then rethrown
+ * unchanged for the caller to log what it was doing. node:sqlite reports no failures, so the
+ * database and its statements are wrapped.
+ */
+function logStatements(db: DatabaseSync, log: Logger): DatabaseSync {
+  /** Runs one statement; `sql` is read afterwards, so a statement's bound values are filled in. */
+  const logged = <T>(sql: () => string, run: () => T): T => {
+    const started = performance.now()
+    let result: T
+    try {
+      result = run()
+    } catch (error) {
+      log.warn({ err: error, sql: sql() }, `SQL statement failed: ${(error as Error).message}`)
+      throw error
+    }
+    // Filling in the values costs, so only when debug entries are written.
+    if (log.isLevelEnabled('debug')) {
+      log.debug({ durationMs: Math.round((performance.now() - started) * 1_000) / 1_000 }, sql())
+    }
+    return result
+  }
+  // Native methods and getters need the real object as `this`.
+  const call = <T extends object>(target: T, key: string | symbol): unknown => {
+    const value = Reflect.get(target, key, target)
+    return typeof value === 'function' ? value.bind(target) : value
+  }
+  const statement = (prepared: StatementSync): StatementSync =>
+    new Proxy(prepared, {
+      get: (target: StatementSync, key: string | symbol): unknown => {
+        if (!RUNS.has(key)) return call(target, key)
+        const run = call(target, key) as (...args: unknown[]) => unknown
+        return (...args: unknown[]): unknown =>
+          logged(
+            (): string => target.expandedSQL,
+            (): unknown => run(...args),
+          )
+      },
+    })
+  return new Proxy(db, {
+    get: (target: DatabaseSync, key: string | symbol): unknown => {
+      if (key === 'prepare') {
+        // Preparing runs nothing, so only a failure is logged here.
+        return (sql: string, options?: PrepareOptions): StatementSync => {
+          try {
+            return statement(target.prepare(sql, options))
+          } catch (error) {
+            log.warn({ err: error, sql }, `SQL statement failed: ${(error as Error).message}`)
+            throw error
+          }
+        }
+      }
+      if (key === 'exec') {
+        return (sql: string): void =>
+          logged(
+            (): string => sql,
+            (): void => target.exec(sql),
+          )
+      }
+      return call(target, key)
+    },
+  })
+}
+
+export function openDatabase(path: string, log: Logger): DatabaseSync {
+  const db = logStatements(new DatabaseSync(path), log)
   db.exec('PRAGMA journal_mode = WAL')
   const { user_version: version } = db.prepare('PRAGMA user_version').get() as {
     user_version: number

@@ -5,9 +5,16 @@ import { openDatabase } from '../../src/server/db.ts'
 import { createApp } from '../../src/server/http/app.ts'
 import { JobManager } from '../../src/server/jobs/manager.ts'
 import { Library } from '../../src/server/library/library.ts'
+import { type LogLine, parseLine } from '../../src/server/logging/files.ts'
+import { createLogger, type ServerLogger, silentLogger } from '../../src/server/logging/logger.ts'
 import { YtdlpBinary } from '../../src/server/ytdlp/binary.ts'
 import { createYtdlp } from '../../src/server/ytdlp/client.ts'
-import type { Job, JobsResponse, LibraryResponse } from '../../src/shared/schemas/index.ts'
+import type {
+  Job,
+  JobsResponse,
+  LibraryResponse,
+  LogsResponse,
+} from '../../src/shared/schemas/index.ts'
 import { createFakeMedia } from '../support/fakeMedia.ts'
 import { FAKE_YTDLP } from '../support/fakeYtdlp.ts'
 import { withResponseChecks } from '../support/schemas.ts'
@@ -20,20 +27,23 @@ let dependencies: () => Parameters<typeof createApp>[0]
 
 beforeEach(async () => {
   dirs = await createTempDirs()
-  const db = openDatabase(':memory:')
+  const db = openDatabase(':memory:', silentLogger)
   const ytdlp = createYtdlp({
+    log: silentLogger,
     binary: FAKE_YTDLP,
     cookiesFile: join(dirs.config, 'cookies.txt'),
     tmpDir: join(dirs.config, 'tmp'),
     killGraceMs: 500,
   })
   const library = new Library({
+    log: silentLogger,
     downloadsDir: dirs.downloads,
     thumbsDir: dirs.thumbs,
     db,
     media: createFakeMedia(),
   })
   jobs = new JobManager({
+    log: silentLogger,
     db,
     ytdlp,
     library,
@@ -43,13 +53,14 @@ beforeEach(async () => {
   })
   await jobs.start(Promise.resolve())
   const ytdlpBinary = new YtdlpBinary({
+    log: silentLogger,
     bundled: FAKE_YTDLP,
     working: FAKE_YTDLP,
     db,
     fetchLatestVersion: async () => '2027.01.15',
   })
   await ytdlpBinary.install()
-  dependencies = () => ({ jobs, library, ytdlp, ytdlpBinary })
+  dependencies = () => ({ jobs, library, ytdlp, ytdlpBinary, log: silentLogger })
   app = withResponseChecks(createApp(dependencies()))
 })
 afterEach(async () => {
@@ -603,5 +614,116 @@ describe('folders over HTTP', () => {
     expect(
       (await request(`/api/folders/${encodeURIComponent('..')}`, 'PATCH', { name: 'x' })).status,
     ).toBe(404)
+  })
+})
+
+describe('server log over HTTP', () => {
+  let server: ServerLogger
+
+  const withLogging = () =>
+    createApp({
+      ...dependencies(),
+      log: server.logger.child({ area: 'http' }),
+      logs: {
+        source: { dir: dirs.logs, recent: server.recent, newestSeq: server.newestSeq },
+        debug: true,
+      },
+    })
+
+  beforeEach(() => {
+    server = createLogger({ dir: dirs.logs, level: 'debug', stdout: false })
+    app = withResponseChecks(withLogging())
+  })
+  afterEach(() => server.close())
+
+  const httpLines = (): LogLine[] =>
+    server.recent
+      .lines()
+      .map((text) => parseLine(text.trim()))
+      .filter((line): line is LogLine => line?.area === 'http')
+
+  it("logs a call's start and end with the same request number and its result", async () => {
+    await app.request('/api/probe', json({ url: 'https://youtu.be/abc123' }))
+    const [start, end] = httpLines()
+    expect(start).toMatchObject({ level: 30, msg: 'POST /api/probe' })
+    expect(end).toMatchObject({ level: 30, req: start?.req })
+    expect(end?.msg).toMatch(/^POST \/api\/probe -> 200 in \d+ ms: video "Title of abc123"$/)
+  })
+
+  it('logs polled routes at debug level', async () => {
+    await app.request('/api/jobs')
+    expect(httpLines().map((line) => [line.level, line.msg.split(' -> ')[0]])).toEqual([
+      [20, 'GET /api/jobs'],
+      [20, 'GET /api/jobs'],
+    ])
+  })
+
+  it('logs a refused call as a warning with its error code', async () => {
+    await app.request('/api/jobs/missing', { method: 'DELETE' })
+    const end = httpLines().at(-1)
+    expect(end).toMatchObject({ level: 40, code: 'not_found' })
+    expect(end?.msg).toMatch(/^DELETE \/api\/jobs\/missing -> 404 in \d+ ms: Download not found\.$/)
+  })
+
+  it('logs malformed JSON as a warning', async () => {
+    await app.request('/api/jobs', {
+      method: 'POST',
+      body: 'nope',
+      headers: { 'content-type': 'application/json' },
+    })
+    expect(httpLines().at(-1)).toMatchObject({ level: 40 })
+    expect(httpLines().at(-1)?.msg).toMatch(/^POST \/api\/jobs -> 400 /)
+  })
+
+  it('logs an unexpected error once, as an error with its stack', async () => {
+    vi.spyOn(jobs, 'create').mockImplementation(() => {
+      throw new Error('boom')
+    })
+    // 500 is not part of the documented contract, so this skips the response checks.
+    const response = await withLogging().request('/api/jobs', json({ url: 'https://youtu.be/a' }))
+    expect(response.status).toBe(500)
+    const errors = httpLines().filter((line) => line.level === 50)
+    expect(errors).toHaveLength(1)
+    expect(errors[0]?.msg).toMatch(/^POST \/api\/jobs -> 500 in \d+ ms: boom$/)
+    expect(errors[0]?.err).toMatchObject({ stack: expect.stringContaining('Error: boom') })
+  })
+
+  it('pages back through the log and polls for new entries', async () => {
+    for (const id of ['a', 'b', 'c']) {
+      await app.request(`/api/jobs/${id}`, { method: 'DELETE' })
+    }
+    const read = async (query: string) =>
+      (await (await app.request(`/api/logs?${query}`)).json()) as LogsResponse
+
+    const latest = await read('minLevel=warn&limit=2')
+    expect(latest.entries.map((entry) => entry.msg.split(' -> ')[0])).toEqual([
+      'DELETE /api/jobs/b',
+      'DELETE /api/jobs/c',
+    ])
+    expect(latest.entries[0]).toMatchObject({
+      level: 'warn',
+      area: 'http',
+      fields: { code: 'not_found' },
+    })
+    expect(latest.debug).toBe(true)
+    expect(latest.older).not.toBeNull()
+
+    const older = await read(`minLevel=warn&limit=2&before=${latest.older}`)
+    expect(older.entries.map((entry) => entry.msg.split(' -> ')[0])).toEqual(['DELETE /api/jobs/a'])
+    expect(older.older).toBeNull()
+
+    const quiet = await read(`minLevel=warn&after=${latest.newer}`)
+    expect(quiet.entries).toEqual([])
+    await app.request('/api/jobs/d', { method: 'DELETE' })
+    const polled = await read(`minLevel=warn&after=${quiet.newer}`)
+    expect(polled.entries.map((entry) => entry.msg.split(' -> ')[0])).toEqual([
+      'DELETE /api/jobs/d',
+    ])
+  })
+
+  it('rejects invalid queries', async () => {
+    for (const query of ['after=1&before=2', 'minLevel=loud', 'limit=0', 'limit=501', 'after=x']) {
+      expect((await app.request(`/api/logs?${query}`)).status, query).toBe(400)
+    }
   })
 })

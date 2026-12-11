@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { z } from 'zod'
 import type { AudioDetails, MediaDetails, VideoDetails } from '../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../shared/url.ts'
+import type { Logger } from '../logging/logger.ts'
 import { runToCompletion } from '../process.ts'
 
 export interface MediaInfo {
@@ -65,9 +66,11 @@ const FfprobeOutput = z
 /** ffprobe's `-print_format json` output, as far as it is read here. */
 export type FfprobeOutput = z.input<typeof FfprobeOutput>
 
-export function createFfmpegMediaTool(): MediaTool {
+/** ffprobe and ffmpeg; failures are logged here, where their stderr is known (ADR 0019). */
+export function createFfmpegMediaTool(log: Logger): MediaTool {
   return {
     async probe(file: string): Promise<MediaInfo> {
+      log.debug({ file }, `Running ffprobe on ${file}`)
       const run = await runToCompletion(
         'ffprobe',
         [
@@ -83,8 +86,19 @@ export function createFfmpegMediaTool(): MediaTool {
         ],
         { timeoutMs: 30_000 },
       )
-      if (run.code !== 0) throw new Error(`ffprobe failed: ${run.stderr}`)
-      return parseFfprobe(JSON.parse(run.stdout))
+      if (run.code !== 0) {
+        log.warn(
+          { file, code: run.code, stderr: run.stderr.trim() || undefined },
+          `Couldn't read media details of ${file}`,
+        )
+        throw new Error(`ffprobe failed: ${run.stderr}`)
+      }
+      try {
+        return parseFfprobe(JSON.parse(run.stdout))
+      } catch (error) {
+        log.warn({ file, err: error }, `Couldn't read ffprobe's answer for ${file}`)
+        throw error
+      }
     },
 
     async thumbnail(file: string, out: string, info: MediaInfo): Promise<boolean> {
@@ -98,10 +112,17 @@ export function createFfmpegMediaTool(): MediaTool {
       } else {
         return false
       }
+      log.debug({ file }, `Running ffmpeg for a thumbnail of ${file}`)
       const run = await runToCompletion('ffmpeg', ['-v', 'error', '-y', ...args], {
         timeoutMs: 60_000,
       })
-      if (run.code !== 0) return false
+      if (run.code !== 0) {
+        log.warn(
+          { file, code: run.code, stderr: run.stderr.trim() || undefined },
+          `Couldn't make a thumbnail of ${file}`,
+        )
+        return false
+      }
       return ((await stat(out).catch(() => null))?.size ?? 0) > 0
     },
   }

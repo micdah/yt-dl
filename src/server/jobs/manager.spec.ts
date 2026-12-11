@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import pino from 'pino'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeMedia } from '../../../test/support/fakeMedia.ts'
 import { FAKE_YTDLP } from '../../../test/support/fakeYtdlp.ts'
@@ -9,6 +10,7 @@ import { MAX_BATCH_JOBS } from '../../shared/constants.ts'
 import type { Job, JobState } from '../../shared/schemas/index.ts'
 import { openDatabase } from '../db.ts'
 import { Library } from '../library/library.ts'
+import { silentLogger } from '../logging/logger.ts'
 import { createYtdlp } from '../ytdlp/client.ts'
 import type { EntryInfo } from '../ytdlp/probe.ts'
 import { JobManager } from './manager.ts'
@@ -22,18 +24,21 @@ const SLOW = 'https://www.youtube.com/watch?v=slow1'
 
 function createManager(maxConcurrent = 3) {
   const library = new Library({
+    log: silentLogger,
     downloadsDir: dirs.downloads,
     thumbsDir: dirs.thumbs,
     db,
     media: createFakeMedia(),
   })
   const ytdlp = createYtdlp({
+    log: silentLogger,
     binary: FAKE_YTDLP,
     cookiesFile: join(dirs.config, 'cookies.txt'),
     tmpDir: join(dirs.config, 'tmp'),
     killGraceMs: 500,
   })
   return new JobManager({
+    log: silentLogger,
     db,
     ytdlp,
     library,
@@ -50,7 +55,7 @@ const waitForState = (id: string, state: JobState | 'removed') =>
 
 beforeEach(async () => {
   dirs = await createTempDirs()
-  db = openDatabase(':memory:')
+  db = openDatabase(':memory:', silentLogger)
   manager = createManager()
 })
 afterEach(async () => {
@@ -446,8 +451,10 @@ describe('JobManager edge cases', () => {
   it('refuses to cancel while the finished file is being moved into place', async () => {
     let release!: (name: string) => void
     manager = new JobManager({
+      log: silentLogger,
       db,
       ytdlp: createYtdlp({
+        log: silentLogger,
         binary: FAKE_YTDLP,
         cookiesFile: join(dirs.config, 'cookies.txt'),
         tmpDir: join(dirs.config, 'tmp'),
@@ -566,6 +573,7 @@ describe('JobManager playlist-linked folders', () => {
       }),
     )
     manager = new JobManager({
+      log: silentLogger,
       db,
       ytdlp: {
         probe: async (url) => ({
@@ -583,6 +591,7 @@ describe('JobManager playlist-linked folders', () => {
         },
       },
       library: new Library({
+        log: silentLogger,
         downloadsDir: dirs.downloads,
         thumbsDir: dirs.thumbs,
         db,
@@ -594,5 +603,78 @@ describe('JobManager playlist-linked folders', () => {
     const result = await manager.checkPlaylistFolder(LINKED)
     expect(result.queued).toHaveLength(MAX_BATCH_JOBS)
     expect(result.remaining).toBe(5)
+  })
+})
+
+describe('JobManager logging', () => {
+  /** A logger that keeps its lines, parsed. */
+  function captured() {
+    const lines: { level: number; msg: string; err?: { stack: string } }[] = []
+    const log = pino(
+      { level: 'debug', base: null },
+      { write: (line) => lines.push(JSON.parse(line)) },
+    )
+    return { log, lines, failures: () => lines.filter((line) => / failed: /.test(line.msg)) }
+  }
+
+  const managerWith = (
+    log: pino.Logger,
+    library?: ConstructorParameters<typeof JobManager>[0]['library'],
+  ) =>
+    new JobManager({
+      db,
+      ytdlp: createYtdlp({
+        log: silentLogger,
+        binary: FAKE_YTDLP,
+        cookiesFile: join(dirs.config, 'cookies.txt'),
+        tmpDir: join(dirs.config, 'tmp'),
+      }),
+      library:
+        library ??
+        new Library({
+          log: silentLogger,
+          downloadsDir: dirs.downloads,
+          thumbsDir: dirs.thumbs,
+          db,
+          media: createFakeMedia(),
+        }),
+      incompleteDir: dirs.incomplete,
+      maxConcurrent: 1,
+      log,
+    })
+
+  it('logs failures outside its control as warnings, without a stack', async () => {
+    const { log, failures } = captured()
+    manager = managerWith(log)
+    await manager.start(Promise.resolve())
+    const probe = manager.create({ url: 'https://www.youtube.com/watch?v=probefail' })
+    const download = manager.create({ url: 'https://www.youtube.com/watch?v=dlfail' })
+    await waitForState(probe.id, 'failed')
+    await waitForState(download.id, 'failed')
+
+    expect(failures().map(({ level, err }) => [level, err])).toEqual([
+      [40, undefined],
+      [40, undefined],
+    ])
+    expect(failures()[1]?.msg).toMatch(/failed: ERROR: \[fake\] dlfail: HTTP Error 403/)
+  })
+
+  it('logs its own faults as errors, with the stack', async () => {
+    const { log, failures } = captured()
+    manager = managerWith(log, {
+      finalise: async () => {
+        throw new Error('EACCES: permission denied')
+      },
+      existingByVideoId: async () => new Map(),
+      folders: async () => [],
+    })
+    await manager.start(Promise.resolve())
+    const { id } = manager.create({ url: VIDEO })
+    await waitForState(id, 'failed')
+
+    const [failure] = failures()
+    expect(failure?.level).toBe(50)
+    expect(failure?.msg).toMatch(/Couldn't move the finished file: EACCES/)
+    expect(failure?.err?.stack).toContain('Error: EACCES: permission denied')
   })
 })

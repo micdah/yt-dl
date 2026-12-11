@@ -1,0 +1,65 @@
+.handle {
+  position: absolute;
+  margin: 0;
+  border: 0;
+  top: 0;
+  width: 10px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.handle[data-edge="right"] {
+  right: -9px;
+}
+
+.handle[data-edge="left"] {
+  left: -6px;
+}
+
+.handle::after {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  left: 3px;
+  width: 3px;
+  border-radius: 2px;
+  transition: background-color 0.12s ease 0.15s;
+}
+
+.handle:hover::after {
+  background: var(--mantine-color-blue-6);
+}
+
+.handle[data-active]::after {
+  background: var(--mantine-color-blue-8);
+  transition: none;
+}
+
+.handle[data-cursor="e"] {
+  cursor: e-resize;
+}
+
+.handle[data-cursor="w"] {
+  cursor: w-resize;
+}
+
+/* While resizing, the pointer can leave the handle: keep its cursor and select nothing. */
+:global(html[data-resizing]),
+:global(html[data-resizing]) * {
+  cursor: col-resize;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:global(html[data-resizing="e"]),
+:global(html[data-resizing="e"]) * {
+  cursor: e-resize;
+}
+
+:global(html[data-resizing="w"]),
+:global(html[data-resizing="w"]) * {
+  cursor: w-resize;
+}

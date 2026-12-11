@@ -14,6 +14,8 @@ import type {
   LibraryFile,
   LibraryFolder,
   LibraryResponse,
+  LogsQuery,
+  LogsResponse,
   ProbeResponse,
   YtdlpStatus,
 } from '../../shared/schemas/index.ts'
@@ -38,6 +40,7 @@ export interface ApiClient {
   checkFolder(folder: string): Promise<CheckFolderResponse>
   ytdlpStatus(): Promise<YtdlpStatus>
   updateYtdlp(): Promise<YtdlpStatus>
+  logs(query: LogsQuery): Promise<LogsResponse>
 }
 
 export class ApiError extends Error {
@@ -133,5 +136,6 @@ export function createHttpClient(baseUrl = 'api'): ApiClient {
     checkFolder: (name: string) => unwrap(api.folders[':folder'].check.$post(folder(name))),
     ytdlpStatus: () => unwrap(api.ytdlp.$get()),
     updateYtdlp: () => unwrap(api.ytdlp.update.$post()),
+    logs: (query: LogsQuery) => unwrap(api.logs.$get({ query })),
   }
 }
