@@ -28,8 +28,8 @@ import {
   IconTrash,
 } from '@tabler/icons-react'
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
-import type { CheckFolderResponse, LibraryFile, LibraryFolder } from '../../shared/api.ts'
 import { folderLabel, splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
+import type { CheckFolderResponse, LibraryFile, LibraryFolder } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import {
   type BulkFailure,

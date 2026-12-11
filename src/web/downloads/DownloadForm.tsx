@@ -19,7 +19,7 @@ import {
   IconPlayerPlayFilled,
 } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
-import type { PlaylistProbe, VideoProbe } from '../../shared/api.ts'
+import type { PlaylistProbe, VideoProbe } from '../../shared/schemas/index.ts'
 import { playlistUrlOf } from '../../shared/url.ts'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useCreateJob } from '../data/queries.ts'

@@ -1,4 +1,4 @@
-import type { AudioDetails, LibraryFile, VideoDetails } from '../../shared/api.ts'
+import type { AudioDetails, LibraryFile, VideoDetails } from '../../shared/schemas/index.ts'
 
 /** Audio files (by extension) are summarised as audio even when they hold a picture stream. */
 export function summaryVideo(file: LibraryFile): VideoDetails | null {

@@ -124,7 +124,7 @@ describe('LibraryPage', () => {
   it("shows the server's message when the new name is taken", async () => {
     const { client, user } = await setup()
     vi.spyOn(client, 'renameFile').mockRejectedValue(
-      new ApiError('conflict', 'A file named “Sintel [eRsGyueVLvQ].mp4” already exists.', 409),
+      new ApiError('conflict', 'A file named "Sintel [eRsGyueVLvQ].mp4" already exists.', 409),
     )
 
     await openAction(user, SINTEL, 'Rename…')
@@ -134,7 +134,7 @@ describe('LibraryPage', () => {
     await user.click(screen.getByRole('button', { name: 'Rename' }))
 
     expect(
-      await screen.findByText('A file named “Sintel [eRsGyueVLvQ].mp4” already exists.'),
+      await screen.findByText('A file named "Sintel [eRsGyueVLvQ].mp4" already exists.'),
     ).toBeInTheDocument()
     expect(screen.getByLabelText('New name')).toBeInTheDocument()
   })

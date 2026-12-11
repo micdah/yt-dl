@@ -2,7 +2,7 @@
 import { chmod, copyFile, mkdir, rename } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { YtdlpStatus } from '../../shared/api.ts'
+import type { YtdlpStatus } from '../../shared/schemas/index.ts'
 import { readSetting, writeSetting } from '../db.ts'
 import { AppError } from '../errors.ts'
 import { runToCompletion } from '../process.ts'
@@ -124,7 +124,7 @@ export class YtdlpBinary {
     const lastUpdate: LastUpdate = { at: new Date().toISOString(), fromVersion, toVersion, error }
     writeSetting(this.#options.db, LAST_UPDATE_KEY, lastUpdate)
     this.#options.log?.(
-      error ? `yt-dlp update failed: ${error}` : `yt-dlp ${fromVersion} → ${toVersion}`,
+      error ? `yt-dlp update failed: ${error}` : `yt-dlp ${fromVersion} -> ${toVersion}`,
     )
   }
 

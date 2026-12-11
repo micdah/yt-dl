@@ -1,7 +1,7 @@
 // Media metadata and thumbnails via ffprobe/ffmpeg (ADR 0010).
 import { stat } from 'node:fs/promises'
 import { z } from 'zod'
-import type { AudioDetails, MediaDetails, VideoDetails } from '../../shared/api.ts'
+import type { AudioDetails, MediaDetails, VideoDetails } from '../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { runToCompletion } from '../process.ts'
 
@@ -188,7 +188,7 @@ function positive(value: string | undefined): number | null {
   return value !== undefined && Number.isFinite(number) && number > 0 ? number : null
 }
 
-/** "30000/1001" → 29.97…; null for "0/0". */
+/** "30000/1001" -> 29.97...; null for "0/0". */
 function fraction(value: string | undefined): number | null {
   const [numerator, denominator] = (value ?? '').split('/').map(Number)
   if (!numerator || !denominator || !Number.isFinite(numerator / denominator)) return null
@@ -203,8 +203,8 @@ function tagDate(value: string | undefined): string | null {
 }
 
 /**
- * yuv420p10le, gray10le, p010le → 10. Formats without an endianness suffix are 8-bit or less;
- * other endian formats (rgb48le…) count bits per pixel, so their depth is unknown here.
+ * yuv420p10le, gray10le, p010le -> 10. Formats without an endianness suffix are 8-bit or less;
+ * other endian formats (rgb48le...) count bits per pixel, so their depth is unknown here.
  */
 function bitDepthOf(pixelFormat: string): number | null {
   if (!pixelFormat) return null
@@ -215,7 +215,7 @@ function bitDepthOf(pixelFormat: string): number | null {
 
 const SEMI_PLANAR_420 = /^(?:nv12|nv21|p010|p016)/
 
-/** yuv420p / yuvj420p / yuva420p10le / nv12 → "4:2:0". */
+/** yuv420p / yuvj420p / yuva420p10le / nv12 -> "4:2:0". */
 function chromaOf(pixelFormat: string): string | null {
   if (SEMI_PLANAR_420.test(pixelFormat)) return '4:2:0'
   const subsampling = pixelFormat.match(/^yuv[aj]?(4[0-4]{2})/)

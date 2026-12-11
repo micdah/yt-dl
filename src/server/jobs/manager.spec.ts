@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeMedia } from '../../../test/support/fakeMedia.ts'
 import { FAKE_YTDLP } from '../../../test/support/fakeYtdlp.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
-import { type Job, type JobState, MAX_BATCH_JOBS } from '../../shared/api.ts'
+import { MAX_BATCH_JOBS } from '../../shared/constants.ts'
+import type { Job, JobState } from '../../shared/schemas/index.ts'
 import { openDatabase } from '../db.ts'
 import { Library } from '../library/library.ts'
 import { createYtdlp } from '../ytdlp/client.ts'
@@ -90,7 +91,7 @@ describe('JobManager downloads', () => {
   it.each([
     [
       'https://www.youtube.com/playlist?list=PL1',
-      'This is a playlist — pick its videos in the form.',
+      'This is a playlist. Pick its videos in the form.',
     ],
     ['https://www.youtube.com/watch?v=live1', "Live streams aren't supported."],
     ['https://www.youtube.com/watch?v=probefail', 'ERROR: [fake] probefail: Video unavailable'],

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { LibraryFile } from '../../shared/api.ts'
+import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { keysBetween, useSelection } from './useSelection.ts'
 
 const file = (name: string, folder: string | null = null) => ({ folder, name }) as LibraryFile

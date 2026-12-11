@@ -3,13 +3,14 @@ import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { createMockClient } from '../../../test/support/mockClient.ts'
 import { renderWithProviders } from '../../../test/support/render.tsx'
-import { MAX_BATCH_JOBS, type PlaylistEntry, type PlaylistProbe } from '../../shared/api.ts'
+import { MAX_BATCH_JOBS } from '../../shared/constants.ts'
+import type { PlaylistEntry, PlaylistProbe } from '../../shared/schemas/index.ts'
 import { ApiError } from '../data/client.ts'
 import { PlaylistPicker } from './PlaylistPicker.tsx'
 
 // A small batch limit, so the over-the-limit test renders a handful of rows rather than a thousand.
-vi.mock('../../shared/api.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../shared/api.ts')>()),
+vi.mock('../../shared/constants.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../shared/constants.ts')>()),
   MAX_BATCH_JOBS: 3,
 }))
 

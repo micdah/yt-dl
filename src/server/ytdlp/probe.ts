@@ -141,7 +141,7 @@ function parsePlaylist(info: Info, url: string): PlaylistInfo {
     throw new ProbeError(
       'unsupported',
       info.entries && info.entries.length > 0
-        ? 'This link lists playlists, not videos — open one of them.'
+        ? 'This link lists playlists, not videos. Open one of them.'
         : 'This playlist has no videos.',
     )
   }

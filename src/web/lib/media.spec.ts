@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { VideoDetails } from '../../shared/api.ts'
+import type { VideoDetails } from '../../shared/schemas/index.ts'
 import {
   channelsLabel,
   codecLabel,

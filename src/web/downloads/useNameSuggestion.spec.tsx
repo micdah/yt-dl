@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 import { createMockClient } from '../../../test/support/mockClient.ts'
 import { Providers } from '../../../test/support/render.tsx'
-import type { ProbeResponse } from '../../shared/api.ts'
+import type { ProbeResponse } from '../../shared/schemas/index.ts'
 import { useNameSuggestion } from './useNameSuggestion.ts'
 
 const BUNNY = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ'

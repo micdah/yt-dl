@@ -7,7 +7,7 @@ import { JobManager } from '../../src/server/jobs/manager.ts'
 import { Library } from '../../src/server/library/library.ts'
 import { YtdlpBinary } from '../../src/server/ytdlp/binary.ts'
 import { createYtdlp } from '../../src/server/ytdlp/client.ts'
-import type { Job, JobsResponse, LibraryResponse } from '../../src/shared/api.ts'
+import type { Job, JobsResponse, LibraryResponse } from '../../src/shared/schemas/index.ts'
 import { createFakeMedia } from '../support/fakeMedia.ts'
 import { FAKE_YTDLP } from '../support/fakeYtdlp.ts'
 import { withResponseChecks } from '../support/schemas.ts'
@@ -591,7 +591,7 @@ describe('folders over HTTP', () => {
     const repeated = await app.request(`${fileUrl(NAME, '/thumbnail')}?folder=a&folder=b`)
     expect(repeated.status).toBe(400)
     expect(await repeated.json()).toEqual({
-      error: { code: 'invalid_request', message: '“folder” must be text.' },
+      error: { code: 'invalid_request', message: '"folder" must be text.' },
     })
   })
 

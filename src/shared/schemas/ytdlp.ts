@@ -26,3 +26,4 @@ export const YtdlpStatus = z
       }),
   })
   .openapi('YtdlpStatus')
+export type YtdlpStatus = z.infer<typeof YtdlpStatus>

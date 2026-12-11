@@ -10,10 +10,11 @@ export const FileRef = z
     name: z.string(),
   })
   .openapi('FileRef', { description: 'A library file: its folder and its file name (ADR 0015).' })
+export type FileRef = z.infer<typeof FileRef>
 
 export const VideoDetails = z
   .object({
-    codec: z.string().openapi({ description: 'ffprobe `codec_name`: av1, vp9, h264, hevc…' }),
+    codec: z.string().openapi({ description: 'ffprobe `codec_name`: av1, vp9, h264, hevc...' }),
     profile: z.string().nullable(),
     width: z.number(),
     height: z.number(),
@@ -28,10 +29,11 @@ export const VideoDetails = z
     hdr: z.enum(['HDR10', 'HLG']).nullable(),
   })
   .openapi('VideoDetails')
+export type VideoDetails = z.infer<typeof VideoDetails>
 
 export const AudioDetails = z
   .object({
-    codec: z.string().openapi({ description: '"opus", "aac", "mp3"…' }),
+    codec: z.string().openapi({ description: '"opus", "aac", "mp3"...' }),
     profile: z.string().nullable(),
     channels: z.number().nullable(),
     channelLayout: z.string().nullable().openapi({ description: 'e.g. "stereo", "5.1(side)".' }),
@@ -43,6 +45,7 @@ export const AudioDetails = z
       .openapi({ description: 'ISO 639 tag; null when untagged ("und").' }),
   })
   .openapi('AudioDetails')
+export type AudioDetails = z.infer<typeof AudioDetails>
 
 export const MediaDetails = z
   .object({
@@ -69,6 +72,7 @@ export const MediaDetails = z
     description:
       "Read from the file with ffprobe (ADR 0010). Fields ffprobe doesn't report are null.",
   })
+export type MediaDetails = z.infer<typeof MediaDetails>
 
 export const LibraryFile = z
   .object({
@@ -95,6 +99,7 @@ export const LibraryFile = z
     }),
   })
   .openapi('LibraryFile')
+export type LibraryFile = z.infer<typeof LibraryFile>
 
 export const LibraryResponse = z
   .object({
@@ -102,18 +107,20 @@ export const LibraryResponse = z
     libraryRev: z.number(),
   })
   .openapi('LibraryResponse')
+export type LibraryResponse = z.infer<typeof LibraryResponse>
 
 export const RenameRequest = z
   .object(
-    { baseName: z.string({ error: '“baseName” must be text.' }) },
+    { baseName: z.string({ error: '"baseName" must be text.' }) },
     { error: 'Expected a JSON object.' },
   )
   .openapi('RenameRequest')
+export type RenameRequest = z.infer<typeof RenameRequest>
 
 export const MoveRequest = z
   .object(
     {
-      folder: z.string({ error: '“folder” must be text or null.' }).nullable().openapi({
+      folder: z.string({ error: '"folder" must be text or null.' }).nullable().openapi({
         description:
           'Target folder, created when missing; null moves the file to the download root.',
       }),
@@ -121,6 +128,7 @@ export const MoveRequest = z
     { error: 'Expected a JSON object.' },
   )
   .openapi('MoveRequest')
+export type MoveRequest = z.infer<typeof MoveRequest>
 
 export const FileNameParam = z.object({
   name: z.string().openapi({
@@ -131,7 +139,7 @@ export const FileNameParam = z.object({
 
 export const FolderQuery = z.object({
   folder: z
-    .string({ error: '“folder” must be text.' })
+    .string({ error: '"folder" must be text.' })
     .optional()
     .openapi({
       param: { name: 'folder', in: 'query' },
@@ -141,7 +149,7 @@ export const FolderQuery = z.object({
 
 export const FileQuery = FolderQuery.extend({
   download: z
-    .string({ error: '“download” must be text.' })
+    .string({ error: '"download" must be text.' })
     .optional()
     .openapi({
       param: { name: 'download', in: 'query' },

@@ -1,6 +1,6 @@
 import { Badge, Group, SimpleGrid, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
-import type { LibraryFile, MediaDetails } from '../../shared/api.ts'
+import type { LibraryFile, MediaDetails } from '../../shared/schemas/index.ts'
 import { formatBytes, formatDate, formatDay, formatDuration } from '../lib/format.ts'
 import { isFullDate } from '../lib/library.ts'
 import {

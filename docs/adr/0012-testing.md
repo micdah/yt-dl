@@ -16,7 +16,7 @@ Tests should be fast, just enough to validate the important parts, and need no n
   - `test/smoke/`: the smoke script;
   - `test/screenshots/`: the script that renders the README screenshots and animated demo;
   - `test/openapi/`: the script behind `npm run openapi`, which writes `docs/design/openapi.json` (ADR 0018);
-  - `test/conventions/`: checks over the source tree, such as the colour-role guard (ADR 0017) and the check that `docs/design/openapi.json` matches the routes (ADR 0018).
+  - `test/conventions/`: checks over the source tree, such as the colour-role guard (ADR 0017) the check that `docs/design/openapi.json` matches the routes, and the check that the web app imports API schemas for their types only (ADR 0018).
 - `src/` contains only production code plus `*.spec.ts(x)` files. Production code never imports from `test/` or from a `*.spec.*` file.
 - Vitest includes `src/**/*.spec.{ts,tsx}` and `test/**/*.spec.ts`. `vitest.config.ts` stays at the root next to the other tool configs.
 - The container image excludes `test/` and `**/*.spec.*` via `.dockerignore` (ADR 0004). Vite's bundle only contains imported files, so spec files never reach the web build.

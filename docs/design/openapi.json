@@ -184,7 +184,7 @@
               "number",
               "null"
             ],
-            "description": "0–100 overall; null when the size is unknown (indeterminate bar)."
+            "description": "0-100 overall; null when the size is unknown (indeterminate bar)."
           },
           "downloadedBytes": {
             "type": "number"
@@ -756,7 +756,7 @@
         "properties": {
           "codec": {
             "type": "string",
-            "description": "ffprobe `codec_name`: av1, vp9, h264, hevc…"
+            "description": "ffprobe `codec_name`: av1, vp9, h264, hevc..."
           },
           "profile": {
             "type": [
@@ -838,7 +838,7 @@
         "properties": {
           "codec": {
             "type": "string",
-            "description": "\"opus\", \"aac\", \"mp3\"…"
+            "description": "\"opus\", \"aac\", \"mp3\"..."
           },
           "profile": {
             "type": [
@@ -1130,7 +1130,7 @@
           "Jobs"
         ],
         "summary": "Queue a playlist's picked videos",
-        "description": "Every item is validated as for `POST /api/jobs` before any job is created, so the batch is all or none; an error message names the item (e.g. \"Video 3: …\"). The body may be up to 512 KiB (ADR 0011).",
+        "description": "Every item is validated as for `POST /api/jobs` before any job is created, so the batch is all or none; an error message names the item (e.g. \"Video 3: ...\"). The body may be up to 512 KiB (ADR 0011).",
         "requestBody": {
           "required": true,
           "content": {

@@ -20,7 +20,7 @@ export function splitProtectedSuffix(fileName: string): { baseName: string; suff
 
 // Playlist-linked folders (ADR 0016): `<label> [<playlistId>]` on disk, shown as `<label>`.
 
-/** YouTube playlist ids a folder can be linked to; mixes (`RD…`) and private lists are left out. */
+/** YouTube playlist ids a folder can be linked to; mixes (`RD...`) and private lists are left out. */
 const PLAYLIST_ID = /^(?:PL|OL|UU|FL)[A-Za-z0-9_-]{10,}$/
 const PLAYLIST_SUFFIX = / \[([A-Za-z0-9_-]+)\]$/
 

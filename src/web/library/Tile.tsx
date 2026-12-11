@@ -14,8 +14,8 @@ import {
   IconTrash,
 } from '@tabler/icons-react'
 import { type DragEvent, type MouseEvent, type PointerEvent, useRef, useState } from 'react'
-import type { LibraryFile } from '../../shared/api.ts'
 import { folderLabel, splitPlaylistSuffix } from '../../shared/names.ts'
+import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { useApi } from '../data/context.tsx'
 import { formatBytes, formatDuration, isHttpUrl } from '../lib/format.ts'

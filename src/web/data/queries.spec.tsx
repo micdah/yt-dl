@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { createMockClient } from '../../../test/support/mockClient.ts'
 import { Providers } from '../../../test/support/render.tsx'
-import type { LibraryFile } from '../../shared/api.ts'
+import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { forEachFile, useJobs, useLibrary, useLibrarySync } from './queries.ts'
 
 function setup() {

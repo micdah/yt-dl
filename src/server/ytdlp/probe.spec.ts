@@ -143,7 +143,7 @@ describe('parseProbe', () => {
     expect(() => parseProbe(tabs, URL)).toThrow(
       expect.objectContaining({
         code: 'unsupported',
-        message: 'This link lists playlists, not videos — open one of them.',
+        message: 'This link lists playlists, not videos. Open one of them.',
       }),
     )
     expect(() => parseProbe(playlist([]), URL)).toThrow(

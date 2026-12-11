@@ -24,8 +24,8 @@ export function isYoutubeUrl(value: string): boolean {
 }
 
 /**
- * The playlist behind a YouTube video link opened from a playlist (`watch?v=…&list=…`), else
- * null. Mixes (`RD…`) are left out: they are generated per viewer and effectively endless.
+ * The playlist behind a YouTube video link opened from a playlist (`watch?v=...&list=...`), else
+ * null. Mixes (`RD...`) are left out: they are generated per viewer and effectively endless.
  */
 export function playlistUrlOf(value: string): string | null {
   let url: URL

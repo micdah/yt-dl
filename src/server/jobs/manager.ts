@@ -3,18 +3,17 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import {
-  CANCELLABLE_JOB_STATES,
-  type CheckFolderResponse,
-  type CreateJobRequest,
-  type CreateJobsRequest,
-  type FileRef,
-  type Job,
-  type JobState,
-  type LibraryFolder,
-  MAX_BATCH_JOBS,
-} from '../../shared/api.ts'
+import { CANCELLABLE_JOB_STATES, MAX_BATCH_JOBS } from '../../shared/constants.ts'
 import { splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
+import type {
+  CheckFolderResponse,
+  CreateJobRequest,
+  CreateJobsRequest,
+  FileRef,
+  Job,
+  JobState,
+  LibraryFolder,
+} from '../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { FinaliseRequest, FinaliseResult } from '../library/library.ts'
@@ -181,7 +180,7 @@ export class JobManager {
     }
     const { label, playlistId } = splitPlaylistSuffix(folder)
     if (!playlistId) {
-      throw new AppError('invalid_request', `“${label}” isn't linked to a playlist.`)
+      throw new AppError('invalid_request', `"${label}" isn't linked to a playlist.`)
     }
     let info: ProbeInfo
     try {
@@ -400,7 +399,7 @@ export class JobManager {
 
     if (tracked.cancelRequested || this.#stopping) return this.#settleCancel(tracked)
     if (info.kind === 'playlist') {
-      return this.#fail(tracked, 'This is a playlist — pick its videos in the form.')
+      return this.#fail(tracked, 'This is a playlist. Pick its videos in the form.')
     }
     const target: DownloadTarget = {
       videoId: sanitiseId(info.videoId),

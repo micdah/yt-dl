@@ -1,4 +1,4 @@
-import type { ErrorCode } from '../shared/api.ts'
+import type { ErrorCode } from '../shared/schemas/index.ts'
 
 export const ERROR_STATUS = {
   invalid_request: 400,

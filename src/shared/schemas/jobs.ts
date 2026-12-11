@@ -1,6 +1,6 @@
 // Download jobs (ADR 0009); the state machine is in docs/design/api.md.
 import { z } from '@hono/zod-openapi'
-import { MAX_BATCH_JOBS } from '../api.ts'
+import { MAX_BATCH_JOBS } from '../constants.ts'
 
 export const JobState = z
   .enum([
@@ -18,11 +18,12 @@ export const JobState = z
     description:
       '`skipped`: the video is already in the library; nothing downloaded or kept (ADR 0007).',
   })
+export type JobState = z.infer<typeof JobState>
 
 export const JobProgress = z
   .object({
     percent: z.number().nullable().openapi({
-      description: '0–100 overall; null when the size is unknown (indeterminate bar).',
+      description: '0-100 overall; null when the size is unknown (indeterminate bar).',
     }),
     downloadedBytes: z.number(),
     totalBytes: z.number().nullable(),
@@ -38,6 +39,7 @@ export const JobProgress = z
       .openapi({ description: 'e.g. "Merger", "EmbedThumbnail"; set while processing.' }),
   })
   .openapi('JobProgress')
+export type JobProgress = z.infer<typeof JobProgress>
 
 export const Job = z
   .object({
@@ -74,6 +76,7 @@ export const Job = z
     }),
   })
   .openapi('Job')
+export type Job = z.infer<typeof Job>
 
 export const JobsResponse = z
   .object({
@@ -86,15 +89,16 @@ export const JobsResponse = z
   .openapi('JobsResponse')
 
 const JOB_ITEM_ERROR = 'Expected a URL, an optional name and folder.'
+export type JobsResponse = z.infer<typeof JobsResponse>
 
 export const CreateJobRequest = z
   .object(
     {
-      url: z.string({ error: '“url” must be text.' }),
-      customName: z.string({ error: '“customName” must be text.' }).optional().openapi({
+      url: z.string({ error: '"url" must be text.' }),
+      customName: z.string({ error: '"customName" must be text.' }).optional().openapi({
         description: 'Sent only when the user changed the suggestion (ADR 0007).',
       }),
-      folder: z.string({ error: '“folder” must be text or null.' }).nullable().optional().openapi({
+      folder: z.string({ error: '"folder" must be text or null.' }).nullable().optional().openapi({
         description:
           "Omitted: the uploader's folder, picked by the job's probe; null: the download root (ADR 0015).",
       }),
@@ -104,11 +108,12 @@ export const CreateJobRequest = z
   .openapi('CreateJobRequest')
 
 const BATCH_SIZE_ERROR = `Send between 1 and ${MAX_BATCH_JOBS} videos.`
+export type CreateJobRequest = z.infer<typeof CreateJobRequest>
 
 export const CreateJobsRequest = z
   .object(
     {
-      playlistTitle: z.string({ error: '“playlistTitle” must be text.' }).optional().openapi({
+      playlistTitle: z.string({ error: '"playlistTitle" must be text.' }).optional().openapi({
         description: 'Stored on every job as `playlistTitle`, trimmed and cut to 300 characters.',
       }),
       jobs: z
@@ -120,10 +125,12 @@ export const CreateJobsRequest = z
     { error: 'Expected a JSON object.' },
   )
   .openapi('CreateJobsRequest')
+export type CreateJobsRequest = z.infer<typeof CreateJobsRequest>
 
 export const CreateJobsResponse = z
   .object({ jobs: z.array(Job).openapi({ description: 'In request order, all `queued`.' }) })
   .openapi('CreateJobsResponse')
+export type CreateJobsResponse = z.infer<typeof CreateJobsResponse>
 
 export const JobIdParam = z.object({
   id: z.string().openapi({ param: { name: 'id', in: 'path' }, description: 'The job id.' }),

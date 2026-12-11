@@ -10,19 +10,22 @@ export const LibraryFolder = z
       .openapi({ description: 'Nothing at all in the directory on disk, so it can be deleted.' }),
   })
   .openapi('LibraryFolder')
+export type LibraryFolder = z.infer<typeof LibraryFolder>
 
 export const FoldersResponse = z
   .object({
     folders: z.array(LibraryFolder).openapi({ description: 'Unsorted; the client sorts by name.' }),
   })
   .openapi('FoldersResponse')
+export type FoldersResponse = z.infer<typeof FoldersResponse>
 
 export const FolderRequest = z
   .object(
-    { name: z.string({ error: '“name” must be text.' }) },
+    { name: z.string({ error: '"name" must be text.' }) },
     { error: 'Expected a JSON object.' },
   )
   .openapi('FolderRequest')
+export type FolderRequest = z.infer<typeof FolderRequest>
 
 export const CheckFolderResponse = z
   .object({
@@ -41,6 +44,7 @@ export const CheckFolderResponse = z
   .openapi('CheckFolderResponse', {
     description: 'The outcome of checking a playlist-linked folder for new videos (ADR 0016).',
   })
+export type CheckFolderResponse = z.infer<typeof CheckFolderResponse>
 
 export const FolderParam = z.object({
   folder: z.string().openapi({

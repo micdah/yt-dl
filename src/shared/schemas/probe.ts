@@ -3,7 +3,7 @@ import { z } from '@hono/zod-openapi'
 import { FileRef } from './library.ts'
 
 export const ProbeRequest = z
-  .object({ url: z.string({ error: '“url” must be text.' }) }, { error: 'Expected a JSON object.' })
+  .object({ url: z.string({ error: '"url" must be text.' }) }, { error: 'Expected a JSON object.' })
   .openapi('ProbeRequest')
 
 const naming = {
@@ -23,6 +23,7 @@ const naming = {
 const thumbnailUrl = z.string().nullable().openapi({
   description: "The site's own thumbnail URL (yt-dlp `thumbnail`), loaded by the browser directly.",
 })
+export type ProbeRequest = z.infer<typeof ProbeRequest>
 
 export const VideoProbe = z
   .object({
@@ -35,6 +36,7 @@ export const VideoProbe = z
     ...naming,
   })
   .openapi('VideoProbe')
+export type VideoProbe = z.infer<typeof VideoProbe>
 
 export const PlaylistEntry = z
   .object({
@@ -54,6 +56,7 @@ export const PlaylistEntry = z
       .openapi({ description: 'Why it can\'t be downloaded, e.g. "Private"; null when it can.' }),
   })
   .openapi('PlaylistEntry')
+export type PlaylistEntry = z.infer<typeof PlaylistEntry>
 
 export const PlaylistProbe = z
   .object({
@@ -73,7 +76,9 @@ export const PlaylistProbe = z
       .openapi({ description: 'In playlist order, without duplicates or nested lists.' }),
   })
   .openapi('PlaylistProbe')
+export type PlaylistProbe = z.infer<typeof PlaylistProbe>
 
 export const ProbeResponse = z
   .discriminatedUnion('kind', [VideoProbe, PlaylistProbe])
   .openapi('ProbeResponse')
+export type ProbeResponse = z.infer<typeof ProbeResponse>

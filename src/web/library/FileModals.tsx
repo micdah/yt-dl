@@ -8,8 +8,8 @@ import {
   IconFolderSymlink,
 } from '@tabler/icons-react'
 import { type FormEvent, useId, useState } from 'react'
-import type { LibraryFile } from '../../shared/api.ts'
 import { folderLabel } from '../../shared/names.ts'
+import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { FolderInput } from '../components/FolderInput.tsx'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useApi } from '../data/context.tsx'

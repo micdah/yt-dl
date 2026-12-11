@@ -11,13 +11,14 @@ import {
 } from '@mantine/core'
 import { IconFolder, IconRefresh, IconX } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
-import { CANCELLABLE_JOB_STATES, type Job, type JobState } from '../../shared/api.ts'
+import { CANCELLABLE_JOB_STATES } from '../../shared/constants.ts'
 import {
   folderLabel,
   splitIdSuffix,
   splitPlaylistSuffix,
   splitProtectedSuffix,
 } from '../../shared/names.ts'
+import type { Job, JobState } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { useJobAction } from '../data/queries.ts'
 import { formatBytes, formatDuration, shortUrl } from '../lib/format.ts'

@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { createMockClient } from '../../../test/support/mockClient.ts'
 import { renderWithProviders } from '../../../test/support/render.tsx'
-import type { Job } from '../../shared/api.ts'
+import type { Job } from '../../shared/schemas/index.ts'
 import { ApiError } from '../data/client.ts'
 import { JobCard } from './JobCard.tsx'
 

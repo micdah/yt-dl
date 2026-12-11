@@ -3,7 +3,7 @@
 ## Docs
 
 - `docs/adr/` is the source of truth for how and why things work. Read the relevant ADR before changing behaviour, and follow the coherence rule in `docs/adr/README.md`.
-- HTTP API contract (ADR 0018): the zod schemas in `src/shared/schemas/` and the domain routes in `src/server/http/routes/`; types in `src/shared/api.ts` derive from them. After changing either, run `npm run openapi` and keep `src/web/data/client.ts`, its in-memory mock `test/support/mockClient.ts` and the conventions in `docs/design/api.md` in step.
+- HTTP API contract (ADR 0018): the zod schemas in `src/shared/schemas/` and the domain routes in `src/server/http/routes/`; each schema's type is declared beside it and imported from `src/shared/schemas/index.ts` (web code: `import type` only). After changing either, run `npm run openapi` and keep `src/web/data/client.ts`, its in-memory mock `test/support/mockClient.ts` and the conventions in `docs/design/api.md` in step.
 - UI decisions: `docs/design/README.md`. yt-dlp findings behind the ADRs: `docs/research/`.
 
 ## Code

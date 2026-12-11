@@ -130,7 +130,7 @@ export interface VideoIdentity {
   channel: string | null
 }
 
-/** "<uploader> - <title>"; ` - ` inside the uploader becomes ` – ` so the first ` - ` always ends it. */
+/** "<uploader> - <title>"; ` - ` inside the uploader becomes an en dash (U+2013) so the first ` - ` always ends it. */
 export function inferredBaseName(video: VideoIdentity): string {
   const who = clean(video.uploader || video.channel || 'Unknown').replaceAll(SEPARATOR, ' – ')
   const what = clean(video.title || video.id)

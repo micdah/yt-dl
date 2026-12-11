@@ -1,7 +1,7 @@
 // Shared setup for every OpenAPI router (ADR 0018).
 import { type Hook, OpenAPIHono } from '@hono/zod-openapi'
 import type { Env } from 'hono'
-import type { ErrorCode } from '../../shared/api.ts'
+import type { ErrorCode } from '../../shared/schemas/index.ts'
 import { ErrorResponse } from '../../shared/schemas/index.ts'
 import { AppError, ERROR_STATUS } from '../errors.ts'
 

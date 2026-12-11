@@ -16,7 +16,7 @@ import type {
   LibraryResponse,
   ProbeResponse,
   YtdlpStatus,
-} from '../../shared/api.ts'
+} from '../../shared/schemas/index.ts'
 
 export interface ApiClient {
   listJobs(): Promise<JobsResponse>

@@ -13,6 +13,7 @@ export const ErrorCode = z
     'internal',
   ])
   .openapi('ErrorCode', { description: 'See the error codes table in docs/design/api.md.' })
+export type ErrorCode = z.infer<typeof ErrorCode>
 
 export const ErrorResponse = z
   .object({
@@ -22,3 +23,4 @@ export const ErrorResponse = z
     }),
   })
   .openapi('ErrorResponse')
+export type ErrorResponse = z.infer<typeof ErrorResponse>
