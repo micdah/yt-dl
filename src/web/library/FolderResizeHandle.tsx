@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import { type JSX, type MouseEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
 import classes from './LibraryPage.module.css'
 
 export interface FolderResizeHandleProps {
@@ -27,11 +27,16 @@ interface Drag {
   finish: () => void
 }
 
-const limitOf = (width: number, min: number, max: number) =>
+const limitOf = (width: number, min: number, max: number): 'min' | 'max' | undefined =>
   width <= min ? 'min' : width >= max ? 'max' : undefined
 
 /** The width, within the limits, whose edge lands nearest `target`; `edgeAt` rises with the width. */
-function widthAt(target: number, edgeAt: (width: number) => number, min: number, max: number) {
+function widthAt(
+  target: number,
+  edgeAt: (width: number) => number,
+  min: number,
+  max: number,
+): number {
   let low = min
   let high = max
   while (low < high) {
@@ -51,14 +56,14 @@ export function FolderResizeHandle({
   onResize,
   onCommit,
   onReset,
-}: FolderResizeHandleProps) {
+}: FolderResizeHandleProps): JSX.Element {
   const drag = useRef<Drag | null>(null)
   // The live width, kept here so a drag only re-renders the handle.
   const [live, setLive] = useState<number | null>(null)
 
-  useEffect(() => () => drag.current?.finish(), [])
+  useEffect(() => (): void => drag.current?.finish(), [])
 
-  function start(event: PointerEvent<HTMLHRElement>) {
+  function start(event: PointerEvent<HTMLHRElement>): void {
     if (drag.current || !event.isPrimary || event.button !== 0) return
     event.preventDefault()
     window.getSelection()?.removeAllRanges()
@@ -66,14 +71,14 @@ export function FolderResizeHandle({
     // Dragging past a limit moves the pointer off the handle; this keeps it from selecting text.
     const root = document.documentElement
     root.dataset.resizing = limitOf(width, min, max) ?? ''
-    const preventSelect = (selectEvent: Event) => selectEvent.preventDefault()
+    const preventSelect = (selectEvent: Event): void => selectEvent.preventDefault()
     document.addEventListener('selectstart', preventSelect)
     const current: Drag = {
       pointerId: event.pointerId,
       x: event.clientX,
       from: width,
       width,
-      edgeAt: measureEdge?.() ?? ((columnWidth) => columnWidth),
+      edgeAt: measureEdge?.() ?? ((columnWidth: number) => columnWidth),
       finish: () => {
         document.removeEventListener('selectstart', preventSelect)
         delete root.dataset.resizing
@@ -86,7 +91,7 @@ export function FolderResizeHandle({
     setLive(width)
   }
 
-  function move(event: PointerEvent<HTMLHRElement>) {
+  function move(event: PointerEvent<HTMLHRElement>): void {
     const current = drag.current
     if (current?.pointerId !== event.pointerId) return
     const target = current.edgeAt(current.from) + event.clientX - current.x
@@ -98,7 +103,7 @@ export function FolderResizeHandle({
     onResize(next)
   }
 
-  function end(event: PointerEvent<HTMLHRElement>) {
+  function end(event: PointerEvent<HTMLHRElement>): void {
     if (drag.current?.pointerId === event.pointerId) drag.current.finish()
   }
 
@@ -114,7 +119,7 @@ export function FolderResizeHandle({
       onPointerUp={end}
       onPointerCancel={end}
       // Safari starts a text selection from mousedown even when pointerdown was cancelled.
-      onMouseDown={(event) => event.preventDefault()}
+      onMouseDown={(event: MouseEvent<HTMLHRElement>): void => event.preventDefault()}
       onDoubleClick={onReset}
     />
   )

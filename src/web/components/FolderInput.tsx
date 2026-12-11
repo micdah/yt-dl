@@ -2,14 +2,17 @@ import {
   ActionIcon,
   Autocomplete,
   Badge,
+  type ComboboxGenericItem,
   type ComboboxItem,
+  type ComboboxLikeRenderOptionInput,
+  type ComboboxParsedItem,
   Group,
   type OptionsFilter,
   Text,
   Tooltip,
 } from '@mantine/core'
 import { IconArrowBackUp, IconFolder, IconFolderOff } from '@tabler/icons-react'
-import { type ReactNode, useRef } from 'react'
+import { type JSX, type ReactNode, useRef } from 'react'
 import { folderLabel, splitPlaylistSuffix } from '../../shared/names.ts'
 import { useFolders } from '../data/queries.ts'
 import {
@@ -22,7 +25,10 @@ import {
 import { IconFolderPlaylist } from './IconFolderPlaylist.tsx'
 
 /** Typing filters; a value that already names a folder lists them all, so the list stays browsable. */
-const folderFilter: OptionsFilter = ({ options, search }) => {
+const folderFilter: OptionsFilter = ({
+  options,
+  search,
+}: Parameters<OptionsFilter>[0]): ComboboxParsedItem[] => {
   const items = options as ComboboxItem[]
   const query = search.trim()
   if (query === '' || items.some((item) => sameName(item.label, query))) return items
@@ -58,7 +64,7 @@ export interface FolderInputProps {
  * (ADR 0016). An empty value means no folder; a name that matches no folder is marked as new,
  * since saving there creates it, and as linked when it will be linked to the playlist.
  */
-export function FolderInput(props: FolderInputProps) {
+export function FolderInput(props: FolderInputProps): JSX.Element {
   const names = sortFolderNames((useFolders().data?.folders ?? []).map((folder) => folder.name))
   const pickedRef = useRef<string | null>(null)
   const choice =
@@ -71,7 +77,7 @@ export function FolderInput(props: FolderInputProps) {
     !props.pending
   const showReset = Boolean(props.edited && props.onReset)
   const empty = choice.kind === 'root' && !props.pending
-  const optionNote = (name: string) => {
+  const optionNote = (name: string): string | null => {
     const { playlistId } = splitPlaylistSuffix(name)
     if (!props.playlist || !playlistId) return null
     return playlistId === props.playlist.playlistId ? 'This playlist' : 'Another playlist'
@@ -107,7 +113,9 @@ export function FolderInput(props: FolderInputProps) {
       }
       data={names.map((name) => ({ value: name, label: folderLabel(name) }))}
       filter={folderFilter}
-      renderOption={({ option }) => {
+      renderOption={({
+        option,
+      }: ComboboxLikeRenderOptionInput<ComboboxGenericItem>): JSX.Element => {
         const note = optionNote(option.value)
         return (
           <Group gap={8} wrap="nowrap" w="100%">
@@ -128,10 +136,10 @@ export function FolderInput(props: FolderInputProps) {
         )
       }}
       value={props.value}
-      onOptionSubmit={(name) => {
+      onOptionSubmit={(name: string): void => {
         pickedRef.current = name
       }}
-      onChange={(value) => {
+      onChange={(value: string): void => {
         // Mantine reports a picked option's label right after onOptionSubmit.
         const picked = pickedRef.current
         pickedRef.current = null

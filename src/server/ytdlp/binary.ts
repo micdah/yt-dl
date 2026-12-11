@@ -49,7 +49,7 @@ export class YtdlpBinary {
   }
 
   /** Installs the bundled binary when the working copy is missing or older. */
-  async install() {
+  async install(): Promise<void> {
     const { bundled, working } = this.#options
     const bundledVersion = await versionOf(bundled)
     const workingVersion = await versionOf(working)
@@ -99,7 +99,7 @@ export class YtdlpBinary {
   }
 
   /** Stops a running update or release check, so it doesn't outlive the server. */
-  stop() {
+  stop(): void {
     this.#abort.abort()
   }
 

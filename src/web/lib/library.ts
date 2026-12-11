@@ -30,14 +30,15 @@ export function fileDate(file: LibraryFile): { at: string; uploaded: boolean } {
 
 export function sortFiles(files: readonly LibraryFile[], sort: LibrarySort): LibraryFile[] {
   // Files in different folders may share a name; the folder breaks the tie.
-  const byName = (a: LibraryFile, b: LibraryFile) =>
+  const byName = (a: LibraryFile, b: LibraryFile): number =>
     collator.compare(a.name, b.name) || collator.compare(a.folder ?? '', b.folder ?? '')
-  const byDate = (a: LibraryFile, b: LibraryFile) => fileDate(a).at.localeCompare(fileDate(b).at)
+  const byDate = (a: LibraryFile, b: LibraryFile): number =>
+    fileDate(a).at.localeCompare(fileDate(b).at)
   const compare = {
     'name-asc': byName,
-    'name-desc': (a: LibraryFile, b: LibraryFile) => byName(b, a),
-    newest: (a: LibraryFile, b: LibraryFile) => byDate(b, a) || byName(a, b),
-    oldest: (a: LibraryFile, b: LibraryFile) => byDate(a, b) || byName(a, b),
+    'name-desc': (a: LibraryFile, b: LibraryFile): number => byName(b, a),
+    newest: (a: LibraryFile, b: LibraryFile): number => byDate(b, a) || byName(a, b),
+    oldest: (a: LibraryFile, b: LibraryFile): number => byDate(a, b) || byName(a, b),
   }[sort]
   return [...files].sort(compare)
 }
@@ -137,7 +138,8 @@ export function resolveFolderChoice(
     const [first] = byLabel
     return first ? existing(first) : { kind: 'new', name: typed, playlistId: null }
   }
-  const linkedTo = (name: string) => splitPlaylistSuffix(name).playlistId === playlist.playlistId
+  const linkedTo = (name: string): boolean =>
+    splitPlaylistSuffix(name).playlistId === playlist.playlistId
   const linked = byLabel.find(linkedTo)
   if (linked) return existing(linked)
   return playlist.linkable && !folders.some(linkedTo)

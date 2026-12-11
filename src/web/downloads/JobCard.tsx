@@ -10,7 +10,7 @@ import {
   Text,
 } from '@mantine/core'
 import { IconFolder, IconRefresh, IconX } from '@tabler/icons-react'
-import type { ReactNode } from 'react'
+import type { JSX, ReactNode } from 'react'
 import { CANCELLABLE_JOB_STATES } from '../../shared/constants.ts'
 import {
   folderLabel,
@@ -50,7 +50,7 @@ const POSTPROCESSOR_LABEL: Record<string, string> = {
   MoveFiles: 'Finishing…',
 }
 
-export function JobCard({ job }: { job: Job }) {
+export function JobCard({ job }: { job: Job }): JSX.Element {
   const cancel = useJobAction('cancel')
   const retry = useJobAction('retry')
   const dismiss = useJobAction('dismiss')
@@ -95,7 +95,7 @@ export function JobCard({ job }: { job: Job }) {
             variant="default"
             size="lg"
             aria-label={job.state === 'queued' ? 'Remove from queue' : 'Cancel download'}
-            onClick={() => cancel.mutate(job.id)}
+            onClick={(): void => cancel.mutate(job.id)}
             loading={cancel.isPending}
           >
             <IconX size={18} />
@@ -106,7 +106,7 @@ export function JobCard({ job }: { job: Job }) {
             <Button
               variant="default"
               leftSection={<IconRefresh size={16} />}
-              onClick={() => retry.mutate(job.id)}
+              onClick={(): void => retry.mutate(job.id)}
               loading={retry.isPending}
             >
               Retry
@@ -114,7 +114,7 @@ export function JobCard({ job }: { job: Job }) {
             <Button
               variant="subtle"
               color="gray"
-              onClick={() => dismiss.mutate(job.id)}
+              onClick={(): void => dismiss.mutate(job.id)}
               loading={dismiss.isPending}
             >
               Dismiss
@@ -140,7 +140,7 @@ function folderHref(job: Job): string {
   return libraryHref(job.folder === null ? { kind: 'root' } : { kind: 'folder', name: job.folder })
 }
 
-function JobTitle({ job }: { job: Job }) {
+function JobTitle({ job }: { job: Job }): JSX.Element {
   const full = job.fileName ?? job.name
   if (!full) {
     return (
@@ -177,7 +177,7 @@ function JobTitle({ job }: { job: Job }) {
   )
 }
 
-function Meta({ children }: { children: ReactNode }) {
+function Meta({ children }: { children: ReactNode }): JSX.Element {
   return (
     <Group gap="md" fz="sm" c="var(--app-color-muted)" style={{ rowGap: 2 }}>
       {children}
@@ -185,7 +185,7 @@ function Meta({ children }: { children: ReactNode }) {
   )
 }
 
-function JobBody({ job }: { job: Job }) {
+function JobBody({ job }: { job: Job }): JSX.Element {
   const progress = job.progress
   switch (job.state) {
     case 'queued':

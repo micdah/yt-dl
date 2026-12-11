@@ -1,5 +1,6 @@
 import { Button, CloseButton, Tooltip } from '@mantine/core'
 import { IconFilter, IconFolderSymlink, IconSquareCheck, IconTrash } from '@tabler/icons-react'
+import type { JSX } from 'react'
 import { formatBytes } from '../lib/format.ts'
 import classes from './SelectionBar.module.css'
 
@@ -19,7 +20,7 @@ export interface SelectionBarProps {
 }
 
 /** Replaces the Library toolbar while files are selected. */
-export function SelectionBar(props: SelectionBarProps) {
+export function SelectionBar(props: SelectionBarProps): JSX.Element {
   const all = props.count === props.shown
   return (
     <div

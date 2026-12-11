@@ -9,7 +9,7 @@ const LIBRARY = '#/library'
 const NO_FOLDER = `${LIBRARY}/no-folder`
 const FOLDER = `${LIBRARY}/folder/`
 
-const currentHash = () => window.location.hash
+const currentHash = (): string => window.location.hash
 
 function routeOf(hash: string): Route {
   return hash === LIBRARY || hash.startsWith(`${LIBRARY}/`) ? 'library' : 'downloads'
@@ -28,9 +28,9 @@ function folderViewOf(hash: string): FolderView {
   return { kind: 'all' }
 }
 
-function subscribe(onChange: () => void) {
+function subscribe(onChange: () => void): () => void {
   window.addEventListener('hashchange', onChange)
-  return () => window.removeEventListener('hashchange', onChange)
+  return (): void => window.removeEventListener('hashchange', onChange)
 }
 
 export function routeHref(route: Route): string {
@@ -45,7 +45,7 @@ export function libraryHref(view: FolderView): string {
 
 export function useRoute(): [Route, (route: Route) => void] {
   const route = routeOf(useSyncExternalStore(subscribe, currentHash))
-  return [route, (next) => window.location.assign(routeHref(next))]
+  return [route, (next: Route) => window.location.assign(routeHref(next))]
 }
 
 /** The Library's folder selection, kept in the URL so reload and Back keep it. */
@@ -54,7 +54,7 @@ export function useFolderView(): [FolderView, (view: FolderView, replace?: boole
   const view = useMemo(() => folderViewOf(hash), [hash])
   return [
     view,
-    (next, replace = false) => {
+    (next: FolderView, replace = false): void => {
       const href = libraryHref(next)
       if (replace) window.location.replace(href)
       else window.location.assign(href)

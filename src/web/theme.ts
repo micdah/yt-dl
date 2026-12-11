@@ -1,4 +1,4 @@
-import { type CSSVariablesResolver, createTheme } from '@mantine/core'
+import { type CSSVariablesResolver, createTheme, type MantineTheme } from '@mantine/core'
 
 export const theme = createTheme({
   primaryColor: 'blue',
@@ -11,7 +11,7 @@ export const theme = createTheme({
  * Colour roles for both colour schemes (ADR 0017). Components use these, or Mantine's own
  * scheme-aware variables, instead of fixed palette shades.
  */
-export const cssVariablesResolver: CSSVariablesResolver = (t) => ({
+export const cssVariablesResolver: CSSVariablesResolver = (t: MantineTheme) => ({
   variables: {},
   light: {
     '--app-color-page': t.colors.gray[0],

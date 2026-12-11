@@ -1,6 +1,6 @@
 /** Compares yt-dlp versions such as "2026.12.06" or "2026.12.06.1"; negative when a < b. */
 export function compareVersions(a: string, b: string): number {
-  const parse = (version: string) => version.trim().split('.').map(Number)
+  const parse = (version: string): number[] => version.trim().split('.').map(Number)
   const left = parse(a)
   const right = parse(b)
   for (let index = 0; index < Math.max(left.length, right.length); index += 1) {

@@ -1,5 +1,5 @@
 import { Badge, Group, SimpleGrid, Text } from '@mantine/core'
-import type { ReactNode } from 'react'
+import type { JSX, ReactNode } from 'react'
 import type { LibraryFile, MediaDetails } from '../../shared/schemas/index.ts'
 import { formatBytes, formatDate, formatDay, formatDuration } from '../lib/format.ts'
 import { isFullDate } from '../lib/library.ts'
@@ -21,7 +21,8 @@ interface Chip {
   accent?: boolean
 }
 
-const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ')
+const join = (...parts: (string | null | undefined | false)[]): string =>
+  parts.filter(Boolean).join(' · ')
 
 function summaryChips(file: LibraryFile, { audio }: MediaDetails): Chip[] {
   const video = summaryVideo(file)
@@ -45,7 +46,13 @@ function summaryChips(file: LibraryFile, { audio }: MediaDetails): Chip[] {
   return chips
 }
 
-export function MediaChips({ file, media }: { file: LibraryFile; media: MediaDetails }) {
+export function MediaChips({
+  file,
+  media,
+}: {
+  file: LibraryFile
+  media: MediaDetails
+}): JSX.Element {
   return (
     <Group gap={6}>
       {summaryChips(file, media).map((chip) => (
@@ -81,7 +88,7 @@ function withNote(value: string, note: string | null | undefined): ReactNode {
 
 type Row = [label: string, value: ReactNode | null | undefined | false]
 
-function Section({ title, rows }: { title: string; rows: Row[] }) {
+function Section({ title, rows }: { title: string; rows: Row[] }): JSX.Element {
   return (
     <section aria-label={title}>
       <h3 className={classes.heading}>{title}</h3>
@@ -107,7 +114,7 @@ export function MediaDetailsGrid({
   file: LibraryFile
   media: MediaDetails
   extension: string
-}) {
+}): JSX.Element {
   const { video, audio } = media
   return (
     <SimpleGrid cols={{ base: 1, xs: video && audio ? 3 : 2 }} spacing="lg" verticalSpacing="md">

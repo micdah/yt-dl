@@ -13,9 +13,16 @@ import {
   TextInput,
 } from '@mantine/core'
 import { IconAlertTriangle, IconFolder } from '@tabler/icons-react'
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type JSX,
+  type ReactNode,
+  useEffect,
+  useState,
+} from 'react'
 import { folderLabel, linkedFolderName, splitPlaylistSuffix } from '../../shared/names.ts'
-import type { PlaylistProbe, ProbeResponse } from '../../shared/schemas/index.ts'
+import type { LibraryFolder, PlaylistProbe, ProbeResponse } from '../../shared/schemas/index.ts'
 import { isHttpUrl, playlistUrlOf } from '../../shared/url.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { useApi } from '../data/context.tsx'
@@ -26,14 +33,17 @@ const PROBE_DEBOUNCE_MS = 400
 
 const NAME_HINT = 'Characters like : ? * are replaced with look-alikes.'
 
-export function NewFolderModal(props: { onClose: () => void; onCreated: (name: string) => void }) {
+export function NewFolderModal(props: {
+  onClose: () => void
+  onCreated: (name: string) => void
+}): JSX.Element {
   const [name, setName] = useState('')
   const create = useCreateFolder()
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent): void {
     event.preventDefault()
     create.mutate(name, {
-      onSuccess: (folder) => {
+      onSuccess: (folder: LibraryFolder): void => {
         props.onCreated(folder.name)
         props.onClose()
       },
@@ -49,7 +59,9 @@ export function NewFolderModal(props: { onClose: () => void; onCreated: (name: s
             description={NAME_HINT}
             leftSection={<IconFolder size={16} />}
             value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
+            onChange={(event: ChangeEvent<HTMLInputElement>): void =>
+              setName(event.currentTarget.value)
+            }
             error={create.error?.message}
             data-autofocus
           />
@@ -71,19 +83,19 @@ export function RenameFolderModal(props: {
   folder: string
   onClose: () => void
   onRenamed: (name: string) => void
-}) {
+}): JSX.Element {
   const { label, playlistId } = splitPlaylistSuffix(props.folder)
   const [name, setName] = useState(label)
   const rename = useRenameFolder()
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent): void {
     event.preventDefault()
     // Only the label is edited; a playlist link stays (ADR 0016).
     const renamed = playlistId ? linkedFolderName(name.trim(), playlistId) : name
     rename.mutate(
       { folder: props.folder, name: renamed },
       {
-        onSuccess: (renamed) => {
+        onSuccess: (renamed: LibraryFolder): void => {
           props.onRenamed(renamed.name)
           props.onClose()
         },
@@ -108,7 +120,9 @@ export function RenameFolderModal(props: {
               )
             }
             value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
+            onChange={(event: ChangeEvent<HTMLInputElement>): void =>
+              setName(event.currentTarget.value)
+            }
             error={rename.error?.message}
             data-autofocus
           />
@@ -130,7 +144,7 @@ export function DeleteFolderModal(props: {
   folder: string
   onClose: () => void
   onDeleted: () => void
-}) {
+}): JSX.Element {
   const remove = useDeleteFolder()
   return (
     <Modal opened onClose={props.onClose} title="Delete folder?" centered>
@@ -150,7 +164,7 @@ export function DeleteFolderModal(props: {
           <Button
             color="red.9"
             loading={remove.isPending}
-            onClick={() =>
+            onClick={(): void =>
               remove.mutate(props.folder, {
                 onSuccess: () => {
                   props.onDeleted()
@@ -174,7 +188,11 @@ type LinkProbe =
   | { status: 'ready'; playlist: PlaylistProbe; placement: PlaylistPlacement }
 
 /** Why a probed link can't be linked to a folder, or null when it can (ADR 0016). */
-function linkProblem(probe: ProbeResponse, folders: readonly string[], folder: string) {
+function linkProblem(
+  probe: ProbeResponse,
+  folders: readonly string[],
+  folder: string,
+): string | null {
   if (probe.kind !== 'playlist')
     return 'This is a video, not a playlist. Paste the playlist’s link.'
   if (!probe.linkable) {
@@ -193,7 +211,7 @@ export function LinkFolderModal(props: {
   folderFiles: number | undefined
   onClose: () => void
   onLinked: (name: string, playlistTitle: string | null) => void
-}) {
+}): JSX.Element {
   const api = useApi()
   const [url, setUrl] = useState('')
   const [probe, setProbe] = useState<LinkProbe>({ status: 'idle' })
@@ -227,20 +245,20 @@ export function LinkFolderModal(props: {
         },
       )
     }, PROBE_DEBOUNCE_MS)
-    return () => {
+    return (): void => {
       clearTimeout(timer)
       controller.abort()
     }
   }, [trimmed])
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent): void {
     event.preventDefault()
     if (probe.status !== 'ready') return
     const { playlist } = probe
     rename.mutate(
       { folder: props.folder, name: linkedFolderName(label, playlist.playlistId) },
       {
-        onSuccess: (renamed) => {
+        onSuccess: (renamed: LibraryFolder): void => {
           props.onLinked(renamed.name, playlist.title)
           props.onClose()
         },
@@ -260,7 +278,9 @@ export function LinkFolderModal(props: {
             inputMode="url"
             autoComplete="off"
             value={url}
-            onChange={(event) => setUrl(event.currentTarget.value)}
+            onChange={(event: ChangeEvent<HTMLInputElement>): void =>
+              setUrl(event.currentTarget.value)
+            }
             error={probe.status === 'error' ? probe.message : rename.error?.message}
             data-autofocus
           />
@@ -301,10 +321,10 @@ export function LinkFolderModal(props: {
   )
 }
 
-const quoted = (folder: string | null) =>
+const quoted = (folder: string | null): string =>
   folder === null ? 'No folder' : `“${folderLabel(folder)}”`
 
-export function wrongFolderHint(placement: PlaylistPlacement, label: string) {
+export function wrongFolderHint(placement: PlaylistPlacement, label: string): string | null {
   if (!placement.suspect) return null
   const other = quoted(placement.suspect.folder)
   const here = placement.here === 0 ? 'none' : placement.here
@@ -315,7 +335,7 @@ export function wrongFolderHint(placement: PlaylistPlacement, label: string) {
 }
 
 /** The other folders holding the playlist's videos; past three, the top two and a count. */
-export function otherFolders(elsewhere: PlaylistPlacement['elsewhere']) {
+export function otherFolders(elsewhere: PlaylistPlacement['elsewhere']): string {
   const shown = elsewhere.length > 3 ? elsewhere.slice(0, 2) : elsewhere
   const rest = elsewhere.length - shown.length
   return [
@@ -324,7 +344,7 @@ export function otherFolders(elsewhere: PlaylistPlacement['elsewhere']) {
   ].join(' · ')
 }
 
-export function folderLine(label: string, files: number, here: number) {
+export function folderLine(label: string, files: number, here: number): string {
   const name = `“${label}”`
   if (files === 0) return `${name} is empty.`
   const count = files === 1 ? '1 file' : `${files} files`
@@ -337,7 +357,7 @@ export function folderLine(label: string, files: number, here: number) {
   return `${name} has ${count}, ${here} from this playlist.`
 }
 
-export function checkHint(placement: PlaylistPlacement, elsewhere: number) {
+export function checkHint(placement: PlaylistPlacement, elsewhere: number): string {
   const parts = ['The folder keeps its name.']
   if (placement.missing > 0) {
     parts.push(`Check for new videos then downloads the ${placement.missing} into this folder.`)
@@ -368,7 +388,7 @@ function PlacementRow(props: {
   label: string
   count: number
   children?: ReactNode
-}) {
+}): JSX.Element {
   const dimmed = props.count === 0
   return (
     <>
@@ -406,7 +426,7 @@ function PlacementSummary(props: {
   label: string
   /** Undefined until the library has loaded. */
   folderFiles: number | undefined
-}) {
+}): JSX.Element {
   const { playlist, placement } = props
   const elsewhere = placement.elsewhere.reduce((sum, other) => sum + other.count, 0)
   const total = playlist.entries.length

@@ -15,7 +15,7 @@ export type YtdlpEvent =
   | { type: 'final'; path: string }
   | { type: 'error'; message: string }
 
-const numberOrNull = (value: unknown) =>
+const numberOrNull = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
 
 function parseJson(text: string): unknown {
@@ -86,7 +86,7 @@ export class ProgressTracker {
     []
   #current: Extract<YtdlpEvent, { type: 'progress' }> | null = null
 
-  setFormats(formats: { formatId: string; size: number | null }[]) {
+  setFormats(formats: { formatId: string; size: number | null }[]): void {
     this.#parts = formats.map((format) => ({ ...format, downloaded: 0, reported: null }))
   }
 

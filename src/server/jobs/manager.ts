@@ -103,7 +103,7 @@ export class JobManager {
   }
 
   /** Recovers persisted jobs, then opens the queue once `ready` settles (ADR 0005, 0009). */
-  async start(ready: Promise<unknown>) {
+  async start(ready: Promise<unknown>): Promise<void> {
     const rows = this.#options.db.prepare('SELECT seq, data FROM jobs ORDER BY seq').all() as {
       seq: number
       data: string
@@ -201,7 +201,7 @@ export class JobManager {
     const missing = info.entries.filter(
       (entry) => !entry.unavailable && !existing.has(sanitiseId(entry.videoId)),
     )
-    const isPending = (entry: (typeof missing)[number]) =>
+    const isPending = (entry: (typeof missing)[number]): boolean =>
       pendingUrls.has(entry.url) || pendingIds.has(sanitiseId(entry.videoId))
     const fresh = missing.filter((entry) => !isPending(entry))
     const batch = fresh.slice(0, MAX_BATCH_JOBS)
@@ -312,7 +312,7 @@ export class JobManager {
     return queued
   }
 
-  dismiss(id: string) {
+  dismiss(id: string): void {
     const { job } = this.#require(id)
     if (job.state !== 'failed' && job.state !== 'interrupted') {
       throw new AppError('conflict', 'Only failed or interrupted downloads can be dismissed.')
@@ -321,7 +321,7 @@ export class JobManager {
   }
 
   /** Stops running downloads so they don't outlive the server; they come back as interrupted. */
-  async shutdown() {
+  async shutdown(): Promise<void> {
     this.#stopping = true
     this.#accepting = false
     const running = [...this.#jobs.values()].filter((tracked) => tracked.running)
@@ -365,7 +365,7 @@ export class JobManager {
     return [...this.#jobs.values()].filter(({ job }) => SLOT_STATES.includes(job.state)).length
   }
 
-  #pump() {
+  #pump(): void {
     if (!this.#accepting || this.#stopping) return
     for (const tracked of this.#jobs.values()) {
       if (this.#slotsUsed() >= this.#options.maxConcurrent) return
@@ -384,7 +384,7 @@ export class JobManager {
     }
   }
 
-  async #run(tracked: Tracked) {
+  async #run(tracked: Tracked): Promise<void> {
     const { job } = tracked
     tracked.probeAbort = new AbortController()
     let info: ProbeInfo
@@ -439,7 +439,7 @@ export class JobManager {
   }
 
   /** `done`, or `skipped` when the video was already in the library; both clear after a while. */
-  #finish(tracked: Tracked, file: FileRef, skipped: boolean) {
+  #finish(tracked: Tracked, file: FileRef, skipped: boolean): void {
     const { job } = tracked
     job.folder = file.folder
     job.fileName = file.name
@@ -515,11 +515,11 @@ export class JobManager {
   }
 
   /** A cancelled job is removed as soon as its process has closed (ADR 0009). */
-  #settleCancel(tracked: Tracked) {
+  #settleCancel(tracked: Tracked): void {
     if (tracked.cancelRequested && !this.#stopping) this.#remove(tracked.job.id)
   }
 
-  #fail(tracked: Tracked, message: string) {
+  #fail(tracked: Tracked, message: string): void {
     tracked.job.error = message
     tracked.job.progress = null
     tracked.job.finishedAt = new Date().toISOString()
@@ -527,21 +527,21 @@ export class JobManager {
     this.#options.log?.(`job ${tracked.job.id} failed: ${message}`)
   }
 
-  #setState(tracked: Tracked, state: JobState) {
+  #setState(tracked: Tracked, state: JobState): void {
     tracked.job.state = state
     tracked.job.updatedAt = new Date().toISOString()
     if (state !== 'downloading' && state !== 'processing') tracked.job.progress = null
     this.#persist(tracked.job)
   }
 
-  #remove(id: string) {
+  #remove(id: string): void {
     clearTimeout(this.#jobs.get(id)?.removal)
     this.#jobs.delete(id)
     this.#deleteRow(id)
   }
 
   /** Progress is not stored; rows are written on state changes only (ADR 0009). */
-  #persist(job: Job) {
+  #persist(job: Job): void {
     const data = JSON.stringify({ ...job, progress: null })
     const { db } = this.#options
     const updated = db.prepare('UPDATE jobs SET data = ? WHERE id = ?').run(data, job.id)
@@ -554,7 +554,7 @@ export class JobManager {
     }
   }
 
-  #deleteRow(id: string) {
+  #deleteRow(id: string): void {
     this.#options.db.prepare('DELETE FROM jobs WHERE id = ?').run(id)
   }
 }

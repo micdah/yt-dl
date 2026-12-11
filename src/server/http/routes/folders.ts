@@ -12,6 +12,7 @@ import { createRouter, errorResponses, json } from '../router.ts'
 
 const tags = ['Folders']
 
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
 export function folderRoutes({ library, jobs }: Pick<AppDependencies, 'library' | 'jobs'>) {
   return createRouter()
     .openapi(

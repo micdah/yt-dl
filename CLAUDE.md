@@ -9,6 +9,7 @@
 ## Code
 
 - Node runs the server's `.ts` files directly via type stripping (ADR 0002): no enums, namespaces or parameter properties, and type-only imports must use `import type`.
+- Everything except tests declares explicit types (Biome `useExplicitType`, ADR 0002); React components return `JSX.Element` (or `JSX.Element | null`).
 - Unit tests sit beside their source as `*.spec.ts(x)`; all other test code lives in `test/` (ADR 0012). Production code never imports from `test/` or a spec file.
 - Web colours come from scheme-aware role variables (`--app-color-*` in `src/web/theme.ts`, or Mantine's own), never fixed palette shades like `gray.7` (ADR 0017).
 

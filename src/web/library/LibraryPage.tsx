@@ -27,12 +27,21 @@ import {
   IconSearch,
   IconTrash,
 } from '@tabler/icons-react'
-import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type JSX,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { folderLabel, splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
 import type { CheckFolderResponse, LibraryFile, LibraryFolder } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import {
   type BulkFailure,
+  type BulkResult,
   useCheckFolder,
   useFolders,
   useLibrary,
@@ -101,7 +110,7 @@ function readHidden(): boolean {
   }
 }
 
-function writeHidden(hidden: boolean) {
+function writeHidden(hidden: boolean): void {
   try {
     localStorage.setItem(HIDDEN_KEY, hidden ? '1' : '0')
   } catch {
@@ -119,7 +128,7 @@ function readWidth(): number {
   }
 }
 
-function writeWidth(width: number) {
+function writeWidth(width: number): void {
   try {
     localStorage.setItem(WIDTH_KEY, String(width))
   } catch {
@@ -136,7 +145,7 @@ function readSort(): LibrarySort {
   }
 }
 
-function writeSort(sort: LibrarySort) {
+function writeSort(sort: LibrarySort): void {
   try {
     localStorage.setItem(SORT_KEY, sort)
   } catch {
@@ -166,14 +175,15 @@ function isTyping(target: EventTarget | null): boolean {
   )
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+const plural = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`
 
 function movedTo(folder: string | null): string {
   return folder === null ? 'out of any folder' : `to “${folderLabel(folder)}”`
 }
 
 /** What checking a playlist-linked folder did (ADR 0016). */
-function notifyChecked(folder: string, result: CheckFolderResponse) {
+function notifyChecked(folder: string, result: CheckFolderResponse): void {
   const label = folderLabel(folder)
   const queued = result.queued.length
   const message =
@@ -199,7 +209,7 @@ function notifyChecked(folder: string, result: CheckFolderResponse) {
   })
 }
 
-function notifyDone(action: 'move' | 'delete', count: number, folder: string | null) {
+function notifyDone(action: 'move' | 'delete', count: number, folder: string | null): void {
   notifications.show({
     color: 'teal',
     message:
@@ -215,7 +225,7 @@ function notifyDropFailure(
   failed: readonly BulkFailure[],
   folder: string | null,
   stillSelected: boolean,
-) {
+): void {
   const one = failed.length === 1
   const reasons = new Set(failed.map((failure) => failure.message))
   const reason = reasons.size === 1 ? ` ${failed[0]?.message}` : ''
@@ -230,7 +240,7 @@ function notifyDropFailure(
 }
 
 /** The drag image: up to three stacked thumbnails and a count. */
-function paintDragImage(element: HTMLElement, files: readonly LibraryFile[]) {
+function paintDragImage(element: HTMLElement, files: readonly LibraryFile[]): void {
   const cards = files.slice(0, 3).map((file, index) => {
     const image = document.createElement('img')
     image.src = file.thumbnailUrl
@@ -245,7 +255,7 @@ function paintDragImage(element: HTMLElement, files: readonly LibraryFile[]) {
   element.replaceChildren(...cards, badge)
 }
 
-export function LibraryPage() {
+export function LibraryPage(): JSX.Element {
   const { data, error, isFetching, refetch } = useLibrary()
   const foldersQuery = useFolders()
   const [selected, select] = useFolderView()
@@ -300,7 +310,7 @@ export function LibraryPage() {
     return sortFiles(filterFiles(shown, query), sort)
   }, [data, view, query, sort])
   const filtering = query !== '' || view.kind !== 'all'
-  const close = () => setOpen(null)
+  const close = (): void => setOpen(null)
   const folderNames = useMemo(() => folders.map((folder) => folder.name), [folders])
 
   const selection = useSelection(files)
@@ -322,7 +332,7 @@ export function LibraryPage() {
   const dialogOpen =
     open !== null || bulk !== null || folderDialog !== null || (!wide && drawerOpen)
   useEffect(() => {
-    function keyDown(event: KeyboardEvent) {
+    function keyDown(event: KeyboardEvent): void {
       if (event.key === 'Shift') {
         shiftDown.current = true
         setRangeEnd(hovered.current)
@@ -340,19 +350,19 @@ export function LibraryPage() {
         setBulk({ action: 'delete', files: selection.files, fromSelection: true })
       }
     }
-    function shiftUp(event: KeyboardEvent) {
+    function shiftUp(event: KeyboardEvent): void {
       if (event.key !== 'Shift') return
       shiftDown.current = false
       setRangeEnd(null)
     }
-    function blur() {
+    function blur(): void {
       shiftDown.current = false
       setRangeEnd(null)
     }
     window.addEventListener('keydown', keyDown)
     window.addEventListener('keyup', shiftUp)
     window.addEventListener('blur', blur)
-    return () => {
+    return (): void => {
       window.removeEventListener('keydown', keyDown)
       window.removeEventListener('keyup', shiftUp)
       window.removeEventListener('blur', blur)
@@ -363,16 +373,16 @@ export function LibraryPage() {
   const dragging = dragged !== null
   useEffect(() => {
     if (!dragging) return
-    const end = () => setDragged(null)
+    const end = (): void => setDragged(null)
     window.addEventListener('pointerdown', end, true)
-    return () => window.removeEventListener('pointerdown', end, true)
+    return (): void => window.removeEventListener('pointerdown', end, true)
   }, [dragging])
 
   // The bar that held focus is gone once the selection clears, so focus moves to the toolbar.
   // A count rather than a flag, since a refetch may already have emptied the selection.
   const [refocusRequests, setRefocusRequests] = useState(0)
   const refocusHandled = useRef(0)
-  function clearAndRefocus() {
+  function clearAndRefocus(): void {
     selection.clear()
     setRefocusRequests((count) => count + 1)
   }
@@ -382,17 +392,17 @@ export function LibraryPage() {
     filterInput.current?.focus()
   }, [selecting, refocusRequests])
 
-  function selectFile(file: LibraryFile, gesture: SelectGesture) {
+  function selectFile(file: LibraryFile, gesture: SelectGesture): void {
     if (gesture === 'range') selection.selectRange(file)
     else selection.toggle(file)
   }
 
-  function hover(file: LibraryFile | null) {
+  function hover(file: LibraryFile | null): void {
     hovered.current = file
     if (shiftDown.current) setRangeEnd(file)
   }
 
-  function tileAction(action: TileAction, file: LibraryFile) {
+  function tileAction(action: TileAction, file: LibraryFile): void {
     if (action === 'move' || action === 'delete') {
       setBulk({ action, files: [file], fromSelection: false })
     } else {
@@ -400,7 +410,7 @@ export function LibraryPage() {
     }
   }
 
-  function dragStart(file: LibraryFile, event: DragEvent) {
+  function dragStart(file: LibraryFile, event: DragEvent): void {
     // A selected card carries the whole selection; any other card only itself.
     const carried = selection.has(file) ? selection.files : [file]
     event.dataTransfer.effectAllowed = 'move'
@@ -414,7 +424,7 @@ export function LibraryPage() {
     event.currentTarget.addEventListener('dragend', () => setDragged(null), { once: true })
   }
 
-  function dropFiles(folder: string | null) {
+  function dropFiles(folder: string | null): void {
     const moving = filesToMove(dragged ?? [], folder, folderNames)
     const wasSelected = moving.some((file) => selection.has(file))
     setDragged(null)
@@ -422,7 +432,7 @@ export function LibraryPage() {
     moveFiles.mutate(
       { files: moving, folder },
       {
-        onSuccess: ({ done, failed }) => {
+        onSuccess: ({ done, failed }: BulkResult): void => {
           if (failed.length === 0) {
             if (wasSelected) selection.clear()
             notifyDone('move', done, folder)
@@ -435,11 +445,11 @@ export function LibraryPage() {
       },
     )
   }
-  const setHidden = (next: boolean) => {
+  const setHidden = (next: boolean): void => {
     setHiddenState(next)
     writeHidden(next)
   }
-  const setSort = (next: LibrarySort) => {
+  const setSort = (next: LibrarySort): void => {
     setSortState(next)
     writeSort(next)
   }
@@ -456,7 +466,7 @@ export function LibraryPage() {
           : IconFolder
 
   // Per call rather than mutate's callbacks, which a second call would replace.
-  function checkFolder(folder: string) {
+  function checkFolder(folder: string): void {
     if (checking.has(folder)) return
     setChecking((current) => new Set(current).add(folder))
     check
@@ -480,11 +490,11 @@ export function LibraryPage() {
   }
 
   /** Renames a folder for Link, Unlink and Undo, keeping it selected if it was. */
-  function followRename(from: string, to: string) {
+  function followRename(from: string, to: string): void {
     if (view.kind === 'folder' && view.name === from) select({ kind: 'folder', name: to }, true)
   }
 
-  function unlink(folder: string) {
+  function unlink(folder: string): void {
     const label = folderLabel(folder)
     renameFolder.mutateAsync({ folder, name: label }).then(
       (renamed) => {
@@ -517,39 +527,39 @@ export function LibraryPage() {
       (error: Error) => notifications.show({ color: 'red', message: error.message }),
     )
   }
-  const sidebar = (inDrawer: boolean) => (
+  const sidebar = (inDrawer: boolean): JSX.Element => (
     <FolderSidebar
       folders={folders}
       counts={counts}
       total={allFiles.length}
       view={view}
-      onSelect={(next) => {
+      onSelect={(next: FolderView): void => {
         select(next)
         if (inDrawer) setDrawerOpen(false)
       }}
-      onNew={() => setFolderDialog({ kind: 'new' })}
-      onRename={(folder) => setFolderDialog({ kind: 'rename', folder })}
-      onDelete={(folder) => setFolderDialog({ kind: 'delete', folder })}
-      onCheck={(folder) => {
+      onNew={(): void => setFolderDialog({ kind: 'new' })}
+      onRename={(folder: string): void => setFolderDialog({ kind: 'rename', folder })}
+      onDelete={(folder: string): void => setFolderDialog({ kind: 'delete', folder })}
+      onCheck={(folder: string): void => {
         if (inDrawer) setDrawerOpen(false)
         checkFolder(folder)
       }}
-      onLink={(folder) => setFolderDialog({ kind: 'link', folder })}
+      onLink={(folder: string): void => setFolderDialog({ kind: 'link', folder })}
       onUnlink={unlink}
-      onCollapse={inDrawer ? undefined : () => setHidden(true)}
-      onClose={inDrawer ? () => setDrawerOpen(false) : undefined}
+      onCollapse={inDrawer ? undefined : (): void => setHidden(true)}
+      onClose={inDrawer ? (): void => setDrawerOpen(false) : undefined}
       dragging={inDrawer ? null : dragged}
       onDropFiles={inDrawer ? undefined : dropFiles}
     />
   )
 
-  const commitWidth = (next: number) => {
+  const commitWidth = (next: number): void => {
     setWidth(next)
     writeWidth(next)
   }
 
   // The page is centred and grows with the column, so the column's edge can move by half as much.
-  const measureFolderEdge = () => {
+  const measureFolderEdge = (): ((columnWidth: number) => number) => {
     const parent = layout.current?.parentElement
     const style = parent && getComputedStyle(parent)
     const available =
@@ -558,8 +568,8 @@ export function LibraryPage() {
           Number.parseFloat(style.paddingLeft) -
           Number.parseFloat(style.paddingRight)
         : Number.NaN
-    if (!(available > 0)) return (columnWidth: number) => columnWidth
-    return (columnWidth: number) =>
+    if (!(available > 0)) return (columnWidth: number): number => columnWidth
+    return (columnWidth: number): number =>
       columnWidth - Math.min(available, GRID_MAX_WIDTH + columnWidth + GAP) / 2
   }
 
@@ -601,9 +611,11 @@ export function LibraryPage() {
             min={FOLDERS_MIN_WIDTH}
             max={FOLDERS_MAX_WIDTH}
             measureEdge={measureFolderEdge}
-            onResize={(next) => layout.current?.style.setProperty('--folders-width', `${next}px`)}
+            onResize={(next: number): void =>
+              layout.current?.style.setProperty('--folders-width', `${next}px`)
+            }
             onCommit={commitWidth}
-            onReset={() => commitWidth(FOLDERS_MIN_WIDTH)}
+            onReset={(): void => commitWidth(FOLDERS_MIN_WIDTH)}
           />
         </div>
       )}
@@ -619,10 +631,10 @@ export function LibraryPage() {
               compact={!wide}
               onClear={clearAndRefocus}
               onSelectAll={selection.selectAll}
-              onMove={() =>
+              onMove={(): void =>
                 setBulk({ action: 'move', files: selection.files, fromSelection: true })
               }
-              onDelete={() =>
+              onDelete={(): void =>
                 setBulk({ action: 'delete', files: selection.files, fromSelection: true })
               }
             />
@@ -636,7 +648,7 @@ export function LibraryPage() {
                   leftSection={
                     wide ? <IconLayoutSidebarLeftExpand size={18} /> : <ViewIcon size={18} />
                   }
-                  onClick={() => (wide ? setHidden(false) : setDrawerOpen(true))}
+                  onClick={(): void => (wide ? setHidden(false) : setDrawerOpen(true))}
                   aria-label={`Folders: ${viewLabel(view)}`}
                   justify={wide ? undefined : 'flex-start'}
                   styles={{ label: { overflow: 'hidden', textOverflow: 'ellipsis' } }}
@@ -652,10 +664,14 @@ export function LibraryPage() {
               placeholder="Filter by file name"
               leftSection={<IconSearch size={16} />}
               value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
+              onChange={(event: ChangeEvent<HTMLInputElement>): void =>
+                setQuery(event.currentTarget.value)
+              }
               rightSectionPointerEvents="all"
               rightSection={
-                query && <CloseButton aria-label="Clear filter" onClick={() => setQuery('')} />
+                query && (
+                  <CloseButton aria-label="Clear filter" onClick={(): void => setQuery('')} />
+                )
               }
               style={{ flex: '1 1 150px', maxWidth: 400 }}
             />
@@ -663,14 +679,16 @@ export function LibraryPage() {
               aria-label="Sort"
               data={SORT_OPTIONS}
               value={sort}
-              onChange={(event) => setSort(event.currentTarget.value as LibrarySort)}
+              onChange={(event: ChangeEvent<HTMLSelectElement>): void =>
+                setSort(event.currentTarget.value as LibrarySort)
+              }
             />
             <ActionIcon
               variant="default"
               size="input-sm"
               aria-label="Rescan download folder"
               loading={isFetching}
-              onClick={() => {
+              onClick={(): void => {
                 void refetch()
                 void foldersQuery.refetch()
               }}
@@ -682,7 +700,7 @@ export function LibraryPage() {
                 variant="default"
                 leftSection={<IconPlaylistAdd size={18} />}
                 loading={checking.has(current.name)}
-                onClick={() => checkFolder(current.name)}
+                onClick={(): void => checkFolder(current.name)}
                 style={{ flex: wide ? 'none' : '1 1 auto' }}
               >
                 Check for new videos
@@ -755,7 +773,7 @@ export function LibraryPage() {
                   <Button
                     leftSection={<IconPlaylistAdd size={16} />}
                     loading={checking.has(current.name)}
-                    onClick={() => checkFolder(current.name)}
+                    onClick={(): void => checkFolder(current.name)}
                   >
                     Check for new videos
                   </Button>
@@ -764,7 +782,7 @@ export function LibraryPage() {
                   variant="outline"
                   color="var(--app-color-error)"
                   leftSection={<IconTrash size={16} />}
-                  onClick={() => setFolderDialog({ kind: 'delete', folder: current.name })}
+                  onClick={(): void => setFolderDialog({ kind: 'delete', folder: current.name })}
                 >
                   Delete folder
                 </Button>
@@ -788,7 +806,7 @@ export function LibraryPage() {
               onSelect={selectFile}
               onHover={hasPointer ? hover : undefined}
               onDragStart={dragStart}
-              onDragEnd={() => setDragged(null)}
+              onDragEnd={(): void => setDragged(null)}
             />
           ))}
         </div>
@@ -796,7 +814,7 @@ export function LibraryPage() {
 
       <Drawer
         opened={!wide && drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={(): void => setDrawerOpen(false)}
         withCloseButton={false}
         size={300}
         aria-label="Folders"
@@ -819,8 +837,8 @@ export function LibraryPage() {
       {bulk?.action === 'move' && (
         <MoveModal
           files={bulk.files}
-          onClose={() => setBulk(null)}
-          onSuccess={(count, folder) => {
+          onClose={(): void => setBulk(null)}
+          onSuccess={(count: number, folder: string | null): void => {
             if (bulk.fromSelection) clearAndRefocus()
             notifyDone('move', count, folder)
           }}
@@ -830,8 +848,8 @@ export function LibraryPage() {
       {bulk?.action === 'delete' && (
         <DeleteModal
           files={bulk.files}
-          onClose={() => setBulk(null)}
-          onSuccess={(count) => {
+          onClose={(): void => setBulk(null)}
+          onSuccess={(count: number): void => {
             if (bulk.fromSelection) clearAndRefocus()
             notifyDone('delete', count, null)
           }}
@@ -841,15 +859,15 @@ export function LibraryPage() {
       <div ref={ghost} className={classes.ghost} aria-hidden />
       {folderDialog?.kind === 'new' && (
         <NewFolderModal
-          onClose={() => setFolderDialog(null)}
-          onCreated={(name) => select({ kind: 'folder', name })}
+          onClose={(): void => setFolderDialog(null)}
+          onCreated={(name: string): void => select({ kind: 'folder', name })}
         />
       )}
       {folderDialog?.kind === 'rename' && (
         <RenameFolderModal
           folder={folderDialog.folder}
-          onClose={() => setFolderDialog(null)}
-          onRenamed={(name) => {
+          onClose={(): void => setFolderDialog(null)}
+          onRenamed={(name: string): void => {
             if (view.kind === 'folder' && view.name === folderDialog.folder) {
               select({ kind: 'folder', name }, true)
             }
@@ -860,8 +878,8 @@ export function LibraryPage() {
         <LinkFolderModal
           folder={folderDialog.folder}
           folderFiles={data ? (counts.get(folderDialog.folder) ?? 0) : undefined}
-          onClose={() => setFolderDialog(null)}
-          onLinked={(name, playlistTitle) => {
+          onClose={(): void => setFolderDialog(null)}
+          onLinked={(name: string, playlistTitle: string | null): void => {
             followRename(folderDialog.folder, name)
             notifications.show({
               color: 'teal',
@@ -885,8 +903,8 @@ export function LibraryPage() {
       {folderDialog?.kind === 'delete' && (
         <DeleteFolderModal
           folder={folderDialog.folder}
-          onClose={() => setFolderDialog(null)}
-          onDeleted={() => {
+          onClose={(): void => setFolderDialog(null)}
+          onDeleted={(): void => {
             if (view.kind === 'folder' && view.name === folderDialog.folder) {
               select({ kind: 'all' }, true)
             }

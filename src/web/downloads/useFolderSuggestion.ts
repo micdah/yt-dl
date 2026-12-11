@@ -10,13 +10,30 @@ import {
 } from '../lib/library.ts'
 import type { PreviewState } from './useNameSuggestion.ts'
 
+export interface FolderSuggestion {
+  /** The text in the field. */
+  value: string
+  picked: string | null
+  choice: FolderChoice
+  playlist: PlaylistLink | undefined
+  /** The on-disk folder the field resolves to; null is outside any folder. */
+  folder: string | null
+  setValue: (next: string, nextPicked: string | null) => void
+  /** No folder is known yet; the server picks the uploader's unless the user picks one. */
+  pending: boolean
+  edited: boolean
+  reset: () => void
+  /** Sent only when edited; otherwise the job's own probe picks the uploader's folder. */
+  request: string | null | undefined
+}
+
 /**
  * Folder field state for the download form (ADR 0015, 0016). It follows the preview's suggested
  * folder (the uploader's, or the playlist's) until the user edits it. An edit belongs to the URL
  * it was made for, so a URL change resets the field, and a preview that arrives late never
  * overwrites an edit. The field shows labels; `folder` is the on-disk folder it resolves to.
  */
-export function useFolderSuggestion(url: string, preview: PreviewState) {
+export function useFolderSuggestion(url: string, preview: PreviewState): FolderSuggestion {
   const [edit, setEdit] = useState<{ url: string; value: string; picked: string | null } | null>(
     null,
   )
@@ -47,20 +64,16 @@ export function useFolderSuggestion(url: string, preview: PreviewState) {
   const edited = touched && (suggested === undefined || folder !== suggested)
 
   return {
-    /** The text in the field. */
     value,
     picked,
     choice,
     playlist,
-    /** The on-disk folder the field resolves to; null is outside any folder. */
     folder,
-    setValue: (next: string, nextPicked: string | null) =>
+    setValue: (next: string, nextPicked: string | null): void =>
       setEdit({ url, value: next, picked: nextPicked }),
-    /** No folder is known yet; the server picks the uploader's unless the user picks one. */
     pending: !touched && suggested === undefined,
     edited,
-    reset: () => setEdit(null),
-    /** Sent only when edited; otherwise the job's own probe picks the uploader's folder. */
+    reset: (): void => setEdit(null),
     request: edited ? folder : undefined,
   }
 }

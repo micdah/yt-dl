@@ -25,7 +25,7 @@ export interface StartOptions {
   killGraceMs?: number
 }
 
-function signalGroup(pid: number | undefined, signal: NodeJS.Signals) {
+function signalGroup(pid: number | undefined, signal: NodeJS.Signals): void {
   if (pid === undefined) return
   try {
     process.kill(-pid, signal)
@@ -62,7 +62,7 @@ export function startProcess(
 
   return {
     closed,
-    stop() {
+    stop(): void {
       if (escalation) return
       signalGroup(child.pid, 'SIGTERM')
       escalation = setTimeout(
@@ -71,7 +71,7 @@ export function startProcess(
       )
       escalation.unref()
     },
-    kill() {
+    kill(): void {
       clearTimeout(escalation)
       signalGroup(child.pid, 'SIGKILL')
     },
@@ -94,8 +94,8 @@ export async function runToCompletion(
   const stderr: string[] = []
   const running = startProcess(command, args, {
     env: options.env,
-    onStdoutLine: (line) => stdout.push(line),
-    onStderrLine: (line) => stderr.push(line),
+    onStdoutLine: (line: string) => stdout.push(line),
+    onStderrLine: (line: string) => stderr.push(line),
     killGraceMs: 2_000,
   })
   let timedOut = false
@@ -106,7 +106,7 @@ export async function runToCompletion(
           timedOut = true
           running.stop()
         }, options.timeoutMs)
-  const onAbort = () => running.stop()
+  const onAbort = (): void => running.stop()
   options.signal?.addEventListener('abort', onAbort, { once: true })
   try {
     const status = await running.closed

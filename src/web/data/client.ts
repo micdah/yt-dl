@@ -69,7 +69,10 @@ async function unwrap<T extends ClientResponse<unknown>>(call: Promise<T>): Prom
 
 // hc puts path params into the URL as given and encodes queries with `+` for spaces. The folder
 // is a query parameter and must use %20: a proxy that strips a path prefix may decode it (ADR 0015).
-const encodeQuerySpaces: typeof fetch = (input, init) => {
+const encodeQuerySpaces: typeof fetch = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> => {
   const url = String(input)
   const queryStart = url.indexOf('?')
   const fixed =
@@ -82,13 +85,15 @@ const encodeQuerySpaces: typeof fetch = (input, init) => {
 // Relative, so the app works under any path prefix behind a reverse proxy (ADR 0004).
 export function createHttpClient(baseUrl = 'api'): ApiClient {
   const api = hc<ApiType>(baseUrl, { fetch: encodeQuerySpaces })
-  const file = (ref: FileRef) => ({
+  const file = (ref: FileRef): { param: { name: string }; query: { folder?: string } } => ({
     param: { name: encodeURIComponent(ref.name) },
     query: ref.folder === null ? {} : { folder: ref.folder },
   })
-  const folder = (name: string) => ({ param: { folder: encodeURIComponent(name) } })
-  const job = (id: string) => ({ param: { id: encodeURIComponent(id) } })
-  const fileUrl = ({ folder, name }: FileRef, download: boolean) => {
+  const folder = (name: string): { param: { folder: string } } => ({
+    param: { folder: encodeURIComponent(name) },
+  })
+  const job = (id: string): { param: { id: string } } => ({ param: { id: encodeURIComponent(id) } })
+  const fileUrl = ({ folder, name }: FileRef, download: boolean): string => {
     const query = new URLSearchParams(download ? { download: '1' } : {})
     if (folder !== null) query.set('folder', folder)
     const search = query.toString().replaceAll('+', '%20')
@@ -97,33 +102,35 @@ export function createHttpClient(baseUrl = 'api'): ApiClient {
 
   return {
     listJobs: () => unwrap(api.jobs.$get()),
-    createJob: (json) => unwrap(api.jobs.$post({ json })),
-    createJobs: (json) => unwrap(api.jobs.batch.$post({ json })),
-    cancelJob: async (id) => {
+    createJob: (json: CreateJobRequest) => unwrap(api.jobs.$post({ json })),
+    createJobs: (json: CreateJobsRequest) => unwrap(api.jobs.batch.$post({ json })),
+    cancelJob: async (id: string) => {
       await unwrap(api.jobs[':id'].cancel.$post(job(id)))
     },
-    retryJob: (id) => unwrap(api.jobs[':id'].retry.$post(job(id))),
-    dismissJob: async (id) => {
+    retryJob: (id: string) => unwrap(api.jobs[':id'].retry.$post(job(id))),
+    dismissJob: async (id: string) => {
       await unwrap(api.jobs[':id'].$delete(job(id)))
     },
-    probe: (url, signal) => unwrap(api.probe.$post({ json: { url } }, { init: { signal } })),
+    probe: (url: string, signal?: AbortSignal) =>
+      unwrap(api.probe.$post({ json: { url } }, { init: { signal } })),
     listLibrary: () => unwrap(api.library.$get()),
-    renameFile: (ref, baseName) =>
+    renameFile: (ref: FileRef, baseName: string) =>
       unwrap(api.library[':name'].$patch({ ...file(ref), json: { baseName } })),
-    moveFile: (ref, target) =>
+    moveFile: (ref: FileRef, target: string | null) =>
       unwrap(api.library[':name'].move.$post({ ...file(ref), json: { folder: target } })),
-    deleteFile: async (ref) => {
+    deleteFile: async (ref: FileRef) => {
       await unwrap(api.library[':name'].$delete(file(ref)))
     },
-    fileUrl: (ref, options) => fileUrl(ref, options?.download ?? false),
+    fileUrl: (ref: FileRef, options?: { download?: boolean }) =>
+      fileUrl(ref, options?.download ?? false),
     listFolders: () => unwrap(api.folders.$get()),
-    createFolder: (name) => unwrap(api.folders.$post({ json: { name } })),
-    renameFolder: (from, name) =>
+    createFolder: (name: string) => unwrap(api.folders.$post({ json: { name } })),
+    renameFolder: (from: string, name: string) =>
       unwrap(api.folders[':folder'].$patch({ ...folder(from), json: { name } })),
-    deleteFolder: async (name) => {
+    deleteFolder: async (name: string) => {
       await unwrap(api.folders[':folder'].$delete(folder(name)))
     },
-    checkFolder: (name) => unwrap(api.folders[':folder'].check.$post(folder(name))),
+    checkFolder: (name: string) => unwrap(api.folders[':folder'].check.$post(folder(name))),
     ytdlpStatus: () => unwrap(api.ytdlp.$get()),
     updateYtdlp: () => unwrap(api.ytdlp.update.$post()),
   }

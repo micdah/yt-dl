@@ -1,13 +1,12 @@
+import type { JSX } from 'react'
 import { folderLabel, splitPlaylistSuffix } from '../../shared/names.ts'
 import { FolderInput } from '../components/FolderInput.tsx'
 import { useFolders } from '../data/queries.ts'
 import { isOnlyDots, sortFolderNames } from '../lib/library.ts'
-import type { useFolderSuggestion } from './useFolderSuggestion.ts'
-
-type FolderState = ReturnType<typeof useFolderSuggestion>
+import type { FolderSuggestion } from './useFolderSuggestion.ts'
 
 /** What saving a playlist into the chosen folder means for its link (ADR 0016). */
-function playlistHint(state: FolderState, linkedFolder: string | undefined): string {
+function playlistHint(state: FolderSuggestion, linkedFolder: string | undefined): string {
   const { choice, playlist } = state
   if (!playlist) return ''
   if (choice.kind === 'root') return 'Picked videos are saved outside any folder.'
@@ -26,7 +25,7 @@ function playlistHint(state: FolderState, linkedFolder: string | undefined): str
 }
 
 /** The download form's Folder field, for a single video or a playlist's batch (ADR 0015, 0016). */
-export function FolderField({ state }: { state: FolderState }) {
+export function FolderField({ state }: { state: FolderSuggestion }): JSX.Element {
   const names = (useFolders().data?.folders ?? []).map((folder) => folder.name)
   const { playlist } = state
   const empty = state.choice.kind === 'root'

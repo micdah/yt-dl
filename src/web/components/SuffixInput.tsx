@@ -1,5 +1,5 @@
 import { Box, Group, Input } from '@mantine/core'
-import type { ReactNode } from 'react'
+import type { ChangeEvent, JSX, ReactNode } from 'react'
 
 interface SuffixInputProps {
   id: string
@@ -17,7 +17,7 @@ interface SuffixInputProps {
 }
 
 /** Text input with a fixed, non-editable suffix such as " [id].mp4". */
-export function SuffixInput(props: SuffixInputProps) {
+export function SuffixInput(props: SuffixInputProps): JSX.Element {
   const { id, label, value, onChange, suffix, placeholder, description, error, rightSection } =
     props
   return (
@@ -27,7 +27,9 @@ export function SuffixInput(props: SuffixInputProps) {
           id={id}
           aria-label={props.ariaLabel}
           value={value}
-          onChange={(event) => onChange(event.currentTarget.value)}
+          onChange={(event: ChangeEvent<HTMLInputElement>): void =>
+            onChange(event.currentTarget.value)
+          }
           placeholder={placeholder}
           error={Boolean(error)}
           rightSection={rightSection}

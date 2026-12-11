@@ -78,16 +78,16 @@ interface Probed extends FileVersion {
 const BACKGROUND_PROBES = 2
 const PROBE_ANNOUNCE_INTERVAL_MS = 2_000
 
-const isMediaFile = (name: string) =>
+const isMediaFile = (name: string): boolean =>
   !name.startsWith('.') && MEDIA_EXTENSIONS.has(extname(name).toLowerCase())
 
 // Dirent types come from lstat, so symlinked folders are left out.
-const isFolder = (entry: Dirent) => entry.isDirectory() && !entry.name.startsWith('.')
+const isFolder = (entry: Dirent): boolean => entry.isDirectory() && !entry.name.startsWith('.')
 
-const createdMs = (stats: Stats) =>
+const createdMs = (stats: Stats): number =>
   Math.trunc(stats.birthtimeMs > 0 ? stats.birthtimeMs : stats.mtimeMs)
 
-const keyOf = ({ folder, name }: FileRef) => (folder === null ? name : `${folder}/${name}`)
+const keyOf = ({ folder, name }: FileRef): string => (folder === null ? name : `${folder}/${name}`)
 
 /** Neither folder nor file names contain "/", so the first one separates them. */
 function refOf(path: string): FileRef {
@@ -374,7 +374,7 @@ export class Library {
    * a hidden temporary name. A stale kernel lookup of the new name can still turn the second step
    * into a no-op; that is detected, and the entry is put back under its old name.
    */
-  async #renameCaseOnly(parent: string, name: string, newName: string) {
+  async #renameCaseOnly(parent: string, name: string, newName: string): Promise<void> {
     const path = join(parent, name)
     const hidden = `.rename-${randomUUID()}`
     const temporary = join(parent, hidden)
@@ -503,7 +503,7 @@ export class Library {
   }
 
   /** Queues every file not probed yet for a background probe. */
-  #probePending() {
+  #probePending(): void {
     const rows = this.#db.prepare('SELECT path FROM files WHERE meta_done = 0').all() as {
       path: string
     }[]
@@ -512,7 +512,7 @@ export class Library {
   }
 
   // Never awaited by its callers: probes store through the queue, which may be running them.
-  #pumpProbes() {
+  #pumpProbes(): void {
     while (this.#backgroundProbes < BACKGROUND_PROBES) {
       const [key] = this.#probeBacklog
       if (key === undefined) return
@@ -528,7 +528,7 @@ export class Library {
     }
   }
 
-  async #probeInBackground(key: string) {
+  async #probeInBackground(key: string): Promise<void> {
     const version = await this.#version(key)
     const row = this.#row(key)
     if (!version || !row || row.meta_done) return
@@ -536,14 +536,14 @@ export class Library {
   }
 
   /** Probe results bump libraryRev at most every few seconds, and once probing is done. */
-  #announceProbes() {
+  #announceProbes(): void {
     if (!this.#unannouncedProbes) return
     this.#unannouncedProbes = false
     this.#lastProbeAnnouncement = Date.now()
     this.#rev += 1
   }
 
-  #announceProbesIfIdle() {
+  #announceProbesIfIdle(): void {
     if (this.#probesInFlight.size === 0 && this.#probeBacklog.size === 0) this.#announceProbes()
   }
 
@@ -561,7 +561,7 @@ export class Library {
   /** Media files in the root and one level of folders; anything deeper is ignored. */
   async #mediaOnDisk(): Promise<{ ref: FileRef; path: string }[]> {
     const found: { ref: FileRef; path: string }[] = []
-    const collect = async (folder: string | null) => {
+    const collect = async (folder: string | null): Promise<void> => {
       const parent = this.#folderPath(folder)
       const entries = await readdir(parent, { withFileTypes: true }).catch(() => [])
       for (const name of entries
@@ -576,7 +576,7 @@ export class Library {
     return found
   }
 
-  async #reconcile() {
+  async #reconcile(): Promise<void> {
     const onDisk = new Map<string, Stats>()
     for (const { ref, path } of await this.#mediaOnDisk()) {
       const stats = await stat(path).catch(() => null)
@@ -608,7 +608,7 @@ export class Library {
     this.#probePending()
   }
 
-  async #removeOrphanThumbs() {
+  async #removeOrphanThumbs(): Promise<void> {
     const referenced = new Set(
       (
         this.#db.prepare("SELECT thumb FROM files WHERE thumb <> ''").all() as { thumb: string }[]
@@ -639,7 +639,7 @@ export class Library {
   }
 
   /** A playlist is linked to one folder at most (ADR 0016); `except` is the folder being renamed. */
-  async #rejectSecondLink(name: string, except: string | null) {
+  async #rejectSecondLink(name: string, except: string | null): Promise<void> {
     const { playlistId } = splitPlaylistSuffix(name)
     if (!playlistId) return
     const other = (await this.#folderNames())
@@ -702,7 +702,7 @@ export class Library {
     )
   }
 
-  #upsert(row: FileRow) {
+  #upsert(row: FileRow): void {
     this.#db
       .prepare(
         `INSERT INTO files (path, size, mtime_ms, created_ms, duration_sec, source_url, meta_done, media, thumb)
@@ -725,12 +725,12 @@ export class Library {
       )
   }
 
-  async #forget(key: string, row = this.#row(key)) {
+  async #forget(key: string, row: FileRow | null = this.#row(key)): Promise<void> {
     this.#db.prepare('DELETE FROM files WHERE path = ?').run(key)
     if (row) await this.#removeThumb(row).catch(() => {})
   }
 
-  async #removeThumb(row: FileRow) {
+  async #removeThumb(row: FileRow): Promise<void> {
     if (row.thumb) await rm(join(this.#thumbsDir, row.thumb), { force: true })
   }
 }

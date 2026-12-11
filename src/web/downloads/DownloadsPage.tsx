@@ -1,11 +1,12 @@
 import { Anchor, Group, Paper, Stack, Text, Title } from '@mantine/core'
 import { IconDownload } from '@tabler/icons-react'
+import type { JSX } from 'react'
 import { useJobs } from '../data/queries.ts'
 import { routeHref } from '../useRoute.ts'
 import { DownloadForm } from './DownloadForm.tsx'
 import { JobCard } from './JobCard.tsx'
 
-export function DownloadsPage() {
+export function DownloadsPage(): JSX.Element {
   const { data, error } = useJobs()
   const jobs = data?.jobs ?? []
   const queued = jobs.filter((job) => job.state === 'queued').length

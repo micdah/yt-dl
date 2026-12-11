@@ -24,10 +24,12 @@ Simple, easy to maintain, one toolchain. Exact versions are pinned in `package.j
 - **Icons:** `@tabler/icons-react` (the set Mantine's docs use).
 - **Client data fetching:** TanStack Query (adaptive `refetchInterval`, focus refetch, mutation invalidation). This replaces hand-written polling and cache code.
 - **Tooling:** Biome 2 (lint + format), Vitest 5 (+ React Testing Library, jsdom).
+- **Explicit types:** Biome's `useExplicitType` is an error everywhere except tests (`*.spec.ts(x)`, `test/`). Functions, members, parameters and module-level values declare their types instead of relying on inference; React components return `JSX.Element` (or `JSX.Element | null`). The Hono route builders are the exception: they suppress the rule because `ApiType` is inferred from them (ADR 0018).
 - **npm scripts:** `dev` (Vite dev server, proxying `/api` to the server on port 8080), `dev:server` (`node --watch src/server/main.ts`), `dev:mock` (UI only, against the in-memory mock API, ADR 0012), `build` (Vite), `start`, `test`, `test:watch`, `check` (Biome + tsc), `format`, `openapi` (writes `docs/design/openapi.json` from the routes, ADR 0018), `screenshots` (README screenshots and demo from the mock UI, ADR 0012).
 
 ## Consequences
 
 - One language everywhere, and the server needs no build step.
 - Type stripping forbids enums, namespaces and parameter properties. Biome/tsc config enforces this.
+- `useExplicitType` is a nursery rule, outside Biome's semantic versioning: any Biome update can change what it reports and need code fixes in its PR (ADR 0014). Promotion out of nursery renames it, so the `biome.json` key, the test override and the `lint/nursery/useExplicitType` suppressions are renamed with it.
 - `node:sqlite` is synchronous. That's fine at this scale (single user, small tables).

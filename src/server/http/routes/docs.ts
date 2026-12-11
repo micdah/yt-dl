@@ -21,12 +21,12 @@ export const OPENAPI_PATH = '/api/openapi.json'
 const SWAGGER_UI_VERSION = '5.36.0'
 
 /** The OpenAPI document for every route registered on `app`. */
-export function openApiDocument(app: OpenAPIHono) {
+export function openApiDocument(app: OpenAPIHono): ReturnType<OpenAPIHono['getOpenAPI31Document']> {
   return app.getOpenAPI31Document(CONFIG)
 }
 
 /** Serves the document and Swagger UI (whose assets load from a CDN in the browser). */
-export function addDocs(app: OpenAPIHono) {
+export function addDocs(app: OpenAPIHono): void {
   app.doc31(OPENAPI_PATH, CONFIG)
   app.get(
     '/api/docs',

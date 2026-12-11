@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type HookHandler, type Plugin } from 'vite'
 
-const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+const fromRoot = (path: string): string => fileURLToPath(new URL(path, import.meta.url))
 
 /** The repository URL from package.json: the UI's source link (AGPL-3.0 section 13). */
 const sourceUrl: string = JSON.parse(readFileSync(fromRoot('./package.json'), 'utf8')).repository
@@ -16,7 +16,11 @@ function mockApi(): Plugin {
   return {
     name: 'mock-api',
     enforce: 'pre',
-    async resolveId(source, importer, options) {
+    async resolveId(
+      source: string,
+      importer: string | undefined,
+      options: Parameters<HookHandler<NonNullable<Plugin['resolveId']>>>[2],
+    ): Promise<string | null> {
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
       return resolved?.id === httpClient ? mockClient : null
     },

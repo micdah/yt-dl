@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type Dispatch, type SetStateAction, useEffect, useState } from 'react'
 import type { ProbeResponse } from '../../shared/schemas/index.ts'
 import { ApiError } from '../data/client.ts'
 import { useApi } from '../data/context.tsx'
@@ -10,12 +10,22 @@ export type PreviewState =
   | { status: 'ready'; preview: ProbeResponse }
   | { status: 'error'; message: string; mayStillWork: boolean }
 
+export interface NameSuggestion {
+  name: string
+  setName: Dispatch<SetStateAction<string>>
+  preview: PreviewState
+  edited: boolean
+  reset: () => void
+  /** Sent only when it differs from the suggestion; otherwise the server infers it. */
+  customName: string | undefined
+}
+
 /**
  * Preview and name field state for the download form (ADR 0007, 0008): every URL change clears
  * the name, then fills it with the new video's suggestion (playlists have no single name);
  * responses for a superseded URL are dropped.
  */
-export function useNameSuggestion(url: string, debounceMs = 400) {
+export function useNameSuggestion(url: string, debounceMs = 400): NameSuggestion {
   const api = useApi()
   const [name, setName] = useState('')
   const [preview, setPreview] = useState<PreviewState>({ status: 'idle' })
@@ -46,7 +56,7 @@ export function useNameSuggestion(url: string, debounceMs = 400) {
         },
       )
     }, debounceMs)
-    return () => {
+    return (): void => {
       clearTimeout(timer)
       controller.abort()
     }
@@ -63,8 +73,9 @@ export function useNameSuggestion(url: string, debounceMs = 400) {
     setName,
     preview,
     edited: suggested !== null && name !== suggested,
-    reset: () => suggested !== null && setName(suggested),
-    /** Sent only when it differs from the suggestion; otherwise the server infers it. */
+    reset: (): void => {
+      if (suggested !== null) setName(suggested)
+    },
     customName: trimmed === '' || trimmed === suggested ? undefined : trimmed,
   }
 }

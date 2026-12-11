@@ -18,7 +18,7 @@ import {
   IconListDetails,
   IconPlayerPlayFilled,
 } from '@tabler/icons-react'
-import { type FormEvent, useState } from 'react'
+import { type ChangeEvent, type FormEvent, type JSX, useState } from 'react'
 import type { PlaylistProbe, VideoProbe } from '../../shared/schemas/index.ts'
 import { playlistUrlOf } from '../../shared/url.ts'
 import { SuffixInput } from '../components/SuffixInput.tsx'
@@ -30,7 +30,7 @@ import { PlaylistPicker, playlistCounts } from './PlaylistPicker.tsx'
 import { useFolderSuggestion } from './useFolderSuggestion.ts'
 import { useNameSuggestion } from './useNameSuggestion.ts'
 
-export function DownloadForm() {
+export function DownloadForm(): JSX.Element {
   const [url, setUrl] = useState('')
   const trimmedUrl = url.trim()
   const suggestion = useNameSuggestion(trimmedUrl)
@@ -46,10 +46,10 @@ export function DownloadForm() {
   const folder = useFolderSuggestion(trimmedUrl, preview)
 
   // Keep a URL the user started typing while the request was in flight.
-  const clearUrl = (submitted: string) =>
+  const clearUrl = (submitted: string): void =>
     setUrl((current) => (current.trim() === submitted ? '' : current))
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent): void {
     event.preventDefault()
     // A playlist is submitted by its picker; Enter in the URL field does nothing then.
     if (!urlIsValid || playlist || video?.existingFile || isOnlyDots(folder.value)) return
@@ -72,7 +72,9 @@ export function DownloadForm() {
           inputMode="url"
           placeholder="https://www.youtube.com/watch?v=…"
           value={url}
-          onChange={(event) => setUrl(event.currentTarget.value)}
+          onChange={(event: ChangeEvent<HTMLInputElement>): void =>
+            setUrl(event.currentTarget.value)
+          }
           error={urlError}
           autoComplete="off"
         />
@@ -94,7 +96,7 @@ export function DownloadForm() {
               variant="subtle"
               size="compact-sm"
               leftSection={<IconListDetails size={16} />}
-              onClick={() => setUrl(playlistUrl)}
+              onClick={(): void => setUrl(playlistUrl)}
             >
               Load the whole playlist instead
             </Button>
@@ -109,7 +111,7 @@ export function DownloadForm() {
               folder={folder.folder}
               folderText={folder.value}
               folderChoice={folder.choice}
-              onQueued={() => clearUrl(trimmedUrl)}
+              onQueued={(): void => clearUrl(trimmedUrl)}
             />
           </>
         ) : (
@@ -170,7 +172,7 @@ export function DownloadForm() {
   )
 }
 
-function VideoSummary({ video }: { video: VideoProbe }) {
+function VideoSummary({ video }: { video: VideoProbe }): JSX.Element {
   return (
     <Summary
       thumbnailUrl={video.thumbnailUrl}
@@ -186,7 +188,7 @@ function VideoSummary({ video }: { video: VideoProbe }) {
   )
 }
 
-function PlaylistSummary({ playlist }: { playlist: PlaylistProbe }) {
+function PlaylistSummary({ playlist }: { playlist: PlaylistProbe }): JSX.Element {
   const counts = playlistCounts(playlist)
   const total = playlist.entries.length
   return (
@@ -213,7 +215,7 @@ interface SummaryProps {
   note?: string | null
 }
 
-function Summary({ loading, thumbnailUrl, title, details = [], note }: SummaryProps) {
+function Summary({ loading, thumbnailUrl, title, details = [], note }: SummaryProps): JSX.Element {
   return (
     <Group
       gap="sm"

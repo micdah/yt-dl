@@ -1,5 +1,5 @@
 import { Tooltip } from '@mantine/core'
-import type { MouseEvent } from 'react'
+import type { JSX, MouseEvent } from 'react'
 import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { formatDate, formatDay } from '../lib/format.ts'
 import { fileDate } from '../lib/library.ts'
@@ -14,7 +14,7 @@ export function FileDate({
   file: LibraryFile
   className?: string
   onClick?: (event: MouseEvent) => void
-}) {
+}): JSX.Element {
   const { at, uploaded } = fileDate(file)
   const date = uploaded ? formatDay(at) : formatDate(at)
   return (
