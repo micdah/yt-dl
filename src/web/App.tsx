@@ -1,5 +1,6 @@
 import { ActionIcon, AppShell, Badge, Button, Group, Tabs, Text, Tooltip } from '@mantine/core'
 import { IconBrandGithub, IconDownload } from '@tabler/icons-react'
+import type { JSX } from 'react'
 import classes from './App.module.css'
 import { ThemeMenu } from './components/ThemeMenu.tsx'
 import { ApiError } from './data/client.ts'
@@ -8,7 +9,7 @@ import { DownloadsPage } from './downloads/DownloadsPage.tsx'
 import { LibraryPage } from './library/LibraryPage.tsx'
 import { type Route, useRoute } from './useRoute.ts'
 
-export function App() {
+export function App(): JSX.Element {
   const [route, navigate] = useRoute()
   const { data } = useJobs()
   useLibrarySync()
@@ -19,7 +20,9 @@ export function App() {
       <AppShell.Header>
         <Tabs
           value={route}
-          onChange={(value) => value && navigate(value as Route)}
+          onChange={(value: string | null): void => {
+            if (value) navigate(value as Route)
+          }}
           h="100%"
           classNames={{ list: classes.tabs, tab: classes.tab }}
         >
@@ -66,7 +69,7 @@ export function App() {
 }
 
 /** Offers this app's source to its users, as AGPL-3.0 section 13 requires of hosted versions. */
-function SourceLink() {
+function SourceLink(): JSX.Element {
   return (
     <Tooltip label="Source code">
       <ActionIcon
@@ -84,7 +87,7 @@ function SourceLink() {
   )
 }
 
-function YtdlpVersion({ className }: { className?: string }) {
+function YtdlpVersion({ className }: { className?: string }): JSX.Element | null {
   const { data } = useYtdlpStatus()
   if (!data) return null
   return (
@@ -94,7 +97,7 @@ function YtdlpVersion({ className }: { className?: string }) {
   )
 }
 
-function YtdlpUpdateButton({ compact = false }: { compact?: boolean }) {
+function YtdlpUpdateButton({ compact = false }: { compact?: boolean }): JSX.Element | null {
   const status = useYtdlpStatus()
   const update = useUpdateYtdlp()
   const last = status.data?.lastUpdate
@@ -128,7 +131,7 @@ function YtdlpUpdateButton({ compact = false }: { compact?: boolean }) {
         size="xs"
         color={error ? 'red' : undefined}
         loading={updating}
-        onClick={() => update.mutate()}
+        onClick={(): void => update.mutate()}
       >
         {error ? 'Update failed — retry' : label}
       </Button>

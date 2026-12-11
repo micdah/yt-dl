@@ -3,10 +3,12 @@ import { type Hook, OpenAPIHono } from '@hono/zod-openapi'
 import type { Env } from 'hono'
 import type { ErrorCode } from '../../shared/schemas/index.ts'
 import { ErrorResponse } from '../../shared/schemas/index.ts'
-import { AppError, ERROR_STATUS } from '../errors.ts'
+import { AppError, ERROR_STATUS, type ErrorStatus } from '../errors.ts'
+
+type DefaultHook = Hook<unknown, Env, string, unknown>
 
 /** Turns the first schema issue into the contract's `invalid_request` error. */
-const defaultHook: Hook<unknown, Env, string, unknown> = (result) => {
+const defaultHook: DefaultHook = (result: Parameters<DefaultHook>[0]): void => {
   if (result.success) return
   const issue = result.error.issues[0]
   // A body that isn't an object at all; item-level messages only apply inside the batch.
@@ -19,7 +21,7 @@ const defaultHook: Hook<unknown, Env, string, unknown> = (result) => {
   throw new AppError('invalid_request', `${prefix}${issue?.message ?? 'Invalid request.'}`)
 }
 
-export function createRouter() {
+export function createRouter(): OpenAPIHono {
   return new OpenAPIHono({ defaultHook })
 }
 
@@ -34,8 +36,6 @@ const DESCRIPTIONS: Record<ErrorCode, string> = {
   unsupported: 'Live stream, multi-part video, or playlist without videos',
   internal: 'Unexpected server error',
 }
-
-type ErrorStatus = (typeof ERROR_STATUS)[ErrorCode]
 
 interface ErrorResponseSpec {
   description: string
@@ -63,4 +63,6 @@ export function errorResponses(
 }
 
 /** A JSON request or response body. */
-export const json = <T>(schema: T) => ({ 'application/json': { schema } })
+export const json = <T>(schema: T): { 'application/json': { schema: T } } => ({
+  'application/json': { schema },
+})

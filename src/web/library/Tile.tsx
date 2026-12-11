@@ -13,7 +13,14 @@ import {
   IconSquareCheck,
   IconTrash,
 } from '@tabler/icons-react'
-import { type DragEvent, type MouseEvent, type PointerEvent, useRef, useState } from 'react'
+import {
+  type DragEvent,
+  type JSX,
+  type MouseEvent,
+  type PointerEvent,
+  useRef,
+  useState,
+} from 'react'
 import { folderLabel, splitPlaylistSuffix } from '../../shared/names.ts'
 import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
@@ -81,7 +88,7 @@ export function Tile({
   onHover,
   onDragStart,
   onDragEnd,
-}: TileProps) {
+}: TileProps): JSX.Element {
   const api = useApi()
   const [thumbnailFailed, setThumbnailFailed] = useState(false)
   const press = useRef<{ x: number; y: number; timer: number } | null>(null)
@@ -91,13 +98,13 @@ export function Tile({
   const PlaceholderIcon = file.kind === 'audio' ? IconMusic : IconPhotoOff
   const video = summaryVideo(file)
 
-  function cancelPress() {
+  function cancelPress(): void {
     if (press.current) window.clearTimeout(press.current.timer)
     press.current = null
   }
 
   // Touch has no hover or modifier keys: a long-press starts selecting, then selects ranges.
-  function pointerDown(event: PointerEvent) {
+  function pointerDown(event: PointerEvent): void {
     pressedLong.current = false
     lastPointer.current = event.pointerType
     if (event.pointerType !== 'touch') return
@@ -111,7 +118,7 @@ export function Tile({
     press.current = { x: event.clientX, y: event.clientY, timer }
   }
 
-  function pointerMove(event: PointerEvent) {
+  function pointerMove(event: PointerEvent): void {
     const start = press.current
     if (
       start &&
@@ -122,7 +129,7 @@ export function Tile({
   }
 
   // On a device with touch and a trackpad, a finger's long-press selects, so only the trackpad drags.
-  function dragStart(event: DragEvent) {
+  function dragStart(event: DragEvent): void {
     if (lastPointer.current === 'touch') {
       event.preventDefault()
       return
@@ -130,7 +137,7 @@ export function Tile({
     onDragStart?.(file, event)
   }
 
-  function cardClick(event: MouseEvent) {
+  function cardClick(event: MouseEvent): void {
     if (pressedLong.current) {
       pressedLong.current = false
       return
@@ -154,13 +161,13 @@ export function Tile({
       draggable={draggable}
       onDragStart={draggable ? dragStart : undefined}
       onDragEnd={draggable ? onDragEnd : undefined}
-      onMouseEnter={() => onHover?.(file)}
-      onMouseLeave={() => onHover?.(null)}
+      onMouseEnter={(): void => onHover?.(file)}
+      onMouseLeave={(): void => onHover?.(null)}
       onPointerDown={pointerDown}
       onPointerMove={pointerMove}
       onPointerUp={cancelPress}
       onPointerCancel={cancelPress}
-      onContextMenu={(event) => {
+      onContextMenu={(event: MouseEvent<HTMLElement>): void => {
         if (pressedLong.current || press.current) event.preventDefault()
       }}
     >
@@ -176,7 +183,7 @@ export function Tile({
             alt=""
             loading="lazy"
             draggable={false}
-            onError={() => setThumbnailFailed(true)}
+            onError={(): void => setThumbnailFailed(true)}
           />
         )}
         <div className={classes.scrim} />
@@ -226,7 +233,9 @@ export function Tile({
         className={classes.check}
         aria-label={`Select ${file.baseName}`}
         aria-pressed={selected}
-        onClick={(event) => onSelect(file, selecting && event.shiftKey ? 'range' : 'toggle')}
+        onClick={(event: MouseEvent<HTMLButtonElement>): void =>
+          onSelect(file, selecting && event.shiftKey ? 'range' : 'toggle')
+        }
       >
         <IconCheck size={16} stroke={3} aria-hidden />
       </button>
@@ -247,14 +256,14 @@ export function Tile({
           <Menu.Dropdown>
             <Menu.Item
               leftSection={<IconSquareCheck size={16} />}
-              onClick={() => onSelect(file, 'toggle')}
+              onClick={(): void => onSelect(file, 'toggle')}
             >
               Select
             </Menu.Item>
             <Menu.Divider />
             <Menu.Item
               leftSection={<IconPlayerPlay size={16} />}
-              onClick={() => onAction('play', file)}
+              onClick={(): void => onAction('play', file)}
             >
               Play
             </Menu.Item>
@@ -279,13 +288,13 @@ export function Tile({
             )}
             <Menu.Item
               leftSection={<IconPencil size={16} />}
-              onClick={() => onAction('rename', file)}
+              onClick={(): void => onAction('rename', file)}
             >
               Rename…
             </Menu.Item>
             <Menu.Item
               leftSection={<IconFolderSymlink size={16} />}
-              onClick={() => onAction('move', file)}
+              onClick={(): void => onAction('move', file)}
             >
               Move to folder…
             </Menu.Item>
@@ -293,7 +302,7 @@ export function Tile({
             <Menu.Item
               color="var(--app-color-error)"
               leftSection={<IconTrash size={16} />}
-              onClick={() => onAction('delete', file)}
+              onClick={(): void => onAction('delete', file)}
             >
               Delete…
             </Menu.Item>

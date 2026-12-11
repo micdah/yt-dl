@@ -11,10 +11,10 @@ import { YtdlpBinary } from './ytdlp/binary.ts'
 import { createYtdlp } from './ytdlp/client.ts'
 import { fetchLatestYtdlpVersion } from './ytdlp/latest.ts'
 
-const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`)
+const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`)
 
 /** Checks the app can write to a directory (creating it), exiting with an actionable message if not. */
-async function requireWritableDir(dir: string) {
+async function requireWritableDir(dir: string): Promise<void> {
   try {
     await mkdir(dir, { recursive: true })
     // mkdir succeeds on an existing read-only directory, and access() is unreliable on CIFS.
@@ -77,7 +77,7 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' 
 )
 
 let stopping = false
-async function stop(signal: string) {
+async function stop(signal: string): Promise<void> {
   if (stopping) return
   stopping = true
   log(`${signal} received, stopping downloads`)

@@ -53,10 +53,10 @@ export class ProbeError extends Error {
 const text = z.string().min(1).nullable().catch(null)
 const number = z.number().nullable().catch(null)
 
-const ThumbnailFields = {
+const ThumbnailFields = z.object({
   thumbnails: z.array(z.object({ url: text }).catch({ url: null })).catch([]),
   thumbnail: text,
-}
+})
 
 const Entry = z.object({
   _type: text,
@@ -69,7 +69,7 @@ const Entry = z.object({
   duration: number,
   live_status: text,
   availability: text,
-  ...ThumbnailFields,
+  ...ThumbnailFields.shape,
 })
 type Entry = z.infer<typeof Entry>
 

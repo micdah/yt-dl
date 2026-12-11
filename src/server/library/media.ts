@@ -24,7 +24,8 @@ export interface MediaTool {
 const THUMBNAIL_WIDTH = 480
 
 // Lenient: a field of an unexpected type reads as missing rather than failing the probe.
-const optional = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined)
+const optional = <T extends z.ZodType>(schema: T): z.ZodCatch<z.ZodOptional<T>> =>
+  schema.optional().catch(undefined)
 const string = optional(z.string())
 const number = optional(z.number())
 const Tags = optional(z.record(z.string(), z.string().catch('')))
@@ -66,7 +67,7 @@ export type FfprobeOutput = z.input<typeof FfprobeOutput>
 
 export function createFfmpegMediaTool(): MediaTool {
   return {
-    async probe(file) {
+    async probe(file: string): Promise<MediaInfo> {
       const run = await runToCompletion(
         'ffprobe',
         [
@@ -86,7 +87,7 @@ export function createFfmpegMediaTool(): MediaTool {
       return parseFfprobe(JSON.parse(run.stdout))
     },
 
-    async thumbnail(file, out, info) {
+    async thumbnail(file: string, out: string, info: MediaInfo): Promise<boolean> {
       const output = ['-vf', `scale=${THUMBNAIL_WIDTH}:-2`, '-f', 'image2', '-c:v', 'mjpeg', out]
       let args: string[]
       if (info.coverStream !== null) {

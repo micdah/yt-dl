@@ -67,7 +67,7 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
   }
 
   return {
-    async probe(url, signal) {
+    async probe(url: string, signal?: AbortSignal): Promise<ProbeInfo> {
       const cookieCopy = copyCookies(join(options.tmpDir, `probe-${randomUUID()}.txt`))
       try {
         const run = await runToCompletion(
@@ -89,7 +89,10 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
       }
     },
 
-    download({ url, jobDir }, onEvent) {
+    download(
+      { url, jobDir }: DownloadRequest,
+      onEvent: (event: YtdlpEvent) => void,
+    ): RunningProcess {
       // Kept in /config, not the job dir: the share is readable by every SMB client.
       const cookieCopy = copyCookies(join(options.tmpDir, `download-${randomUUID()}.txt`))
       const emit = (event: YtdlpEvent | null) => event && onEvent(event)
@@ -108,8 +111,8 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
           url,
         ],
         {
-          onStdoutLine: (line) => emit(parseStdoutLine(line)),
-          onStderrLine: (line) => emit(parseStderrLine(line)),
+          onStdoutLine: (line: string) => emit(parseStdoutLine(line)),
+          onStderrLine: (line: string) => emit(parseStderrLine(line)),
           killGraceMs: options.killGraceMs,
         },
       )

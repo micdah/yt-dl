@@ -24,6 +24,7 @@ const fileRef = (params: { name: string }, query: { folder?: string }): FileRef 
   name: params.name,
 })
 
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
 export function libraryRoutes({ library }: Pick<AppDependencies, 'library'>) {
   return createRouter()
     .openapi(

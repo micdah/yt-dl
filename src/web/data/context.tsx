@@ -1,9 +1,15 @@
-import { createContext, type ReactNode, useContext } from 'react'
+import { createContext, type JSX, type ReactNode, useContext } from 'react'
 import type { ApiClient } from './client.ts'
 
 const ApiContext = createContext<ApiClient | null>(null)
 
-export function ApiProvider({ client, children }: { client: ApiClient; children: ReactNode }) {
+export function ApiProvider({
+  client,
+  children,
+}: {
+  client: ApiClient
+  children: ReactNode
+}): JSX.Element {
   return <ApiContext value={client}>{children}</ApiContext>
 }
 

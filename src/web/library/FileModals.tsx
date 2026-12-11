@@ -7,7 +7,7 @@ import {
   IconExternalLink,
   IconFolderSymlink,
 } from '@tabler/icons-react'
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, type JSX, useId, useState } from 'react'
 import { folderLabel } from '../../shared/names.ts'
 import type { LibraryFile } from '../../shared/schemas/index.ts'
 import { FolderInput } from '../components/FolderInput.tsx'
@@ -15,6 +15,7 @@ import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useApi } from '../data/context.tsx'
 import {
   type BulkFailure,
+  type BulkResult,
   useDeleteFiles,
   useFolders,
   useMoveFiles,
@@ -38,7 +39,7 @@ interface ModalProps {
   onClose: () => void
 }
 
-export function PlayerModal({ file, onClose }: ModalProps) {
+export function PlayerModal({ file, onClose }: ModalProps): JSX.Element {
   const api = useApi()
   const src = api.fileUrl(file)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -121,7 +122,7 @@ export function PlayerModal({ file, onClose }: ModalProps) {
                 fz="sm"
                 aria-expanded={detailsOpen}
                 aria-controls={detailsId}
-                onClick={() => setDetailsOpen((open) => !open)}
+                onClick={(): void => setDetailsOpen((open) => !open)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
               >
                 {detailsOpen ? 'Hide details' : 'Show all details'}
@@ -138,11 +139,11 @@ export function PlayerModal({ file, onClose }: ModalProps) {
   )
 }
 
-export function RenameModal({ file, onClose }: ModalProps) {
+export function RenameModal({ file, onClose }: ModalProps): JSX.Element {
   const [baseName, setBaseName] = useState(file.baseName)
   const rename = useRenameFile()
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent): void {
     event.preventDefault()
     rename.mutate({ file, baseName }, { onSuccess: onClose })
   }
@@ -188,7 +189,8 @@ interface BulkModalProps {
   onPartialFailure: (files: LibraryFile[]) => void
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+const plural = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`
 
 function listOf(parts: string[]): string {
   return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
@@ -215,7 +217,11 @@ function sourceSummary(files: readonly LibraryFile[]): string {
   return `From ${listOf(parts)}.`
 }
 
-function FileList({ files }: { files: readonly { file: LibraryFile; reason?: string }[] }) {
+function FileList({
+  files,
+}: {
+  files: readonly { file: LibraryFile; reason?: string }[]
+}): JSX.Element {
   return (
     <ul className={classes.files}>
       {files.map(({ file, reason }) => (
@@ -243,7 +249,7 @@ function FailureSummary({
   done: number
   failed: readonly BulkFailure[]
   outcome: string
-}) {
+}): JSX.Element {
   const one = failed.length === 1
   return (
     <>
@@ -258,7 +264,15 @@ function FailureSummary({
 }
 
 /** A button label that counts through a bulk action while it runs. */
-function Progress({ verb, finished, total }: { verb: string; finished: number; total: number }) {
+function Progress({
+  verb,
+  finished,
+  total,
+}: {
+  verb: string
+  finished: number
+  total: number
+}): JSX.Element {
   return (
     <>
       <Loader size={14} color="var(--app-color-muted)" mr={8} />
@@ -267,20 +281,25 @@ function Progress({ verb, finished, total }: { verb: string; finished: number; t
   )
 }
 
-export function DeleteModal({ files, onClose, onSuccess, onPartialFailure }: BulkModalProps) {
+export function DeleteModal({
+  files,
+  onClose,
+  onSuccess,
+  onPartialFailure,
+}: BulkModalProps): JSX.Element {
   const remove = useDeleteFiles()
   const [progress, setProgress] = useState(0)
   const [result, setResult] = useState<{ done: number; failed: BulkFailure[] } | null>(null)
   const single = files.length === 1
   const busy = remove.isPending
 
-  function submit() {
+  function submit(): void {
     setProgress(0)
     setResult(null)
     remove.mutate(
       { files, onProgress: setProgress },
       {
-        onSuccess: (outcome) => {
+        onSuccess: (outcome: BulkResult): void => {
           if (outcome.failed.length === 0) {
             onSuccess(outcome.done, null)
             onClose()
@@ -317,7 +336,7 @@ export function DeleteModal({ files, onClose, onSuccess, onPartialFailure }: Bul
   return (
     <Modal
       opened
-      onClose={busy ? () => {} : onClose}
+      onClose={busy ? (): void => {} : onClose}
       title={single ? 'Delete file?' : `Delete ${files.length} files?`}
       centered
     >
@@ -363,7 +382,7 @@ export function MoveModal({
   onClose,
   onSuccess,
   onPartialFailure,
-}: BulkModalProps) {
+}: BulkModalProps): JSX.Element {
   const [files, setFiles] = useState(initial)
   const shared = new Set(initial.map((file) => file.folder))
   const sharedFolder = shared.size === 1 ? (initial[0]?.folder ?? null) : null
@@ -389,14 +408,14 @@ export function MoveModal({
   const isNew = choice.kind === 'new'
   const shown = resolved === null ? null : folderLabel(resolved)
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent): void {
     event.preventDefault()
     setProgress(0)
     setResult(null)
     move.mutate(
       { files: moving, folder: target, onProgress: setProgress },
       {
-        onSuccess: (outcome) => {
+        onSuccess: (outcome: BulkResult): void => {
           if (outcome.failed.length === 0) {
             onSuccess(outcome.done, resolved)
             onClose()
@@ -434,7 +453,7 @@ export function MoveModal({
             </Button>
             <Button
               leftSection={<IconFolderSymlink size={16} />}
-              onClick={() => {
+              onClick={(): void => {
                 setFiles(failedFiles)
                 setField({ value: '', picked: null })
                 setResult(null)
@@ -468,7 +487,7 @@ export function MoveModal({
   return (
     <Modal
       opened
-      onClose={busy ? () => {} : onClose}
+      onClose={busy ? (): void => {} : onClose}
       title={single ? 'Move to folder' : `Move ${files.length} files`}
       centered
     >
@@ -483,7 +502,7 @@ export function MoveModal({
             value={field.value}
             picked={field.picked}
             choice={choice}
-            onChange={(value, picked) => setField({ value, picked })}
+            onChange={(value: string, picked: string | null): void => setField({ value, picked })}
             error={single ? result?.failed[0]?.message : undefined}
             autoFocus
             disabled={busy}

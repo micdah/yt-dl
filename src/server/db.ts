@@ -55,7 +55,7 @@ export function readSetting<T>(db: DatabaseSync, key: string): T | null {
   return row ? (JSON.parse(row.value) as T) : null
 }
 
-export function writeSetting(db: DatabaseSync, key: string, value: unknown) {
+export function writeSetting(db: DatabaseSync, key: string, value: unknown): void {
   db.prepare(
     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
   ).run(key, JSON.stringify(value))

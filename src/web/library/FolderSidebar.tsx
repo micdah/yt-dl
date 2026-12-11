@@ -12,7 +12,7 @@ import {
   IconPlaylistAdd,
   IconTrash,
 } from '@tabler/icons-react'
-import { type DragEvent, type ReactNode, useEffect, useState } from 'react'
+import { type DragEvent, type JSX, type ReactNode, useEffect, useState } from 'react'
 import { splitPlaylistSuffix } from '../../shared/names.ts'
 import type { LibraryFile, LibraryFolder } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
@@ -46,14 +46,14 @@ export interface FolderSidebarProps {
 }
 
 /** The Library's folder column: All folders, No folder, then every folder with its count. */
-export function FolderSidebar(props: FolderSidebarProps) {
+export function FolderSidebar(props: FolderSidebarProps): JSX.Element {
   const { view, counts, dragging, onDropFiles } = props
   // A folder accepts a drop unless every dragged file is already in it.
   const dropOn = (folder: string | null): DropTarget | undefined =>
     dragging && onDropFiles
       ? {
           allowed: dragging.some((file) => file.folder !== folder),
-          onDrop: () => onDropFiles(folder),
+          onDrop: (): void => onDropFiles(folder),
         }
       : undefined
   return (
@@ -86,15 +86,15 @@ export function FolderSidebar(props: FolderSidebarProps) {
         label="All folders"
         count={props.total}
         active={view.kind === 'all'}
-        onClick={() => props.onSelect({ kind: 'all' })}
-        drop={dragging ? { allowed: false, onDrop: () => {} } : undefined}
+        onClick={(): void => props.onSelect({ kind: 'all' })}
+        drop={dragging ? { allowed: false, onDrop: (): void => {} } : undefined}
       />
       <Row
         icon={<IconFolderOff size={18} />}
         label="No folder"
         count={counts.get(null) ?? 0}
         active={view.kind === 'root'}
-        onClick={() => props.onSelect({ kind: 'root' })}
+        onClick={(): void => props.onSelect({ kind: 'root' })}
         drop={dropOn(null)}
       />
       <div className={classes.divider} />
@@ -119,7 +119,7 @@ export function FolderSidebar(props: FolderSidebarProps) {
           }
           count={counts.get(folder.name) ?? 0}
           active={view.kind === 'folder' && view.name === folder.name}
-          onClick={() => props.onSelect({ kind: 'folder', name: folder.name })}
+          onClick={(): void => props.onSelect({ kind: 'folder', name: folder.name })}
           drop={dropOn(folder.name)}
           menu={<FolderMenu folder={folder} count={counts.get(folder.name) ?? 0} {...props} />}
         />
@@ -137,7 +137,7 @@ function FolderMenu({
   onCheck,
   onLink,
   onUnlink,
-}: { folder: LibraryFolder; count: number } & FolderSidebarProps) {
+}: { folder: LibraryFolder; count: number } & FolderSidebarProps): JSX.Element {
   const { label, playlistId } = splitPlaylistSuffix(folder.name)
   // Unlinking renames the folder to its label, which another folder may already use.
   const labelTaken =
@@ -159,14 +159,17 @@ function FolderMenu({
           <>
             <Menu.Item
               leftSection={<IconPlaylistAdd size={16} />}
-              onClick={() => onCheck(folder.name)}
+              onClick={(): void => onCheck(folder.name)}
             >
               Check for new videos
             </Menu.Item>
             <Menu.Divider />
           </>
         )}
-        <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => onRename(folder.name)}>
+        <Menu.Item
+          leftSection={<IconPencil size={16} />}
+          onClick={(): void => onRename(folder.name)}
+        >
           Rename folder…
         </Menu.Item>
         {playlistId ? (
@@ -174,7 +177,7 @@ function FolderMenu({
             <Menu.Item
               leftSection={<IconLinkOff size={16} />}
               disabled={labelTaken}
-              onClick={() => onUnlink(folder.name)}
+              onClick={(): void => onUnlink(folder.name)}
             >
               Unlink from playlist
             </Menu.Item>
@@ -191,7 +194,7 @@ function FolderMenu({
             )}
           </>
         ) : (
-          <Menu.Item leftSection={<IconLink size={16} />} onClick={() => onLink(folder.name)}>
+          <Menu.Item leftSection={<IconLink size={16} />} onClick={(): void => onLink(folder.name)}>
             Link to playlist…
           </Menu.Item>
         )}
@@ -200,7 +203,7 @@ function FolderMenu({
           color="var(--app-color-error)"
           leftSection={<IconTrash size={16} />}
           disabled={!folder.empty}
-          onClick={() => onDelete(folder.name)}
+          onClick={(): void => onDelete(folder.name)}
         >
           Delete folder…
         </Menu.Item>
@@ -239,7 +242,7 @@ function Row(props: {
   hint?: string
   /** Set while files are dragged over the column. */
   drop?: DropTarget
-}) {
+}): JSX.Element {
   const [over, setOver] = useState(false)
   const { drop } = props
   const dragging = drop !== undefined
@@ -248,14 +251,14 @@ function Row(props: {
     if (!dragging) setOver(false)
   }, [dragging])
 
-  function dragOver(event: DragEvent) {
+  function dragOver(event: DragEvent): void {
     if (!drop?.allowed) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
     setOver(true)
   }
 
-  function dragLeave(event: DragEvent) {
+  function dragLeave(event: DragEvent): void {
     // Moving onto the button's own children also fires dragleave.
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false)
   }
@@ -276,7 +279,7 @@ function Row(props: {
         onDragLeave={drop ? dragLeave : undefined}
         onDrop={
           drop?.allowed
-            ? (event: DragEvent) => {
+            ? (event: DragEvent): void => {
                 event.preventDefault()
                 setOver(false)
                 drop.onDrop()

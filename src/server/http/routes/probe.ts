@@ -1,6 +1,6 @@
 // URL preview before downloading (ADR 0008).
 import { createRoute } from '@hono/zod-openapi'
-import { ProbeRequest, ProbeResponse } from '../../../shared/schemas/index.ts'
+import { ProbeRequest, ProbeResponse, type VideoProbe } from '../../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../../shared/url.ts'
 import { AppError } from '../../errors.ts'
 import {
@@ -14,6 +14,7 @@ import { ProbeError } from '../../ytdlp/client.ts'
 import type { AppDependencies } from '../app.ts'
 import { createRouter, errorResponses, json } from '../router.ts'
 
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
 export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 'library'>) {
   return createRouter().openapi(
     createRoute({
@@ -36,7 +37,10 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
       try {
         const info = await ytdlp.probe(url, c.req.raw.signal)
         const existing = await library.existingByVideoId()
-        const naming = (videoId: string, video: VideoIdentity) => {
+        const naming = (
+          videoId: string,
+          video: VideoIdentity,
+        ): Pick<VideoProbe, 'suggestedName' | 'suffix' | 'suggestedFolder' | 'existingFile'> => {
           const id = sanitiseId(videoId)
           return {
             suggestedName: inferredBaseName(video),

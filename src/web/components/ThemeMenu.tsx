@@ -8,7 +8,7 @@ import {
 } from '@mantine/core'
 import { useColorScheme } from '@mantine/hooks'
 import { IconCheck, IconDeviceDesktop, IconMoon, IconSun } from '@tabler/icons-react'
-import { useState } from 'react'
+import { type JSX, useState } from 'react'
 
 interface Option {
   value: MantineColorScheme
@@ -24,7 +24,7 @@ const OPTIONS: Option[] = [
 ]
 
 /** Header control for the colour scheme; Mantine stores the choice per browser (ADR 0017). */
-export function ThemeMenu() {
+export function ThemeMenu(): JSX.Element {
   const { colorScheme, setColorScheme } = useMantineColorScheme()
   const device = useColorScheme()
   const current = OPTIONS.find((option) => option.value === colorScheme) ?? SYSTEM
@@ -51,7 +51,7 @@ export function ThemeMenu() {
                 <IconCheck size={16} color="var(--app-color-accent-icon)" aria-hidden />
               )
             }
-            onClick={() => setColorScheme(value)}
+            onClick={(): void => setColorScheme(value)}
           >
             {label}
             {value === 'auto' && (

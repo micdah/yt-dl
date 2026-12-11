@@ -43,10 +43,10 @@ const LOOK_ALIKES: Record<string, string> = {
 }
 const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
 
-const byteLength = (text: string) => Buffer.byteLength(text, 'utf8')
+const byteLength = (text: string): number => Buffer.byteLength(text, 'utf8')
 
 /** Folder order wherever "the first by name" decides (ADR 0015): case-insensitive, numbers by value. */
-export const compareFolderNames = new Intl.Collator(undefined, {
+export const compareFolderNames: (a: string, b: string) => number = new Intl.Collator(undefined, {
   sensitivity: 'base',
   numeric: true,
 }).compare

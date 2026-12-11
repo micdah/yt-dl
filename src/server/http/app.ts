@@ -1,5 +1,7 @@
 // The HTTP app: cross-cutting middleware around one router per domain (ADR 0018).
 import { serveStatic } from '@hono/node-server/serve-static'
+import type { OpenAPIHono } from '@hono/zod-openapi'
+import type { MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { HTTPException } from 'hono/http-exception'
@@ -32,6 +34,7 @@ const MAX_BATCH_REQUEST_BYTES = 512 * 1024
 const BATCH_PATH = '/api/jobs/batch'
 
 /** Every `/api` route, relative to `/api`. Its type drives the web client (`hc`). */
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
 export function apiRoutes(deps: AppDependencies) {
   return createRouter()
     .route('/', jobRoutes(deps))
@@ -43,10 +46,10 @@ export function apiRoutes(deps: AppDependencies) {
 
 export type ApiType = ReturnType<typeof apiRoutes>
 
-export function createApp(deps: AppDependencies) {
+export function createApp(deps: AppDependencies): OpenAPIHono {
   const app = createRouter()
 
-  const limitBody = (maxSize: number) =>
+  const limitBody = (maxSize: number): MiddlewareHandler =>
     bodyLimit({
       maxSize,
       onError: () => {

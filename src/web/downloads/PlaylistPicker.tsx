@@ -19,7 +19,7 @@ import {
   IconPencil,
   IconPlayerPlayFilled,
 } from '@tabler/icons-react'
-import { useState } from 'react'
+import { type ChangeEvent, type JSX, useState } from 'react'
 import { MAX_BATCH_JOBS } from '../../shared/constants.ts'
 import { folderLabel } from '../../shared/names.ts'
 import type { PlaylistEntry, PlaylistProbe } from '../../shared/schemas/index.ts'
@@ -41,9 +41,15 @@ interface RowFolder {
   picked: string | null
 }
 
-const isSelectable = (entry: PlaylistEntry) => !entry.existingFile && !entry.unavailable
+const isSelectable = (entry: PlaylistEntry): boolean => !entry.existingFile && !entry.unavailable
 
-export function playlistCounts(playlist: PlaylistProbe) {
+export interface PlaylistCounts {
+  selectable: number
+  inLibrary: number
+  unavailable: number
+}
+
+export function playlistCounts(playlist: PlaylistProbe): PlaylistCounts {
   const inLibrary = playlist.entries.filter((entry) => entry.existingFile).length
   const unavailable = playlist.entries.filter(
     (entry) => !entry.existingFile && entry.unavailable,
@@ -65,7 +71,7 @@ export function PlaylistPicker(props: {
   /** What the batch folder field resolves to, for rows that follow it. */
   folderChoice: FolderChoice
   onQueued: () => void
-}) {
+}): JSX.Element {
   const { playlist, folder: batchFolder, onQueued } = props
   const folderNames = (useFolders().data?.folders ?? []).map((folder) => folder.name)
   const selectable = playlist.entries.filter(isSelectable)
@@ -77,9 +83,9 @@ export function PlaylistPicker(props: {
   const [submitted, setSubmitted] = useState<PlaylistEntry[]>([])
   const createJobs = useCreateJobs()
 
-  const nameOf = (entry: PlaylistEntry) => names[entry.videoId] ?? entry.suggestedName
-  const rowFolder = (entry: PlaylistEntry) => folders[entry.videoId]
-  const folderOf = (entry: PlaylistEntry) => {
+  const nameOf = (entry: PlaylistEntry): string => names[entry.videoId] ?? entry.suggestedName
+  const rowFolder = (entry: PlaylistEntry): RowFolder | undefined => folders[entry.videoId]
+  const folderOf = (entry: PlaylistEntry): string | null => {
     const own = rowFolder(entry)
     // The batch field's text in a row means the batch folder, which may not exist yet.
     if (!own || (own.picked === null && own.value.trim() === props.folderText.trim())) {
@@ -87,7 +93,7 @@ export function PlaylistPicker(props: {
     }
     return choiceFolder(resolveFolderChoice(own.value, own.picked, folderNames))
   }
-  const folderTextOf = (entry: PlaylistEntry) => rowFolder(entry)?.value ?? props.folderText
+  const folderTextOf = (entry: PlaylistEntry): string => rowFolder(entry)?.value ?? props.folderText
   const allSelected =
     firstBatch.length > 0 &&
     selected.size === firstBatch.length &&
@@ -102,7 +108,7 @@ export function PlaylistPicker(props: {
       ? `Select the first ${MAX_BATCH_JOBS} new (of ${selectable.length})`
       : `Select all new (${selectable.length})`
 
-  function toggle(videoId: string, on: boolean) {
+  function toggle(videoId: string, on: boolean): void {
     setSelected((current) => {
       const next = new Set(current)
       if (on) next.add(videoId)
@@ -111,7 +117,7 @@ export function PlaylistPicker(props: {
     })
   }
 
-  function submit() {
+  function submit(): void {
     const picked = playlist.entries.filter((entry) => selected.has(entry.videoId))
     setSubmitted(picked)
     const jobs = picked.map((entry) => {
@@ -131,7 +137,7 @@ export function PlaylistPicker(props: {
         checked={allSelected}
         indeterminate={selected.size > 0 && !allSelected}
         disabled={selectable.length === 0}
-        onChange={() => setSelected(allSelected ? new Set() : new Set(firstBatch))}
+        onChange={(): void => setSelected(allSelected ? new Set() : new Set(firstBatch))}
       />
       <Paper withBorder radius="sm">
         <Box
@@ -148,22 +154,24 @@ export function PlaylistPicker(props: {
               entry={entry}
               first={index === 0}
               checked={selected.has(entry.videoId)}
-              onCheck={(on) => toggle(entry.videoId, on)}
+              onCheck={(on: boolean): void => toggle(entry.videoId, on)}
               name={nameOf(entry)}
-              onName={(name) => setNames((current) => ({ ...current, [entry.videoId]: name }))}
+              onName={(name: string): void =>
+                setNames((current) => ({ ...current, [entry.videoId]: name }))
+              }
               batchFolder={batchFolder}
               folder={folderOf(entry)}
               rowFolder={rowFolder(entry) ?? null}
               batchText={props.folderText}
               batchChoice={props.folderChoice}
-              onFolder={(folder) =>
+              onFolder={(folder: RowFolder | null): void =>
                 setFolders((current) => {
                   const { [entry.videoId]: _, ...others } = current
                   return folder === null ? others : { ...others, [entry.videoId]: folder }
                 })
               }
               editing={editing.has(entry.videoId)}
-              onEdit={() => setEditing((current) => new Set(current).add(entry.videoId))}
+              onEdit={(): void => setEditing((current) => new Set(current).add(entry.videoId))}
             />
           ))}
         </Box>
@@ -220,7 +228,7 @@ interface EntryRowProps {
   onEdit: () => void
 }
 
-function EntryRow(props: EntryRowProps) {
+function EntryRow(props: EntryRowProps): JSX.Element {
   const { entry, checked, name } = props
   const selectable = isSelectable(entry)
   const title = entry.title ?? entry.videoId
@@ -245,7 +253,9 @@ function EntryRow(props: EntryRowProps) {
           aria-label={title}
           checked={checked}
           disabled={!selectable}
-          onChange={(event) => props.onCheck(event.currentTarget.checked)}
+          onChange={(event: ChangeEvent<HTMLInputElement>): void =>
+            props.onCheck(event.currentTarget.checked)
+          }
         />
         <Thumbnail url={entry.thumbnailUrl} />
         <Box miw={0} style={{ flex: 1 }}>
@@ -273,7 +283,7 @@ function EntryRow(props: EntryRowProps) {
   )
 }
 
-function SecondLine(props: EntryRowProps & { duration: string | null }) {
+function SecondLine(props: EntryRowProps & { duration: string | null }): JSX.Element {
   const { entry, name, duration } = props
   // On narrow screens the duration moves from the first line to here.
   const narrowDuration = duration && (
@@ -327,7 +337,7 @@ function SecondLine(props: EntryRowProps & { duration: string | null }) {
 }
 
 /** The row's folder and name fields, opened by its edit button. */
-function NameEditor(props: EntryRowProps) {
+function NameEditor(props: EntryRowProps): JSX.Element {
   const { entry, name } = props
   const edited = name !== entry.suggestedName
   const title = entry.title ?? entry.videoId
@@ -339,9 +349,9 @@ function NameEditor(props: EntryRowProps) {
         value={props.rowFolder?.value ?? props.batchText}
         picked={props.rowFolder ? props.rowFolder.picked : props.batchFolder}
         choice={props.folder === props.batchFolder ? props.batchChoice : undefined}
-        onChange={(value, picked) => props.onFolder({ value, picked })}
+        onChange={(value: string, picked: string | null): void => props.onFolder({ value, picked })}
         edited={props.folder !== props.batchFolder}
-        onReset={() => props.onFolder(null)}
+        onReset={(): void => props.onFolder(null)}
         resetLabel="Use the playlist's folder"
         error={isOnlyDots(props.rowFolder?.value ?? '') && "The folder name can't be only dots."}
       />
@@ -360,7 +370,7 @@ function NameEditor(props: EntryRowProps) {
                 variant="subtle"
                 color="gray"
                 aria-label="Reset to suggested name"
-                onClick={() => props.onName(entry.suggestedName)}
+                onClick={(): void => props.onName(entry.suggestedName)}
               >
                 <IconArrowBackUp size={16} />
               </ActionIcon>
@@ -372,7 +382,7 @@ function NameEditor(props: EntryRowProps) {
   )
 }
 
-function Thumbnail({ url }: { url: string | null }) {
+function Thumbnail({ url }: { url: string | null }): JSX.Element {
   const box = { w: { base: 48, sm: 64 }, h: { base: 27, sm: 36 } }
   return (
     <Box {...box} style={{ flex: 'none', borderRadius: 3, overflow: 'hidden' }}>

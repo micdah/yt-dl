@@ -6,6 +6,7 @@ import { createRouter, errorResponses, json } from '../router.ts'
 
 const tags = ['yt-dlp']
 
+// biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0018)
 export function ytdlpRoutes({ ytdlpBinary }: Pick<AppDependencies, 'ytdlpBinary'>) {
   return createRouter()
     .openapi(
