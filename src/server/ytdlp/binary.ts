@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { YtdlpStatus } from '../../shared/schemas/index.ts'
 import { readSetting, writeSetting } from '../db.ts'
 import { AppError } from '../errors.ts'
-import { type Logger, silentLogger } from '../logging/logger.ts'
+import type { Logger } from '../logging/logger.ts'
 import { runToCompletion } from '../process.ts'
 import { lastErrorLine } from './output.ts'
 import { compareVersions, shouldInstallBundled } from './version.ts'
@@ -24,7 +24,7 @@ export interface YtdlpBinaryOptions {
   /** Returns the newest release, e.g. `fetchLatestYtdlpVersion`. */
   fetchLatestVersion: (signal: AbortSignal) => Promise<string>
   /** The `ytdlp` logger (ADR 0019). */
-  log?: Logger
+  log: Logger
   now?: () => number
 }
 
@@ -46,7 +46,7 @@ export class YtdlpBinary {
 
   constructor(options: YtdlpBinaryOptions) {
     this.#options = options
-    this.#log = options.log ?? silentLogger
+    this.#log = options.log
   }
 
   get path(): string {

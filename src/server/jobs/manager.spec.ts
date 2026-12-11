@@ -10,6 +10,7 @@ import { MAX_BATCH_JOBS } from '../../shared/constants.ts'
 import type { Job, JobState } from '../../shared/schemas/index.ts'
 import { openDatabase } from '../db.ts'
 import { Library } from '../library/library.ts'
+import { silentLogger } from '../logging/logger.ts'
 import { createYtdlp } from '../ytdlp/client.ts'
 import type { EntryInfo } from '../ytdlp/probe.ts'
 import { JobManager } from './manager.ts'
@@ -23,18 +24,21 @@ const SLOW = 'https://www.youtube.com/watch?v=slow1'
 
 function createManager(maxConcurrent = 3) {
   const library = new Library({
+    log: silentLogger,
     downloadsDir: dirs.downloads,
     thumbsDir: dirs.thumbs,
     db,
     media: createFakeMedia(),
   })
   const ytdlp = createYtdlp({
+    log: silentLogger,
     binary: FAKE_YTDLP,
     cookiesFile: join(dirs.config, 'cookies.txt'),
     tmpDir: join(dirs.config, 'tmp'),
     killGraceMs: 500,
   })
   return new JobManager({
+    log: silentLogger,
     db,
     ytdlp,
     library,
@@ -51,7 +55,7 @@ const waitForState = (id: string, state: JobState | 'removed') =>
 
 beforeEach(async () => {
   dirs = await createTempDirs()
-  db = openDatabase(':memory:')
+  db = openDatabase(':memory:', silentLogger)
   manager = createManager()
 })
 afterEach(async () => {
@@ -447,8 +451,10 @@ describe('JobManager edge cases', () => {
   it('refuses to cancel while the finished file is being moved into place', async () => {
     let release!: (name: string) => void
     manager = new JobManager({
+      log: silentLogger,
       db,
       ytdlp: createYtdlp({
+        log: silentLogger,
         binary: FAKE_YTDLP,
         cookiesFile: join(dirs.config, 'cookies.txt'),
         tmpDir: join(dirs.config, 'tmp'),
@@ -567,6 +573,7 @@ describe('JobManager playlist-linked folders', () => {
       }),
     )
     manager = new JobManager({
+      log: silentLogger,
       db,
       ytdlp: {
         probe: async (url) => ({
@@ -584,6 +591,7 @@ describe('JobManager playlist-linked folders', () => {
         },
       },
       library: new Library({
+        log: silentLogger,
         downloadsDir: dirs.downloads,
         thumbsDir: dirs.thumbs,
         db,
@@ -616,6 +624,7 @@ describe('JobManager logging', () => {
     new JobManager({
       db,
       ytdlp: createYtdlp({
+        log: silentLogger,
         binary: FAKE_YTDLP,
         cookiesFile: join(dirs.config, 'cookies.txt'),
         tmpDir: join(dirs.config, 'tmp'),
@@ -623,6 +632,7 @@ describe('JobManager logging', () => {
       library:
         library ??
         new Library({
+          log: silentLogger,
           downloadsDir: dirs.downloads,
           thumbsDir: dirs.thumbs,
           db,

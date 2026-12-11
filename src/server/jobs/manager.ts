@@ -17,7 +17,7 @@ import type {
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
 import type { FinaliseRequest, FinaliseResult } from '../library/library.ts'
-import { type Logger, silentLogger } from '../logging/logger.ts'
+import type { Logger } from '../logging/logger.ts'
 import {
   defaultFolder,
   inferredBaseName,
@@ -50,7 +50,7 @@ export interface JobManagerOptions {
   doneVisibleMs?: number
   shutdownGraceMs?: number
   /** The `jobs` logger (ADR 0019). */
-  log?: Logger
+  log: Logger
 }
 
 interface DownloadTarget {
@@ -121,7 +121,7 @@ export class JobManager {
 
   constructor(options: JobManagerOptions) {
     this.#options = options
-    this.#log = options.log ?? silentLogger
+    this.#log = options.log
   }
 
   /** Recovers persisted jobs, then opens the queue once `ready` settles (ADR 0005, 0009). */

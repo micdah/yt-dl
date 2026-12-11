@@ -5,6 +5,7 @@ import { createFakeMedia, UNREADABLE } from '../../../test/support/fakeMedia.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
 import type { FileRef } from '../../shared/schemas/index.ts'
 import { openDatabase } from '../db.ts'
+import { silentLogger } from '../logging/logger.ts'
 import { Library } from './library.ts'
 
 let dirs: TempDirs
@@ -22,9 +23,10 @@ beforeEach(async () => {
   dirs = await createTempDirs()
   media = createFakeMedia()
   library = new Library({
+    log: silentLogger,
     downloadsDir: dirs.downloads,
     thumbsDir: dirs.thumbs,
-    db: openDatabase(':memory:'),
+    db: openDatabase(':memory:', silentLogger),
     media,
   })
 })

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { type Logger, silentLogger } from '../logging/logger.ts'
+import type { Logger } from '../logging/logger.ts'
 import { type RunningProcess, runToCompletion, startProcess } from '../process.ts'
 import { lastErrorLine, parseStderrLine, parseStdoutLine, type YtdlpEvent } from './output.ts'
 import { ProbeError, type ProbeInfo, parseProbe } from './probe.ts'
@@ -27,7 +27,7 @@ export interface YtdlpOptions {
   tmpDir: string
   killGraceMs?: number
   /** The `ytdlp` logger (ADR 0019). */
-  log?: Logger
+  log: Logger
 }
 
 const PROBE_TIMEOUT_MS = 60_000
@@ -53,7 +53,7 @@ const DOWNLOAD_ARGS = [
 ]
 
 export function createYtdlp(options: YtdlpOptions): Ytdlp {
-  const log = options.log ?? silentLogger
+  const { log } = options
 
   function baseArgs(cookieCopy: string | null): string[] {
     return [

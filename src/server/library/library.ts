@@ -12,7 +12,7 @@ import type {
   LibraryResponse,
 } from '../../shared/schemas/index.ts'
 import { AppError } from '../errors.ts'
-import { type Logger, silentLogger } from '../logging/logger.ts'
+import type { Logger } from '../logging/logger.ts'
 import {
   AUDIO_EXTENSIONS,
   compareFolderNames,
@@ -65,7 +65,7 @@ export interface LibraryOptions {
   db: DatabaseSync
   media: MediaTool
   /** The `library` logger (ADR 0019). */
-  log?: Logger
+  log: Logger
 }
 
 interface FileVersion {
@@ -131,7 +131,7 @@ export class Library {
     this.#thumbsDir = options.thumbsDir
     this.#db = options.db
     this.#media = options.media
-    this.#log = options.log ?? silentLogger
+    this.#log = options.log
   }
 
   /** Bumped whenever the index or the folders change (ADR 0010); polled via GET /api/jobs. */

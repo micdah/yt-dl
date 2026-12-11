@@ -7,9 +7,9 @@ import { lastSeqIn } from './files.ts'
 export type { Logger }
 
 /** The areas child loggers are bound to (`logger.child({ area })`). */
-export type LogArea = 'server' | 'http' | 'jobs' | 'ytdlp' | 'library'
+export type LogArea = 'server' | 'http' | 'jobs' | 'ytdlp' | 'library' | 'db'
 
-/** Writes nothing; the default wherever a logger is optional. */
+/** Writes nothing; for tests and tools that need a logger but no log. */
 export const silentLogger: Logger = pino({ enabled: false })
 
 /** The newest serialized lines, kept in memory so polls never wait for the file worker. */

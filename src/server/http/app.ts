@@ -8,7 +8,7 @@ import { HTTPException } from 'hono/http-exception'
 import { AppError } from '../errors.ts'
 import type { JobManager } from '../jobs/manager.ts'
 import type { Library } from '../library/library.ts'
-import { type Logger, silentLogger } from '../logging/logger.ts'
+import type { Logger } from '../logging/logger.ts'
 import type { LogSource } from '../logging/reader.ts'
 import type { YtdlpBinary } from '../ytdlp/binary.ts'
 import type { Ytdlp } from '../ytdlp/client.ts'
@@ -30,7 +30,7 @@ export interface AppDependencies {
   /** Built SPA; omitted in tests. */
   webDir?: string
   /** The `http` logger for request entries (ADR 0019). */
-  log?: Logger
+  log: Logger
   /** What GET /api/logs reads; omitted in tests that don't read the log. */
   logs?: { source: LogSource; debug: boolean }
 }
@@ -66,7 +66,7 @@ export function createApp(deps: AppDependencies): OpenAPIHono<AppEnv> {
     })
   const smallBody = limitBody(MAX_REQUEST_BYTES)
 
-  app.use(requestLogging(deps.log ?? silentLogger))
+  app.use(requestLogging(deps.log))
   app.use('/api/*', compress())
   app.use('/api/*', (c, next) => (c.req.path === BATCH_PATH ? next() : smallBody(c, next)))
   app.use(BATCH_PATH, limitBody(MAX_BATCH_REQUEST_BYTES))

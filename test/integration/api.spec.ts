@@ -6,7 +6,7 @@ import { createApp } from '../../src/server/http/app.ts'
 import { JobManager } from '../../src/server/jobs/manager.ts'
 import { Library } from '../../src/server/library/library.ts'
 import { type LogLine, parseLine } from '../../src/server/logging/files.ts'
-import { createLogger, type ServerLogger } from '../../src/server/logging/logger.ts'
+import { createLogger, type ServerLogger, silentLogger } from '../../src/server/logging/logger.ts'
 import { YtdlpBinary } from '../../src/server/ytdlp/binary.ts'
 import { createYtdlp } from '../../src/server/ytdlp/client.ts'
 import type {
@@ -27,20 +27,23 @@ let dependencies: () => Parameters<typeof createApp>[0]
 
 beforeEach(async () => {
   dirs = await createTempDirs()
-  const db = openDatabase(':memory:')
+  const db = openDatabase(':memory:', silentLogger)
   const ytdlp = createYtdlp({
+    log: silentLogger,
     binary: FAKE_YTDLP,
     cookiesFile: join(dirs.config, 'cookies.txt'),
     tmpDir: join(dirs.config, 'tmp'),
     killGraceMs: 500,
   })
   const library = new Library({
+    log: silentLogger,
     downloadsDir: dirs.downloads,
     thumbsDir: dirs.thumbs,
     db,
     media: createFakeMedia(),
   })
   jobs = new JobManager({
+    log: silentLogger,
     db,
     ytdlp,
     library,
@@ -50,13 +53,14 @@ beforeEach(async () => {
   })
   await jobs.start(Promise.resolve())
   const ytdlpBinary = new YtdlpBinary({
+    log: silentLogger,
     bundled: FAKE_YTDLP,
     working: FAKE_YTDLP,
     db,
     fetchLatestVersion: async () => '2027.01.15',
   })
   await ytdlpBinary.install()
-  dependencies = () => ({ jobs, library, ytdlp, ytdlpBinary })
+  dependencies = () => ({ jobs, library, ytdlp, ytdlpBinary, log: silentLogger })
   app = withResponseChecks(createApp(dependencies()))
 })
 afterEach(async () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FAKE_YTDLP } from '../../../test/support/fakeYtdlp.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
 import { openDatabase } from '../db.ts'
+import { silentLogger } from '../logging/logger.ts'
 import { YtdlpBinary } from './binary.ts'
 
 let dirs: TempDirs
@@ -31,10 +32,11 @@ afterEach(async () => {
 })
 
 const create = (
-  db = openDatabase(':memory:'),
+  db = openDatabase(':memory:', silentLogger),
   overrides: Partial<ConstructorParameters<typeof YtdlpBinary>[0]> = {},
 ) =>
   new YtdlpBinary({
+    log: silentLogger,
     bundled,
     working,
     db,
@@ -66,7 +68,7 @@ describe('YtdlpBinary.install', () => {
 
 describe('YtdlpBinary.update', () => {
   it('updates the working copy and remembers the result across restarts', async () => {
-    const db = openDatabase(':memory:')
+    const db = openDatabase(':memory:', silentLogger)
     const binary = create(db)
     await binary.install()
     vi.stubEnv('FAKE_YTDLP_UPDATE_TO', '2027.02.01')
@@ -127,7 +129,10 @@ describe('YtdlpBinary.freshStatus', () => {
       if (answer instanceof Error) throw answer
       return answer
     })
-    const binary = create(openDatabase(':memory:'), { fetchLatestVersion, now: () => time })
+    const binary = create(openDatabase(':memory:', silentLogger), {
+      fetchLatestVersion,
+      now: () => time,
+    })
     await binary.install()
     const advance = (ms: number) => {
       time += ms
@@ -201,7 +206,7 @@ describe('YtdlpBinary.freshStatus', () => {
   it('keeps the answer of an update that finishes during a check', async () => {
     let time = 0
     let failCheck: (error: Error) => void = () => {}
-    const binary = create(openDatabase(':memory:'), {
+    const binary = create(openDatabase(':memory:', silentLogger), {
       now: () => time,
       fetchLatestVersion: () =>
         new Promise<string>((_, reject) => {

@@ -62,7 +62,7 @@ await rm(config.tmpDir, { recursive: true, force: true })
 await requireWritableDir(config.tmpDir)
 await requireWritableDir(config.incompleteDir)
 
-const db = openDatabase(config.databaseFile)
+const db = openDatabase(config.databaseFile, logFor('db'))
 const ytdlpLog = logFor('ytdlp')
 const ytdlpBinary = new YtdlpBinary({
   bundled: config.ytdlpBundled,

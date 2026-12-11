@@ -143,6 +143,14 @@ describe('lastSeqIn', () => {
     expect(lastSeqIn(dir)).toBe(30)
   })
 
+  it('reads a large file from its end, past a torn last line', async () => {
+    const lines = Array.from({ length: 3000 }, (_, index) =>
+      line(index + 1, 'info', { pad: 'x'.repeat(80) }),
+    )
+    await writeFile(join(dir, 'yt-dl.1.log'), `${lines.join('\n')}\n{"level":30,"seq":30`)
+    expect(lastSeqIn(dir)).toBe(3000)
+  })
+
   it('starts at 0 without files', () => {
     expect(lastSeqIn(join(dir, 'missing'))).toBe(0)
   })

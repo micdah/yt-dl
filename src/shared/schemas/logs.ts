@@ -13,7 +13,7 @@ export const LogEntry = z
     level: LogLevel,
     msg: z.string(),
     area: z.string().optional().openapi({
-      description: 'The part of the server: server, http, jobs, ytdlp or library.',
+      description: 'The part of the server: server, http, jobs, ytdlp, library or db.',
     }),
     req: z.number().optional().openapi({
       description: "Request number; shared by an API call's start and end entries.",

@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises'
 import { z } from 'zod'
 import type { AudioDetails, MediaDetails, VideoDetails } from '../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../shared/url.ts'
-import { type Logger, silentLogger } from '../logging/logger.ts'
+import type { Logger } from '../logging/logger.ts'
 import { runToCompletion } from '../process.ts'
 
 export interface MediaInfo {
@@ -67,7 +67,7 @@ const FfprobeOutput = z
 export type FfprobeOutput = z.input<typeof FfprobeOutput>
 
 /** ffprobe and ffmpeg; failures are logged here, where their stderr is known (ADR 0019). */
-export function createFfmpegMediaTool(log: Logger = silentLogger): MediaTool {
+export function createFfmpegMediaTool(log: Logger): MediaTool {
   return {
     async probe(file: string): Promise<MediaInfo> {
       log.debug({ file }, `Running ffprobe on ${file}`)
