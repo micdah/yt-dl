@@ -22,9 +22,11 @@ A playlist download is a one-off: its picked videos become independent jobs (ADR
 
 **Check for new videos**
 
-- Checking a linked folder probes its playlist and queues, as one batch into that folder labelled with the playlist's title, every entry that is available (ADR 0007), not in the library in any folder (ADR 0009), and without an unfinished job.
-- At most one batch is queued per check, and the result says how many are left for a later check and how many are still downloading. A check already running for the folder is joined, not repeated.
-- Checking queues downloads without showing the picker.
+- Checking a linked folder probes its playlist and lists the new entries: those that are available (ADR 0007), not in the library in any folder (ADR 0009), and without an unfinished job. It also counts the rest. A check already running for the folder is joined, not repeated.
+- **A check queues nothing.** The new videos are shown in the picker's rows, ticked, with the same per-video folder and name choices (ADR 0007), and are queued only when the user downloads them.
+- A download queues at most one batch per playlist, into the linked folder unless a video picks another, labelled with the playlist's title. The rest wait for a later check.
+- Every linked folder can be checked at once. The checks run a few at a time, and nothing is queued until all have finished. A video new in several playlists is ticked in one folder only, the first by name.
+- A check is a preview probe: it takes no job slot (ADR 0007).
 
 **Link, unlink, rename**
 
@@ -41,3 +43,4 @@ A playlist download is a one-off: its picked videos become independent jobs (ADR
 - Only the playlist id is stored, so the library can't show the playlist's title or when it was last checked. Checks return the title, and the queued jobs carry it.
 - The link survives everything that keeps the folder name, including a rescan, a restore from backup and other SMB clients. A client that renames the folder decides whether the link stays.
 - Large playlists come in over several checks, one batch at a time.
+- What a check lists can go stale before it is downloaded. A video queued twice in the meantime ends as `skipped` (ADR 0008).

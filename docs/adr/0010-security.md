@@ -25,4 +25,4 @@ A single-user app on a trusted LAN that spawns processes with user input and ren
 
 ## Consequences
 
-- The path checks live in one module used by every file and folder endpoint, and are unit-tested with traversal, nesting and symlink cases. Operations that only take a name from the app's own listings, such as checking a linked folder (ADR 0013), go through the same finalise as any download.
+- The path checks live in one module used by every file and folder endpoint, and are unit-tested with traversal, nesting and symlink cases. A job's folder is kept unsanitised only when it names a folder already listed on disk (ADR 0009), and goes through the same finalise as any other.

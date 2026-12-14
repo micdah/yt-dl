@@ -9,7 +9,6 @@ import {
 import { useEffect, useRef } from 'react'
 import { ACTIVE_JOB_STATES } from '../../shared/constants.ts'
 import type {
-  CheckFolderResponse,
   CreateJobRequest,
   CreateJobsRequest,
   CreateJobsResponse,
@@ -240,10 +239,4 @@ export function useUpdateYtdlp(): UseMutationResult<YtdlpStatus, Error, void> {
       }
     },
   })
-}
-
-/** Checks a playlist-linked folder for new videos and queues them (ADR 0013). */
-export function useCheckFolder(): UseMutationResult<CheckFolderResponse, Error, string> {
-  const api = useApi()
-  return useInvalidating((folder: string) => api.checkFolder(folder), [queryKeys.jobs])
 }

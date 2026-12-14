@@ -70,16 +70,16 @@ export function folderRoutes({ library, jobs }: Pick<AppDependencies, 'library' 
         tags,
         summary: 'Check a playlist-linked folder for new videos',
         description:
-          "Probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0013). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
+          "Probes the playlist and lists its new videos: the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0013). Queues nothing; the picked videos are queued with `POST /api/jobs/batch`. Takes no job slot (ADR 0007). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
         request: { params: FolderParam },
         responses: {
-          200: { description: 'What was queued.', content: json(CheckFolderResponse) },
+          200: { description: 'The new videos.', content: json(CheckFolderResponse) },
           ...errorResponses('invalid_request', 'not_found', 'probe_failed'),
         },
       }),
       async (c) => {
         const result = await jobs.checkPlaylistFolder(c.req.valid('param').folder)
-        c.set('logResult', `${result.queued.length} queued`)
+        c.set('logResult', `${result.entries.length} new`)
         return c.json(result, 200)
       },
     )

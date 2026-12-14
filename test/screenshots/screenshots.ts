@@ -123,7 +123,7 @@ async function captureLibrary(page: Page, url: string, scheme: Scheme): Promise<
   })
 }
 
-/** A playlist-linked folder just after checking it for new videos (ADR 0013). */
+/** A playlist-linked folder checked for new videos, its dialog listing them (ADR 0013). */
 async function captureLinkedFolder(page: Page, url: string, scheme: Scheme): Promise<void> {
   await openApp(page, `${url}#/library`)
   await page
@@ -133,7 +133,7 @@ async function captureLinkedFolder(page: Page, url: string, scheme: Scheme): Pro
   await page.clock.runFor(500)
   await page.getByRole('button', { name: 'Check for new videos' }).click()
   await page.clock.runFor(1_500)
-  await page.getByText(/^Queued 2 new videos/).waitFor()
+  await page.getByRole('button', { name: 'Download 2 videos' }).waitFor()
   await waitForImages(page)
 
   await page.screenshot({

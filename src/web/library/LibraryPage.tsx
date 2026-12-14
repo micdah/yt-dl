@@ -37,13 +37,12 @@ import {
   useState,
 } from 'react'
 import { folderLabel, splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
-import type { CheckFolderResponse, LibraryFile, LibraryFolder } from '../../shared/schemas/index.ts'
+import type { LibraryFile, LibraryFolder } from '../../shared/schemas/index.ts'
 import { IconFolderPlaylist } from '../components/IconFolderPlaylist.tsx'
 import { ResizeHandle } from '../components/ResizeHandle.tsx'
 import {
   type BulkFailure,
   type BulkResult,
-  useCheckFolder,
   useFolders,
   useLibrary,
   useMoveFiles,
@@ -61,7 +60,8 @@ import {
   sortFolderNames,
   totalSize,
 } from '../lib/library.ts'
-import { type FolderView, routeHref, useFolderView } from '../useRoute.ts'
+import { type FolderView, useFolderView } from '../useRoute.ts'
+import { CheckPlaylistsModal } from './CheckModal.tsx'
 import { DeleteModal, MoveModal, PlayerModal, RenameModal } from './FileModals.tsx'
 import {
   DeleteFolderModal,
@@ -90,7 +90,11 @@ const HIDDEN_KEY = 'yt-dl.library.foldersHidden'
 const WIDTH_KEY = 'yt-dl.library.foldersWidth'
 const SORT_KEY = 'yt-dl.library.sort'
 
-type FolderDialog = { kind: 'new' } | { kind: 'rename' | 'delete' | 'link'; folder: string } | null
+type FolderDialog =
+  | { kind: 'new' }
+  | { kind: 'rename' | 'delete' | 'link'; folder: string }
+  | { kind: 'check'; folders: readonly string[]; all: boolean }
+  | null
 type BulkDialog = {
   action: 'move' | 'delete'
   files: LibraryFile[]
@@ -182,33 +186,6 @@ function movedTo(folder: string | null): string {
   return folder === null ? 'out of any folder' : `to “${folderLabel(folder)}”`
 }
 
-/** What checking a playlist-linked folder did (ADR 0013). */
-function notifyChecked(folder: string, result: CheckFolderResponse): void {
-  const label = folderLabel(folder)
-  const queued = result.queued.length
-  const message =
-    queued > 0
-      ? `Queued ${plural(queued, 'new video', 'new videos')} into “${label}”.${
-          result.remaining > 0
-            ? ` ${result.remaining} more ${result.remaining === 1 ? 'is' : 'are'} waiting: check again when these are done.`
-            : ''
-        }`
-      : result.pending > 0
-        ? `No new videos for “${label}”. ${plural(result.pending, 'video', 'videos')} from an earlier check ${result.pending === 1 ? 'is' : 'are'} still downloading.`
-        : `“${label}” is up to date: every video in the playlist is in the library.`
-  notifications.show({
-    color: queued > 0 ? 'blue' : 'teal',
-    message:
-      queued > 0 ? (
-        <>
-          {message} <Anchor href={routeHref('downloads')}>View downloads</Anchor>
-        </>
-      ) : (
-        message
-      ),
-  })
-}
-
 function notifyDone(action: 'move' | 'delete', count: number, folder: string | null): void {
   notifications.show({
     color: 'teal',
@@ -279,8 +256,6 @@ export function LibraryPage(): JSX.Element {
   const shiftDown = useRef(false)
   const [rangeEnd, setRangeEnd] = useState<LibraryFile | null>(null)
   const moveFiles = useMoveFiles()
-  const check = useCheckFolder()
-  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set())
   const renameFolder = useRenameFolder()
   const filterInput = useRef<HTMLInputElement>(null)
 
@@ -288,6 +263,11 @@ export function LibraryPage(): JSX.Element {
     const byName = new Map((foldersQuery.data?.folders ?? []).map((f) => [f.name, f]))
     return sortFolderNames([...byName.keys()]).map((name) => byName.get(name) as LibraryFolder)
   }, [foldersQuery.data])
+  const linkedFolders = useMemo(
+    () =>
+      folders.map((folder) => folder.name).filter((name) => splitPlaylistSuffix(name).playlistId),
+    [folders],
+  )
   const current =
     selected.kind === 'folder' ? folders.find((folder) => folder.name === selected.name) : null
   // A folder that vanished (deleted or renamed elsewhere) falls back to every file.
@@ -465,28 +445,9 @@ export function LibraryPage(): JSX.Element {
           ? IconFolderPlaylist
           : IconFolder
 
-  // Per call rather than mutate's callbacks, which a second call would replace.
-  function checkFolder(folder: string): void {
-    if (checking.has(folder)) return
-    setChecking((current) => new Set(current).add(folder))
-    check
-      .mutateAsync(folder)
-      .then(
-        (result) => notifyChecked(folder, result),
-        (error: Error) =>
-          notifications.show({
-            color: 'red',
-            autoClose: 10_000,
-            message: `Couldn’t check “${folderLabel(folder)}” for new videos. ${error.message}`,
-          }),
-      )
-      .finally(() =>
-        setChecking((current) => {
-          const next = new Set(current)
-          next.delete(folder)
-          return next
-        }),
-      )
+  /** Checks playlist-linked folders and lists their new videos to download (ADR 0013). */
+  function checkFolders(names: readonly string[], all = false): void {
+    setFolderDialog({ kind: 'check', folders: names, all })
   }
 
   /** Renames a folder for Link, Unlink and Undo, keeping it selected if it was. */
@@ -542,7 +503,7 @@ export function LibraryPage(): JSX.Element {
       onDelete={(folder: string): void => setFolderDialog({ kind: 'delete', folder })}
       onCheck={(folder: string): void => {
         if (inDrawer) setDrawerOpen(false)
-        checkFolder(folder)
+        checkFolders([folder])
       }}
       onLink={(folder: string): void => setFolderDialog({ kind: 'link', folder })}
       onUnlink={unlink}
@@ -701,11 +662,20 @@ export function LibraryPage(): JSX.Element {
               <Button
                 variant="default"
                 leftSection={<IconPlaylistAdd size={18} />}
-                loading={checking.has(current.name)}
-                onClick={(): void => checkFolder(current.name)}
+                onClick={(): void => checkFolders([current.name])}
                 style={{ flex: wide ? 'none' : '1 1 auto' }}
               >
                 Check for new videos
+              </Button>
+            )}
+            {view.kind === 'all' && linkedFolders.length > 0 && (
+              <Button
+                variant="default"
+                leftSection={<IconPlaylistAdd size={18} />}
+                onClick={(): void => checkFolders(linkedFolders, true)}
+                style={{ flex: wide ? 'none' : '1 1 auto' }}
+              >
+                Check all playlists
               </Button>
             )}
             <Box style={{ flex: 1 }} />
@@ -774,8 +744,7 @@ export function LibraryPage(): JSX.Element {
                 {linkedPlaylist && (
                   <Button
                     leftSection={<IconPlaylistAdd size={16} />}
-                    loading={checking.has(current.name)}
-                    onClick={(): void => checkFolder(current.name)}
+                    onClick={(): void => checkFolders([current.name])}
                   >
                     Check for new videos
                   </Button>
@@ -883,7 +852,9 @@ export function LibraryPage(): JSX.Element {
           onClose={(): void => setFolderDialog(null)}
           onLinked={(name: string, playlistTitle: string | null): void => {
             followRename(folderDialog.folder, name)
+            const id = `linked:${name}`
             notifications.show({
+              id,
               color: 'teal',
               message: (
                 <>
@@ -892,7 +863,10 @@ export function LibraryPage(): JSX.Element {
                     component="button"
                     type="button"
                     fz="sm"
-                    onClick={() => checkFolder(name)}
+                    onClick={(): void => {
+                      notifications.hide(id)
+                      checkFolders([name])
+                    }}
                   >
                     Check for new videos
                   </Anchor>
@@ -900,6 +874,13 @@ export function LibraryPage(): JSX.Element {
               ),
             })
           }}
+        />
+      )}
+      {folderDialog?.kind === 'check' && (
+        <CheckPlaylistsModal
+          folders={folderDialog.folders}
+          all={folderDialog.all}
+          onClose={(): void => setFolderDialog(null)}
         />
       )}
       {folderDialog?.kind === 'delete' && (

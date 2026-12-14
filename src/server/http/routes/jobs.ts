@@ -36,14 +36,14 @@ export function jobRoutes({ jobs, library }: Pick<AppDependencies, 'jobs' | 'lib
         tags,
         summary: 'Queue a download',
         description:
-          "`customName` and `folder` are checked at once; a named folder is stored sanitised and created at finalise when missing, and an existing folder that differs only by letter case is used instead. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.",
+          "`customName` and `folder` are checked at once; a named folder is stored sanitised, unless it names a folder on disk exactly, and created at finalise when missing; an existing folder that differs only by letter case is used instead. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.",
         request: { body: { content: json(CreateJobRequest), required: true } },
         responses: {
           201: { description: 'The new job, `queued`.', content: json(Job) },
           ...errorResponses('invalid_request', 'invalid_url', 'invalid_name'),
         },
       }),
-      (c) => c.json(jobs.create(c.req.valid('json')), 201),
+      async (c) => c.json(await jobs.create(c.req.valid('json')), 201),
     )
     .openapi(
       createRoute({
@@ -59,8 +59,8 @@ export function jobRoutes({ jobs, library }: Pick<AppDependencies, 'jobs' | 'lib
           ...errorResponses('invalid_request', 'invalid_url', 'invalid_name'),
         },
       }),
-      (c) => {
-        const created = jobs.createMany(c.req.valid('json'))
+      async (c) => {
+        const created = await jobs.createMany(c.req.valid('json'))
         c.set('logResult', `${created.length} queued`)
         return c.json({ jobs: created }, 201)
       },

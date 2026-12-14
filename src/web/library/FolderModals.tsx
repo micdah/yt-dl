@@ -272,7 +272,7 @@ export function LinkFolderModal(props: {
         <Stack gap="md">
           <TextInput
             label="YouTube playlist link"
-            description="Check for new videos then downloads the playlist’s videos that aren’t in the library into this folder."
+            description="Check for new videos then lists the playlist’s videos that aren’t in the library, to download into this folder."
             placeholder="https://www.youtube.com/playlist?list=…"
             type="url"
             inputMode="url"
@@ -360,7 +360,9 @@ export function folderLine(label: string, files: number, here: number): string {
 export function checkHint(placement: PlaylistPlacement, elsewhere: number): string {
   const parts = ['The folder keeps its name.']
   if (placement.missing > 0) {
-    parts.push(`Check for new videos then downloads the ${placement.missing} into this folder.`)
+    parts.push(
+      `Check for new videos then lists the ${placement.missing} to download into this folder.`,
+    )
   } else if (placement.here > 0 && elsewhere === 0) {
     parts.push('It already has every available video, so a check has nothing to download yet.')
   } else if (elsewhere > 0) {

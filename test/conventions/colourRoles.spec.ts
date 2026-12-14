@@ -73,11 +73,11 @@ const ALLOWED: Record<string, Exception[]> = {
     { colour: "'orange.5'", count: 1, reason: 'playlist placement chart, reads on both surfaces' },
     { colour: "'gray.5'", count: 1, reason: 'playlist placement chart, reads on both surfaces' },
   ],
-  'src/web/downloads/DownloadForm.tsx': [
+  'src/web/components/PreviewSummary.tsx': [
     { colour: 'bg="blue.3"', count: 1, reason: 'stand-in for a missing thumbnail' },
     { colour: 'c="white"', count: 1, reason: 'icon on the missing-thumbnail stand-in' },
   ],
-  'src/web/downloads/PlaylistPicker.tsx': [
+  'src/web/components/EntryList.tsx': [
     { colour: 'bg="blue.3"', count: 1, reason: 'stand-in for a missing thumbnail' },
     { colour: 'c="white"', count: 1, reason: 'icon on the missing-thumbnail stand-in' },
   ],

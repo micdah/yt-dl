@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { CANCELLABLE_JOB_STATES, MAX_BATCH_JOBS } from '../../shared/constants.ts'
+import { CANCELLABLE_JOB_STATES } from '../../shared/constants.ts'
 import { splitPlaylistSuffix, youtubePlaylistUrl } from '../../shared/names.ts'
 import type {
   CheckFolderResponse,
@@ -13,6 +13,7 @@ import type {
   Job,
   JobState,
   LibraryFolder,
+  PlaylistEntry,
 } from '../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import { AppError } from '../errors.ts'
@@ -26,6 +27,7 @@ import {
   sanitiseId,
   stripMediaExtension,
 } from '../naming.ts'
+import { playlistEntry } from '../preview.ts'
 import type { RunningProcess } from '../process.ts'
 import type { Ytdlp } from '../ytdlp/client.ts'
 import { ProgressTracker } from '../ytdlp/output.ts'
@@ -66,11 +68,19 @@ type Outcome =
   | { kind: 'cancelled' }
   | { kind: 'stopped' }
 
-/** The request's folder: omitted (the uploader's), null (the root) or a sanitised name. */
-function validFolder(request: CreateJobRequest): string | null | undefined {
+/**
+ * The request's folder: omitted (the uploader's), null (the root) or a sanitised name. A name that
+ * is a folder on disk is kept as it is, since sanitising one made outside the app could change it
+ * and split it in two (ADR 0009).
+ */
+async function validFolder(
+  request: CreateJobRequest,
+  onDisk: () => Promise<readonly string[]>,
+): Promise<string | null | undefined> {
   const { folder } = request
   if (folder === undefined || folder === null) return folder
   const name = sanitiseFolderName(folder)
+  if (name !== folder && (await onDisk()).includes(folder)) return folder
   if (!name) throw new AppError('invalid_name', "The folder name can't be empty or only dots.")
   return name
 }
@@ -174,27 +184,40 @@ export class JobManager {
     }
   }
 
-  create(request: CreateJobRequest): Job {
-    return this.#add([this.#validate(request)], null)[0] as Job
+  async create(request: CreateJobRequest): Promise<Job> {
+    return this.#add([await this.#validate(request, this.#folderNames())], null)[0] as Job
   }
 
   /** Creates one job per item, all or none, in order (a playlist's picked videos). */
-  createMany(request: CreateJobsRequest): Job[] {
+  async createMany(request: CreateJobsRequest): Promise<Job[]> {
     const { jobs, playlistTitle } = request
-    const valid = jobs.map((item, index) => {
+    const onDisk = this.#folderNames()
+    const valid: CreateJobRequest[] = []
+    for (const [index, item] of jobs.entries()) {
       try {
-        return this.#validate(item)
+        valid.push(await this.#validate(item, onDisk))
       } catch (error) {
         if (!(error instanceof AppError)) throw error
         throw new AppError(error.code, `Video ${index + 1}: ${error.message}`)
       }
-    })
+    }
     return this.#add(valid, playlistTitle?.trim().slice(0, MAX_PLAYLIST_TITLE_LENGTH) || null)
   }
 
+  /** The folder names on disk, read at most once per request and only when one is needed. */
+  #folderNames(): () => Promise<readonly string[]> {
+    let names: Promise<readonly string[]> | undefined
+    return (): Promise<readonly string[]> => {
+      names ??= this.#options.library
+        .folders()
+        .then((folders): string[] => folders.map((folder) => folder.name))
+      return names
+    }
+  }
+
   /**
-   * Queues the videos of a playlist-linked folder's playlist that aren't in the library and have
-   * no unfinished job, into that folder (ADR 0013). A check already running for it is joined.
+   * The videos of a playlist-linked folder's playlist that are available, aren't in the library
+   * and have no unfinished job (ADR 0013). Queues nothing. A check already running is joined.
    */
   checkPlaylistFolder(folder: string): Promise<CheckFolderResponse> {
     const running = this.#checks.get(folder)
@@ -229,35 +252,36 @@ export class JobManager {
       .filter((job) => UNFINISHED_STATES.includes(job.state))
     const pendingUrls = new Set(unfinished.map((job) => job.url))
     const pendingIds = new Set(unfinished.map((job) => job.videoId))
-    const missing = info.entries.filter(
-      (entry) => !entry.unavailable && !existing.has(sanitiseId(entry.videoId)),
-    )
-    const isPending = (entry: (typeof missing)[number]): boolean =>
-      pendingUrls.has(entry.url) || pendingIds.has(sanitiseId(entry.videoId))
-    const fresh = missing.filter((entry) => !isPending(entry))
-    const batch = fresh.slice(0, MAX_BATCH_JOBS)
-    // The folder as it is on disk: sanitising a name made outside the app could change it.
-    const queued =
-      batch.length === 0
-        ? []
-        : this.#add(
-            batch.map((entry) => ({ url: entry.url, folder })),
-            info.title?.trim().slice(0, MAX_PLAYLIST_TITLE_LENGTH) || null,
-          )
+    const entries: PlaylistEntry[] = []
+    let inLibrary = 0
+    let unavailable = 0
+    let pending = 0
+    for (const entry of info.entries.map((item) => playlistEntry(item, existing))) {
+      if (entry.existingFile) inLibrary += 1
+      else if (entry.unavailable) unavailable += 1
+      else if (pendingUrls.has(entry.url) || pendingIds.has(sanitiseId(entry.videoId))) pending += 1
+      else entries.push(entry)
+    }
     const result = {
-      playlistTitle: info.title,
-      queued,
-      pending: missing.length - fresh.length,
-      remaining: fresh.length - batch.length,
+      playlistId: info.playlistId,
+      title: info.title,
+      uploader: info.uploader ?? info.channel,
+      entries,
+      inLibrary,
+      pending,
+      unavailable,
     }
     this.#log.info(
-      { folder, queued: queued.length, pending: result.pending, remaining: result.remaining },
-      `Checked "${label}" for new videos: ${queued.length} queued`,
+      { folder, new: entries.length, inLibrary, pending, unavailable },
+      `Checked "${label}" for new videos: ${entries.length} new`,
     )
     return result
   }
 
-  #validate(request: CreateJobRequest): CreateJobRequest {
+  async #validate(
+    request: CreateJobRequest,
+    onDisk: () => Promise<readonly string[]>,
+  ): Promise<CreateJobRequest> {
     if (!isHttpUrl(request.url.trim())) {
       throw new AppError('invalid_url', 'Enter a full link starting with https://')
     }
@@ -265,7 +289,11 @@ export class JobManager {
       const name = sanitiseBaseName(stripMediaExtension(request.customName))
       if (!name) throw new AppError('invalid_name', "The file name can't be empty or only dots.")
     }
-    return { url: request.url.trim(), customName: request.customName, folder: validFolder(request) }
+    return {
+      url: request.url.trim(),
+      customName: request.customName,
+      folder: await validFolder(request, onDisk),
+    }
   }
 
   #add(requests: CreateJobRequest[], playlistTitle: string | null): Job[] {

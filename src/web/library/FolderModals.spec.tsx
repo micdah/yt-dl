@@ -39,7 +39,7 @@ describe('Link to playlist wording', () => {
 
   it('says what a check downloads and what it skips', () => {
     expect(checkHint(placement({ missing: 7 }), 1)).toBe(
-      'The folder keeps its name. Check for new videos then downloads the 7 into this folder. The 1 in another folder is skipped and stays where it is.',
+      'The folder keeps its name. Check for new videos then lists the 7 to download into this folder. The 1 in another folder is skipped and stays where it is.',
     )
     expect(checkHint(placement({ here: 13 }), 0)).toBe(
       'The folder keeps its name. It already has every available video, so a check has nothing to download yet.',

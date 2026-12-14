@@ -11,6 +11,7 @@ import {
 } from '../../src/shared/names.ts'
 import type {
   AudioDetails,
+  CheckFolderResponse,
   CreateJobRequest,
   FileRef,
   Job,
@@ -964,21 +965,23 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
         const unfinished = jobs.filter((job) =>
           ['queued', 'probing', 'downloading', 'processing', 'cancelling'].includes(job.state),
         )
-        const missing = playlist.ids
-          .map(playlistEntry)
-          .filter((entry) => !entry.unavailable && !entry.existingFile)
-        const isPending = (entry: PlaylistEntry) =>
-          unfinished.some((job) => job.url === entry.url || job.videoId === entry.videoId)
-        const fresh = missing.filter((entry) => !isPending(entry))
-        const batch = fresh.slice(0, MAX_BATCH_JOBS)
-        return {
-          playlistTitle: playlist.title,
-          queued: batch.map((entry) =>
-            structuredClone(addJob({ url: entry.url, folder: name }, playlist.title)),
-          ),
-          pending: missing.length - fresh.length,
-          remaining: fresh.length - batch.length,
+        const result: CheckFolderResponse = {
+          playlistId,
+          title: playlist.title,
+          uploader: 'Blender',
+          entries: [],
+          inLibrary: 0,
+          pending: 0,
+          unavailable: 0,
         }
+        for (const entry of playlist.ids.map(playlistEntry)) {
+          if (entry.existingFile) result.inLibrary += 1
+          else if (entry.unavailable) result.unavailable += 1
+          else if (unfinished.some((job) => job.url === entry.url || job.videoId === entry.videoId))
+            result.pending += 1
+          else result.entries.push(entry)
+        }
+        return result
       }, probeDelayMs),
     fileUrl: ({ folder, name }, fileOptions) => {
       const query = new URLSearchParams(fileOptions?.download ? { download: '1' } : {})

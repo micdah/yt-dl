@@ -963,35 +963,52 @@
       "CheckFolderResponse": {
         "type": "object",
         "properties": {
-          "playlistTitle": {
+          "playlistId": {
+            "type": "string"
+          },
+          "title": {
             "type": [
               "string",
               "null"
             ]
           },
-          "queued": {
+          "uploader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Uploader, else channel."
+          },
+          "entries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Job"
+              "$ref": "#/components/schemas/PlaylistEntry"
             },
-            "description": "Jobs created for the playlist's videos that aren't in the library yet, in playlist order; empty when there is nothing new."
+            "description": "The new videos: available, not in the library (any folder) and without an unfinished job. In playlist order and not capped at one batch."
+          },
+          "inLibrary": {
+            "type": "number",
+            "description": "Videos already in the library, in any folder."
           },
           "pending": {
             "type": "number",
-            "description": "New videos left out because their job hasn't finished yet."
+            "description": "Videos left out because their job hasn't finished yet."
           },
-          "remaining": {
+          "unavailable": {
             "type": "number",
-            "description": "New videos beyond one batch (`MAX_BATCH_JOBS`), for a later check."
+            "description": "Videos that can't be downloaded (private, deleted, live…)."
           }
         },
         "required": [
-          "playlistTitle",
-          "queued",
+          "playlistId",
+          "title",
+          "uploader",
+          "entries",
+          "inLibrary",
           "pending",
-          "remaining"
+          "unavailable"
         ],
-        "description": "The outcome of checking a playlist-linked folder for new videos (ADR 0013)."
+        "description": "The new videos of the playlist a folder is linked to (ADR 0013). A preview: nothing is queued; picks are queued with `POST /api/jobs/batch`."
       },
       "YtdlpStatus": {
         "type": "object",
@@ -1188,7 +1205,7 @@
           "Jobs"
         ],
         "summary": "Queue a download",
-        "description": "`customName` and `folder` are checked at once; a named folder is stored sanitised and created at finalise when missing, and an existing folder that differs only by letter case is used instead. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.",
+        "description": "`customName` and `folder` are checked at once; a named folder is stored sanitised, unless it names a folder on disk exactly, and created at finalise when missing; an existing folder that differs only by letter case is used instead. Playlist, live and unreadable URLs are detected by the job's probe and end as `failed`, not as request errors.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2067,7 +2084,7 @@
           "Folders"
         ],
         "summary": "Check a playlist-linked folder for new videos",
-        "description": "Probes the playlist and creates one batch of jobs, into this folder and labelled with the playlist title, for the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0013). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
+        "description": "Probes the playlist and lists its new videos: the entries that are available, not in the library (any folder) and without an unfinished job (ADR 0013). Queues nothing; the picked videos are queued with `POST /api/jobs/batch`. Takes no job slot (ADR 0007). `invalid_request` when the folder isn't linked. A check already running for the folder is joined.",
         "parameters": [
           {
             "schema": {
@@ -2082,7 +2099,7 @@
         ],
         "responses": {
           "200": {
-            "description": "What was queued.",
+            "description": "The new videos.",
             "content": {
               "application/json": {
                 "schema": {

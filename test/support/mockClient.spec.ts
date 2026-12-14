@@ -57,7 +57,9 @@ describe('the mock client answers within the contract', () => {
     expectSchema(LibraryFolder, await client.renameFolder('Music', 'Songs'))
     const linked = folders.find((folder) => folder.name.endsWith(' [PLblenderConference2026]'))
     if (!linked) throw new Error('The seed has a linked folder.')
-    expectSchema(CheckFolderResponse, await client.checkFolder(linked.name))
+    const check = expectSchema(CheckFolderResponse, await client.checkFolder(linked.name))
+    expect(check.entries.map((entry) => entry.videoId)).toEqual(['Kc0nf26Geo3', 'Kc0nf26Lgt4'])
+    expect((await client.listJobs()).jobs.some((job) => job.folder === linked.name)).toBe(false)
   })
 
   it('for yt-dlp', async () => {
