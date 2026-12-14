@@ -1,26 +1,19 @@
 import {
   ActionIcon,
-  Box,
   Button,
   Group,
-  Image,
   Paper,
-  Skeleton,
   Stack,
   Text,
   TextInput,
   Title,
   Tooltip,
 } from '@mantine/core'
-import {
-  IconArrowBackUp,
-  IconDownload,
-  IconListDetails,
-  IconPlayerPlayFilled,
-} from '@tabler/icons-react'
+import { IconArrowBackUp, IconDownload, IconListDetails } from '@tabler/icons-react'
 import { type ChangeEvent, type FormEvent, type JSX, useState } from 'react'
 import type { PlaylistProbe, VideoProbe } from '../../shared/schemas/index.ts'
 import { playlistUrlOf } from '../../shared/url.ts'
+import { PreviewSummary, playlistDetails } from '../components/PreviewSummary.tsx'
 import { SuffixInput } from '../components/SuffixInput.tsx'
 import { useCreateJob } from '../data/queries.ts'
 import { formatDuration, isHttpUrl } from '../lib/format.ts'
@@ -84,7 +77,7 @@ export function DownloadForm(): JSX.Element {
             {preview.mayStillWork && ' You can still try to download it.'}
           </Text>
         )}
-        {preview.status === 'loading' && <Summary loading />}
+        {preview.status === 'loading' && <PreviewSummary loading />}
         {video && <VideoSummary video={video} />}
         {playlist && <PlaylistSummary playlist={playlist} />}
         {playlistUrl && !playlist && (
@@ -174,7 +167,7 @@ export function DownloadForm(): JSX.Element {
 
 function VideoSummary({ video }: { video: VideoProbe }): JSX.Element {
   return (
-    <Summary
+    <PreviewSummary
       thumbnailUrl={video.thumbnailUrl}
       title={video.title ?? video.videoId}
       details={[
@@ -192,10 +185,10 @@ function PlaylistSummary({ playlist }: { playlist: PlaylistProbe }): JSX.Element
   const counts = playlistCounts(playlist)
   const total = playlist.entries.length
   return (
-    <Summary
+    <PreviewSummary
       thumbnailUrl={playlist.entries.find((entry) => entry.thumbnailUrl)?.thumbnailUrl ?? null}
       title={playlist.title ?? playlist.playlistId}
-      details={['Playlist', playlist.uploader, `${total} ${total === 1 ? 'video' : 'videos'}`]}
+      details={playlistDetails(playlist.uploader, total)}
       note={[
         `${counts.selectable} new`,
         `${counts.inLibrary} already in library`,
@@ -204,68 +197,5 @@ function PlaylistSummary({ playlist }: { playlist: PlaylistProbe }): JSX.Element
         .filter(Boolean)
         .join(' · ')}
     />
-  )
-}
-
-interface SummaryProps {
-  loading?: boolean
-  thumbnailUrl?: string | null
-  title?: string
-  details?: (string | null)[]
-  note?: string | null
-}
-
-function Summary({ loading, thumbnailUrl, title, details = [], note }: SummaryProps): JSX.Element {
-  return (
-    <Group
-      gap="sm"
-      wrap="nowrap"
-      p="xs"
-      bg="var(--app-color-inset)"
-      style={{ borderRadius: 4 }}
-      role="status"
-    >
-      <Box w={96} h={54} style={{ flex: 'none', borderRadius: 4, overflow: 'hidden' }}>
-        {loading ? (
-          <Skeleton w={96} h={54} />
-        ) : thumbnailUrl ? (
-          <Image src={thumbnailUrl} alt="" w={96} h={54} fit="cover" />
-        ) : (
-          <Box
-            w={96}
-            h={54}
-            bg="blue.3"
-            c="white"
-            style={{ display: 'grid', placeItems: 'center' }}
-          >
-            <IconPlayerPlayFilled size={20} aria-hidden />
-          </Box>
-        )}
-      </Box>
-      <Box miw={0}>
-        {loading ? (
-          <>
-            <Text fz="sm" c="var(--app-color-muted)">
-              Looking up link…
-            </Text>
-            <Skeleton h={10} w={160} mt={6} />
-          </>
-        ) : (
-          <>
-            <Text fw={600} truncate>
-              {title}
-            </Text>
-            <Text fz="sm" c="var(--app-color-muted)">
-              {details.filter(Boolean).join(' · ')}
-            </Text>
-            {note && (
-              <Text fz="sm" c="var(--app-color-strong)">
-                {note}
-              </Text>
-            )}
-          </>
-        )}
-      </Box>
-    </Group>
   )
 }

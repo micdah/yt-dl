@@ -796,24 +796,62 @@ describe('LibraryPage', () => {
     const menuOf = async (user: ReturnType<typeof userEvent.setup>, label: string) =>
       user.click(within(folders()).getByRole('button', { name: `Actions for folder ${label}` }))
 
-    it('shows a linked folder by its label and checks it for new videos', async () => {
+    it('shows a linked folder by its label and lists its new videos before queueing them', async () => {
       const { user, client } = await setup()
       const checkFolder = vi.spyOn(client, 'checkFolder')
+      const createJobs = vi.spyOn(client, 'createJobs')
       await user.click(row(/^Blender Conference 20262/))
       expect(window.location.hash).toBe(`#/library/folder/${encodeURIComponent(LINKED)}`)
       expect(screen.getByText('Linked to a YouTube playlist ·')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Check all playlists' })).not.toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Check for new videos' }))
+      const dialog = await screen.findByRole('dialog', {
+        name: 'New videos for “Blender Conference 2026”',
+      })
+      expect(checkFolder).toHaveBeenCalledWith(LINKED)
+      const download = await within(dialog).findByRole('button', { name: 'Download 2 videos' })
+      expect(createJobs).not.toHaveBeenCalled()
+      await user.click(download)
       expect(
         await screen.findByText(/^Queued 2 new videos into “Blender Conference 2026”\./),
       ).toBeInTheDocument()
-      expect(checkFolder).toHaveBeenCalledWith(LINKED)
+      expect(createJobs).toHaveBeenCalledWith({
+        playlistTitle: 'Blender Conference 2026',
+        jobs: [
+          expect.objectContaining({ folder: LINKED }),
+          expect.objectContaining({ folder: LINKED }),
+        ],
+      })
 
       await menuOf(user, 'Blender Conference 2026 (linked to a playlist)')
       await user.click(await screen.findByRole('menuitem', { name: 'Check for new videos' }))
+      const again = await screen.findByRole('dialog', {
+        name: 'New videos for “Blender Conference 2026”',
+      })
       expect(
-        await screen.findByText(/^No new videos for “Blender Conference 2026”\. 2 videos/),
+        await within(again).findByText('No new videos for “Blender Conference 2026”'),
       ).toBeInTheDocument()
+      expect(
+        within(again).getByText('2 videos from an earlier check are still downloading.'),
+      ).toBeInTheDocument()
+      await user.click(within(again).getByRole('button', { name: 'Close' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('checks every linked folder from All folders', async () => {
+      const { user, client } = await setup()
+      await client.createFolder('Open Movies [PLblenderOpenMovies]')
+      await user.click(screen.getByRole('button', { name: 'Rescan download folder' }))
+      await user.click(await screen.findByRole('button', { name: 'Check all playlists' }))
+      const dialog = await screen.findByRole('dialog', { name: 'New videos in linked folders' })
+      expect(
+        await within(dialog).findByText(/^2 playlists checked · \d+ new videos in 2 folders$/),
+      ).toBeInTheDocument()
+      expect(
+        within(dialog).getByRole('checkbox', { name: 'Select all new in Open Movies' }),
+      ).toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: /^Download \d+ videos$/ })).toBeEnabled()
     })
 
     it('unlinks a folder, with an undo, unless its label is taken', async () => {
@@ -856,7 +894,7 @@ describe('LibraryPage', () => {
       expect(within(dialog).getByText('“Blender Studio” 1')).toBeInTheDocument()
       expect(
         within(dialog).getByText(
-          'The folder keeps its name. Check for new videos then downloads the 7 into this folder. The 1 in another folder is skipped and stays where it is.',
+          'The folder keeps its name. Check for new videos then lists the 7 to download into this folder. The 1 in another folder is skipped and stays where it is.',
         ),
       ).toBeInTheDocument()
       expect(within(dialog).queryByText('This may be the wrong folder')).not.toBeInTheDocument()

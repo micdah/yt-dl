@@ -24,7 +24,7 @@ A flat directory gets hard to browse once it holds many files, so media is sorte
 
 - **One copy per video.** The library holds at most one file per video id, across the root and every folder. A file holds a video when its name carries that id (ADR 0006), whatever else its name says, so renamed files and files added outside the app count. Ids are compared case-sensitively. The check always reads the disk, not the index. The preview reports the existing file, a job checks after its probe and again at finalise, and a video already in the library ends as `skipped` (ADR 0008).
 - **Names are unique case-insensitively** within a folder, and folder names across the root, as on the share. When a name matches an existing folder by case only, the existing spelling is used, so the file, the index and the job agree and a rescan matches them. On a case-sensitive volume holding folders that differ only by case, an exact spelling wins, otherwise the first by name.
-- Folder names go through the file-name sanitiser (ADR 0006) with their own, smaller byte budget and without the uploader dash rewriting. A playlist link's suffix is kept whole (ADR 0013).
+- Folder names go through the file-name sanitiser (ADR 0006) with their own, smaller byte budget and without the uploader dash rewriting. A playlist link's suffix is kept whole (ADR 0013). A job's folder that names a folder on disk exactly is kept as it is, so a folder made outside the app isn't split in two by sanitising its name.
 - A file or other non-folder entry holding a folder's name blocks it.
 - Folders are never merged and never deleted automatically. A folder is deleted only when it is completely empty on disk.
 

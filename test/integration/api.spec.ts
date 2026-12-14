@@ -287,7 +287,7 @@ describe('batch downloads over HTTP', () => {
     )
   })
 
-  it('suggests a linked folder for a YouTube playlist, and checks it for new videos', async () => {
+  it('suggests a linked folder for a YouTube playlist, and lists its new videos to queue', async () => {
     const id = 'PLfakeLinked01'
     const probe = async () =>
       (await (
@@ -304,19 +304,24 @@ describe('batch downloads over HTTP', () => {
     await mkdir(join(dirs.downloads, `Renamed [${id}]`))
     expect((await probe()).suggestedFolder).toBe(`Renamed [${id}]`)
 
-    const check = await app.request(`/api/folders/${encodeURIComponent(`Renamed [${id}]`)}/check`, {
+    const folder = `Renamed [${id}]`
+    const check = await app.request(`/api/folders/${encodeURIComponent(folder)}/check`, {
       method: 'POST',
     })
     expect(check.status).toBe(200)
-    expect(await check.json()).toMatchObject({
-      playlistTitle: `Playlist ${id}`,
-      pending: 0,
-      remaining: 0,
-      queued: [
-        expect.objectContaining({ folder: `Renamed [${id}]` }),
-        expect.objectContaining({ folder: `Renamed [${id}]` }),
-      ],
-    })
+    const preview = (await check.json()) as { title: string; entries: { url: string }[] }
+    expect(preview).toMatchObject({ title: `Playlist ${id}`, inLibrary: 0, pending: 0 })
+    expect(preview.entries).toHaveLength(2)
+    expect((await listJobs()).jobs).toEqual([])
+
+    const queued = await app.request(
+      '/api/jobs/batch',
+      json({
+        playlistTitle: preview.title,
+        jobs: preview.entries.map((entry) => ({ url: entry.url, folder })),
+      }),
+    )
+    expect(queued.status).toBe(201)
     await vi.waitFor(
       async () => expect(await readdir(join(dirs.downloads, `Renamed [${id}]`))).toHaveLength(2),
       { timeout: 5_000 },

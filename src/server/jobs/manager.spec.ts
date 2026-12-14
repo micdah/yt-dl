@@ -66,7 +66,7 @@ afterEach(async () => {
 describe('JobManager downloads', () => {
   it('probes, downloads, finalises, then clears a finished job', async () => {
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO })
+    const { id } = await manager.create({ url: VIDEO })
 
     await waitForState(id, 'done')
     expect(job(id)).toMatchObject({
@@ -88,7 +88,7 @@ describe('JobManager downloads', () => {
 
   it('uses a custom name, % and $ included, without yt-dlp expanding them', async () => {
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO, customName: '100% $HOME Bunny.mp4' })
+    const { id } = await manager.create({ url: VIDEO, customName: '100% $HOME Bunny.mp4' })
     await waitForState(id, 'done')
     expect(job(id)?.fileName).toBe('100% $HOME Bunny [abc123].mp4')
   })
@@ -103,7 +103,7 @@ describe('JobManager downloads', () => {
     ['https://www.youtube.com/watch?v=dlfail', 'ERROR: [fake] dlfail: HTTP Error 403: Forbidden'],
   ])('fails %s with a readable reason and no leftovers', async (url, message) => {
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url })
+    const { id } = await manager.create({ url })
     await waitForState(id, 'failed')
     expect(job(id)?.error).toBe(message)
     expect(await readdir(dirs.incomplete)).toEqual([])
@@ -114,7 +114,7 @@ describe('JobManager downloads', () => {
     vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
     await writeFile(join(dirs.downloads, 'Mine [abc123].mp4'), 'x')
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO })
+    const { id } = await manager.create({ url: VIDEO })
 
     await waitForState(id, 'skipped')
     vi.unstubAllEnvs()
@@ -127,8 +127,8 @@ describe('JobManager downloads', () => {
 
   it('keeps one copy when the same video is queued twice', async () => {
     await manager.start(Promise.resolve())
-    const first = manager.create({ url: VIDEO })
-    const second = manager.create({ url: VIDEO, customName: 'Other name' })
+    const first = await manager.create({ url: VIDEO })
+    const second = await manager.create({ url: VIDEO, customName: 'Other name' })
     await vi.waitFor(
       () => {
         const states = [first.id, second.id].map((id) => job(id)?.state).sort()
@@ -144,8 +144,11 @@ describe('JobManager downloads', () => {
 
   it('saves into a chosen folder, sanitised at once, or into the root', async () => {
     await manager.start(Promise.resolve())
-    const chosen = manager.create({ url: VIDEO, folder: ' My: clips ' })
-    const root = manager.create({ url: 'https://www.youtube.com/watch?v=def456', folder: null })
+    const chosen = await manager.create({ url: VIDEO, folder: ' My: clips ' })
+    const root = await manager.create({
+      url: 'https://www.youtube.com/watch?v=def456',
+      folder: null,
+    })
     expect(chosen).toMatchObject({ folder: 'My： clips', folderFromUploader: false })
     expect(root).toMatchObject({ folder: null, folderFromUploader: false })
 
@@ -161,7 +164,7 @@ describe('JobManager downloads', () => {
   it('saves into an existing folder that differs only by letter case', async () => {
     await mkdir(join(dirs.downloads, 'fake uploader'))
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO })
+    const { id } = await manager.create({ url: VIDEO })
     await waitForState(id, 'done')
     expect(job(id)?.folder).toBe('fake uploader')
     expect(await readdir(dirs.downloads)).not.toContain('Fake Uploader')
@@ -169,17 +172,17 @@ describe('JobManager downloads', () => {
 
   it('rejects an empty folder, naming the video in a batch', async () => {
     await manager.start(new Promise(() => {}))
-    expect(() => manager.create({ url: VIDEO, folder: ' .. ' })).toThrow(
+    await expect(manager.create({ url: VIDEO, folder: ' .. ' })).rejects.toThrow(
       expect.objectContaining({ code: 'invalid_name' }),
     )
-    expect(() =>
+    await expect(
       manager.createMany({
         jobs: [
           { url: VIDEO, folder: 'Fine' },
           { url: VIDEO, folder: '' },
         ],
       }),
-    ).toThrow(
+    ).rejects.toThrow(
       expect.objectContaining({
         code: 'invalid_name',
         message: expect.stringMatching(/^Video 2: /),
@@ -192,7 +195,7 @@ describe('JobManager downloads', () => {
     await mkdir(join(dirs.downloads, 'Archive'))
     await writeFile(join(dirs.downloads, 'Archive', 'Old copy [abc123].mp4'), 'x')
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO, folder: 'Elsewhere' })
+    const { id } = await manager.create({ url: VIDEO, folder: 'Elsewhere' })
     await waitForState(id, 'skipped')
     expect(job(id)).toMatchObject({ folder: 'Archive', fileName: 'Old copy [abc123].mp4' })
     expect(await readdir(dirs.downloads)).not.toContain('Elsewhere')
@@ -200,8 +203,8 @@ describe('JobManager downloads', () => {
 
   it('picks the uploader’s folder again on retry, and keeps a chosen one', async () => {
     await manager.start(Promise.resolve())
-    const derived = manager.create({ url: 'https://www.youtube.com/watch?v=dlfail' })
-    const chosen = manager.create({
+    const derived = await manager.create({ url: 'https://www.youtube.com/watch?v=dlfail' })
+    const chosen = await manager.create({
       url: 'https://www.youtube.com/watch?v=dlfail2',
       folder: 'Keep',
     })
@@ -215,7 +218,7 @@ describe('JobManager downloads', () => {
 
   it('creates a batch in order, all or none, labelled with the playlist', async () => {
     await manager.start(new Promise(() => {}))
-    const created = manager.createMany({
+    const created = await manager.createMany({
       playlistTitle: ' My list ',
       jobs: [
         { url: 'https://www.youtube.com/watch?v=one' },
@@ -235,27 +238,30 @@ describe('JobManager downloads', () => {
     ])
     expect(manager.list().jobs.map(({ id }) => id)).toEqual(created.map(({ id }) => id))
 
-    expect(() =>
+    await expect(
       manager.createMany({
         jobs: [{ url: 'https://www.youtube.com/watch?v=three' }, { url: VIDEO, customName: '..' }],
       }),
-    ).toThrow(
+    ).rejects.toThrow(
       expect.objectContaining({
         code: 'invalid_name',
         message: expect.stringMatching(/^Video 2: /),
       }),
     )
-    const [long] = manager.createMany({ playlistTitle: 'x'.repeat(1000), jobs: [{ url: VIDEO }] })
+    const [long] = await manager.createMany({
+      playlistTitle: 'x'.repeat(1000),
+      jobs: [{ url: VIDEO }],
+    })
     expect(long?.playlistTitle).toHaveLength(300)
     expect(manager.list().jobs).toHaveLength(3)
   })
 
   it('rejects bad input up front', async () => {
     await manager.start(Promise.resolve())
-    expect(() => manager.create({ url: 'youtube.com/watch?v=x' })).toThrow(
+    await expect(manager.create({ url: 'youtube.com/watch?v=x' })).rejects.toThrow(
       expect.objectContaining({ code: 'invalid_url' }),
     )
-    expect(() => manager.create({ url: VIDEO, customName: ' .. ' })).toThrow(
+    await expect(manager.create({ url: VIDEO, customName: ' .. ' })).rejects.toThrow(
       expect.objectContaining({ code: 'invalid_name' }),
     )
   })
@@ -265,7 +271,7 @@ describe('JobManager downloads', () => {
     vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
     await writeFile(join(dirs.config, 'cookies.txt'), 'cookies')
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO })
+    const { id } = await manager.create({ url: VIDEO })
     await waitForState(id, 'done')
     vi.unstubAllEnvs()
 
@@ -286,7 +292,7 @@ describe('JobManager queue and cancellation', () => {
   it('holds queued jobs until start-up is ready', async () => {
     let ready!: () => void
     await manager.start(new Promise<void>((resolve) => (ready = resolve)))
-    const { id } = manager.create({ url: VIDEO })
+    const { id } = await manager.create({ url: VIDEO })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(job(id)?.state).toBe('queued')
     ready()
@@ -296,8 +302,8 @@ describe('JobManager queue and cancellation', () => {
   it('runs at most maxConcurrent jobs and starts the next when a slot frees', async () => {
     manager = createManager(1)
     await manager.start(Promise.resolve())
-    const first = manager.create({ url: SLOW })
-    const second = manager.create({ url: VIDEO })
+    const first = await manager.create({ url: SLOW })
+    const second = await manager.create({ url: VIDEO })
     await waitForState(first.id, 'downloading')
     expect(job(second.id)?.state).toBe('queued')
     expect(manager.list().slots).toEqual({ used: 1, max: 1 })
@@ -308,7 +314,7 @@ describe('JobManager queue and cancellation', () => {
 
   it('cancels a running download and removes its temporary files', async () => {
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: SLOW })
+    const { id } = await manager.create({ url: SLOW })
     await vi.waitFor(async () => expect(await readdir(dirs.incomplete)).toEqual([id]), {
       timeout: 5_000,
     })
@@ -322,14 +328,14 @@ describe('JobManager queue and cancellation', () => {
 
   it('removes a queued job at once', async () => {
     await manager.start(new Promise(() => {}))
-    const { id } = manager.create({ url: VIDEO })
+    const { id } = await manager.create({ url: VIDEO })
     expect(manager.cancel(id)).toBeNull()
     expect(job(id)).toBeUndefined()
   })
 
   it('retries and dismisses failed jobs only', async () => {
     await manager.start(Promise.resolve())
-    const failed = manager.create({ url: 'https://www.youtube.com/watch?v=probefail' })
+    const failed = await manager.create({ url: 'https://www.youtube.com/watch?v=probefail' })
     await waitForState(failed.id, 'failed')
 
     expect(manager.retry(failed.id)).toMatchObject({
@@ -397,7 +403,7 @@ describe('JobManager restarts', () => {
 
   it('stops running downloads on shutdown and reports them as interrupted', async () => {
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: SLOW })
+    const { id } = await manager.create({ url: SLOW })
     await waitForState(id, 'downloading')
     await manager.shutdown()
     expect(job(id)?.state).toBe('interrupted')
@@ -412,7 +418,7 @@ describe('JobManager edge cases', () => {
     const log = join(dirs.root, 'args.log')
     vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: 'https://www.youtube.com/watch?v=slowprobe' })
+    const { id } = await manager.create({ url: 'https://www.youtube.com/watch?v=slowprobe' })
     await waitForState(id, 'probing')
 
     expect(manager.cancel(id)?.state).toBe('cancelling')
@@ -425,7 +431,7 @@ describe('JobManager edge cases', () => {
 
   it('honours a cancel that is still settling when the server stops', async () => {
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: SLOW })
+    const { id } = await manager.create({ url: SLOW })
     await waitForState(id, 'downloading')
     manager.cancel(id)
     await manager.shutdown()
@@ -435,7 +441,7 @@ describe('JobManager edge cases', () => {
 
   it('reports a job stopped during the probe as interrupted', async () => {
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: 'https://www.youtube.com/watch?v=slowprobe' })
+    const { id } = await manager.create({ url: 'https://www.youtube.com/watch?v=slowprobe' })
     await waitForState(id, 'probing')
     await manager.shutdown()
     expect(job(id)?.state).toBe('interrupted')
@@ -443,7 +449,7 @@ describe('JobManager edge cases', () => {
 
   it('fails a download whose reported file is outside its job directory', async () => {
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: 'https://www.youtube.com/watch?v=escape' })
+    const { id } = await manager.create({ url: 'https://www.youtube.com/watch?v=escape' })
     await waitForState(id, 'failed')
     expect(job(id)?.error).toBe('yt-dlp reported a file outside the download folder.')
   })
@@ -472,7 +478,7 @@ describe('JobManager edge cases', () => {
       maxConcurrent: 1,
     })
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO })
+    const { id } = await manager.create({ url: VIDEO })
     await vi.waitFor(() => expect(release).toBeDefined(), { timeout: 5_000 })
 
     expect(() => manager.cancel(id)).toThrow(expect.objectContaining({ code: 'conflict' }))
@@ -485,7 +491,7 @@ describe('JobManager edge cases', () => {
     const log = join(dirs.root, 'args.log')
     vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO, customName: '50% off' })
+    const { id } = await manager.create({ url: VIDEO, customName: '50% off' })
     await waitForState(id, 'done')
     vi.unstubAllEnvs()
 
@@ -517,25 +523,45 @@ describe('JobManager playlist-linked folders', () => {
   const LINKED = `Fake list [${ID}]`
   const entryUrl = (suffix: string) => `https://www.youtube.com/watch?v=${ID}${suffix}`
 
-  it('queues the videos not in the library into the folder, then counts them as pending', async () => {
+  it('lists the videos not in the library without queueing them, then counts queued ones as pending', async () => {
     await mkdir(join(dirs.downloads, LINKED))
     await writeFile(join(dirs.downloads, 'Moved out [PLfakeLinked01b].mp4'), 'x')
 
     const first = await manager.checkPlaylistFolder(LINKED)
-    expect(first).toMatchObject({ playlistTitle: `Playlist ${ID}`, pending: 0, remaining: 0 })
-    expect(first.queued.map((item) => [item.url, item.folder, item.playlistTitle])).toEqual([
-      [entryUrl('a'), LINKED, `Playlist ${ID}`],
+    expect(first).toMatchObject({
+      playlistId: ID,
+      title: `Playlist ${ID}`,
+      inLibrary: 1,
+      pending: 0,
+      unavailable: 1,
+    })
+    expect(first.entries.map((entry) => [entry.url, entry.existingFile])).toEqual([
+      [entryUrl('a'), null],
     ])
+    expect(manager.list().jobs).toEqual([])
 
+    await manager.createMany({ jobs: [{ url: entryUrl('a'), folder: LINKED }] })
     const second = await manager.checkPlaylistFolder(LINKED)
-    expect(second).toMatchObject({ queued: [], pending: 1, remaining: 0 })
+    expect(second).toMatchObject({ entries: [], inLibrary: 1, pending: 1 })
   })
 
-  it('queues into the folder as it is on disk, even if the sanitiser would change its name', async () => {
+  it('joins a check already running for the folder', async () => {
+    await mkdir(join(dirs.downloads, LINKED))
+    const [first, second] = await Promise.all([
+      manager.checkPlaylistFolder(LINKED),
+      manager.checkPlaylistFolder(LINKED),
+    ])
+    expect(second).toBe(first)
+  })
+
+  it('queues into a folder as it is on disk, even if the sanitiser would change its name', async () => {
+    await manager.start(new Promise(() => {}))
     const outside = `My  show: live [${ID}]`
     await mkdir(join(dirs.downloads, outside))
-    const { queued } = await manager.checkPlaylistFolder(outside)
-    expect(queued.map((item) => item.folder)).toEqual([outside, outside])
+    const [kept] = await manager.createMany({ jobs: [{ url: VIDEO, folder: outside }] })
+    expect(kept?.folder).toBe(outside)
+    const [cleaned] = await manager.createMany({ jobs: [{ url: VIDEO, folder: 'New:  one' }] })
+    expect(cleaned?.folder).toBe('New： one')
   })
 
   it('refuses folders that are missing or not linked', async () => {
@@ -557,7 +583,7 @@ describe('JobManager playlist-linked folders', () => {
     })
   })
 
-  it('queues one batch at most and reports the rest', async () => {
+  it('lists every new video, beyond one batch', async () => {
     await mkdir(join(dirs.downloads, LINKED))
     const entries = Array.from(
       { length: MAX_BATCH_JOBS + 5 },
@@ -601,8 +627,7 @@ describe('JobManager playlist-linked folders', () => {
       maxConcurrent: 1,
     })
     const result = await manager.checkPlaylistFolder(LINKED)
-    expect(result.queued).toHaveLength(MAX_BATCH_JOBS)
-    expect(result.remaining).toBe(5)
+    expect(result.entries).toHaveLength(MAX_BATCH_JOBS + 5)
   })
 })
 
@@ -647,8 +672,8 @@ describe('JobManager logging', () => {
     const { log, failures } = captured()
     manager = managerWith(log)
     await manager.start(Promise.resolve())
-    const probe = manager.create({ url: 'https://www.youtube.com/watch?v=probefail' })
-    const download = manager.create({ url: 'https://www.youtube.com/watch?v=dlfail' })
+    const probe = await manager.create({ url: 'https://www.youtube.com/watch?v=probefail' })
+    const download = await manager.create({ url: 'https://www.youtube.com/watch?v=dlfail' })
     await waitForState(probe.id, 'failed')
     await waitForState(download.id, 'failed')
 
@@ -669,7 +694,7 @@ describe('JobManager logging', () => {
       folders: async () => [],
     })
     await manager.start(Promise.resolve())
-    const { id } = manager.create({ url: VIDEO })
+    const { id } = await manager.create({ url: VIDEO })
     await waitForState(id, 'failed')
 
     const [failure] = failures()

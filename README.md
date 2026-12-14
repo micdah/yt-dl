@@ -41,7 +41,7 @@
     <td width="33%" valign="top">
       <img src="docs/readme/icons/folder-playlist.svg" width="32" height="32" alt=""><br>
       <b>Playlists that keep up</b><br>
-      Tick the videos you want and they land in a folder linked to the playlist. One click later fetches whatever was added since.
+      Tick the videos you want and they land in a folder linked to the playlist. One click later lists whatever was added since, ready to download.
     </td>
     <td width="33%" valign="top">
       <img src="docs/readme/icons/copy-check.svg" width="32" height="32" alt=""><br>
@@ -90,11 +90,11 @@ Tick the videos you want. The ones you already have are greyed out and skipped, 
 
 ### Playlists that keep up
 
-A playlist goes into a folder of its own, linked to the playlist. When new videos appear, open the folder and click **Check for new videos**: only the ones you don't have yet are downloaded, straight into that folder. The folder stays yours. Rename it, move videos in or out, or link any folder to a playlist later.
+A playlist goes into a folder of its own, linked to the playlist. When new videos appear, open the folder and click **Check for new videos**: the ones you don't have yet are listed, ready to download into that folder, and you can untick or rename any first. **Check all playlists** does every linked folder at once. The folder stays yours. Rename it, move videos in or out, or link any folder to a playlist later.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/linked-folder-dark.jpg">
-  <img src="docs/screenshots/linked-folder.jpg" alt="Linked folder: a folder linked to a YouTube playlist, with its Check for new videos button and a notification that two new videos were queued">
+  <img src="docs/screenshots/linked-folder.jpg" alt="Linked folder: a folder linked to a YouTube playlist, with the dialog listing its two new videos, ticked and ready to download">
 </picture>
 
 ### Your folder as a gallery

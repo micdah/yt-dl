@@ -1,6 +1,6 @@
 // Library folders (ADR 0009) and playlist-linked folders (ADR 0013).
 import { z } from '@hono/zod-openapi'
-import { Job } from './jobs.ts'
+import { PlaylistEntry } from './probe.ts'
 
 export const LibraryFolder = z
   .object({
@@ -29,20 +29,24 @@ export type FolderRequest = z.infer<typeof FolderRequest>
 
 export const CheckFolderResponse = z
   .object({
-    playlistTitle: z.string().nullable(),
-    queued: z.array(Job).openapi({
+    playlistId: z.string(),
+    title: z.string().nullable(),
+    uploader: z.string().nullable().openapi({ description: 'Uploader, else channel.' }),
+    entries: z.array(PlaylistEntry).openapi({
       description:
-        "Jobs created for the playlist's videos that aren't in the library yet, in playlist order; empty when there is nothing new.",
+        'The new videos: available, not in the library (any folder) and without an unfinished job. In playlist order and not capped at one batch.',
     }),
+    inLibrary: z.number().openapi({ description: 'Videos already in the library, in any folder.' }),
     pending: z
       .number()
-      .openapi({ description: "New videos left out because their job hasn't finished yet." }),
-    remaining: z.number().openapi({
-      description: 'New videos beyond one batch (`MAX_BATCH_JOBS`), for a later check.',
-    }),
+      .openapi({ description: "Videos left out because their job hasn't finished yet." }),
+    unavailable: z
+      .number()
+      .openapi({ description: "Videos that can't be downloaded (private, deleted, live…)." }),
   })
   .openapi('CheckFolderResponse', {
-    description: 'The outcome of checking a playlist-linked folder for new videos (ADR 0013).',
+    description:
+      'The new videos of the playlist a folder is linked to (ADR 0013). A preview: nothing is queued; picks are queued with `POST /api/jobs/batch`.',
   })
 export type CheckFolderResponse = z.infer<typeof CheckFolderResponse>
 

@@ -1,15 +1,10 @@
 // URL preview before downloading (ADR 0007).
 import { createRoute } from '@hono/zod-openapi'
-import { ProbeRequest, ProbeResponse, type VideoProbe } from '../../../shared/schemas/index.ts'
+import { ProbeRequest, ProbeResponse } from '../../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../../shared/url.ts'
 import { AppError } from '../../errors.ts'
-import {
-  defaultFolder,
-  inferredBaseName,
-  playlistFolder,
-  sanitiseId,
-  type VideoIdentity,
-} from '../../naming.ts'
+import { playlistFolder } from '../../naming.ts'
+import { playlistEntry, videoNaming } from '../../preview.ts'
 import { ProbeError } from '../../ytdlp/client.ts'
 import type { AppDependencies } from '../app.ts'
 import { createRouter, errorResponses, json } from '../router.ts'
@@ -37,18 +32,6 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
       try {
         const info = await ytdlp.probe(url, c.req.raw.signal)
         const existing = await library.existingByVideoId()
-        const naming = (
-          videoId: string,
-          video: VideoIdentity,
-        ): Pick<VideoProbe, 'suggestedName' | 'suffix' | 'suggestedFolder' | 'existingFile'> => {
-          const id = sanitiseId(videoId)
-          return {
-            suggestedName: inferredBaseName(video),
-            suffix: ` [${id}].mp4`,
-            suggestedFolder: defaultFolder(video),
-            existingFile: existing.get(id) ?? null,
-          }
-        }
         if (info.kind === 'video') {
           c.set('logResult', `video "${info.title}"`)
           return c.json(
@@ -59,7 +42,7 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
               uploader: info.uploader ?? info.channel,
               durationSec: info.durationSec,
               thumbnailUrl: info.thumbnailUrl,
-              ...naming(info.videoId, { ...info, id: info.videoId }),
+              ...videoNaming(info.videoId, { ...info, id: info.videoId }, existing),
             },
             200,
           )
@@ -76,16 +59,7 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
               info,
               (await library.folders()).map((folder) => folder.name),
             ),
-            entries: info.entries.map((entry) => ({
-              videoId: entry.videoId,
-              url: entry.url,
-              title: entry.title,
-              uploader: entry.uploader ?? entry.channel,
-              durationSec: entry.durationSec,
-              thumbnailUrl: entry.thumbnailUrl,
-              ...naming(entry.videoId, { ...entry, id: entry.videoId }),
-              unavailable: entry.unavailable,
-            })),
+            entries: info.entries.map((entry) => playlistEntry(entry, existing)),
           },
           200,
         )
