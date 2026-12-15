@@ -22,7 +22,7 @@ export interface EntryInfo {
   channel: string | null
   durationSec: number | null
   thumbnailUrl: string | null
-  /** Why the entry can't be downloaded, e.g. "Private"; null when it can. */
+  /** Why the entry can't be downloaded, e.g. "Members only"; null when it can. */
   unavailable: string | null
 }
 
@@ -46,6 +46,16 @@ export class ProbeError extends Error {
   constructor(code: 'unsupported' | 'probe_failed', message: string) {
     super(message)
     this.code = code
+  }
+}
+
+/** A playlist with no videos to list; a linked-folder check reads it as nothing new. */
+export class EmptyPlaylistError extends ProbeError {
+  readonly playlist: PlaylistInfo
+
+  constructor(playlist: PlaylistInfo) {
+    super('unsupported', 'This playlist has no videos.')
+    this.playlist = playlist
   }
 }
 
@@ -80,32 +90,29 @@ const Info = z.object({
 })
 type Info = z.infer<typeof Info>
 
-const UNAVAILABLE_TITLES = new Map([
-  ['[Private video]', 'Private'],
-  ['[Deleted video]', 'Deleted'],
-])
+// Badges show whether or not cookies give access, so these stay listed but can't be picked.
 const UNAVAILABLE_AVAILABILITY = new Map([
-  ['private', 'Private'],
   ['premium_only', 'Premium only'],
   ['subscriber_only', 'Members only'],
   ['needs_auth', 'Sign-in required'],
 ])
-const UNAVAILABLE_LIVE = new Map([
-  ['is_live', 'Live'],
-  ['is_upcoming', 'Upcoming'],
-])
+const HIDDEN_TITLES = new Set(['[Private video]', '[Deleted video]'])
 
 function thumbnailOf(info: Entry): string | null {
   return info.thumbnails.at(-1)?.url ?? info.thumbnail
 }
 
 function unavailableReason(entry: Entry): string | null {
-  return (
-    UNAVAILABLE_LIVE.get(entry.live_status ?? '') ??
-    UNAVAILABLE_AVAILABILITY.get(entry.availability ?? '') ??
-    UNAVAILABLE_TITLES.get(entry.title ?? '') ??
-    null
-  )
+  return UNAVAILABLE_AVAILABILITY.get(entry.availability ?? '') ?? null
+}
+
+/** Private, deleted, live and upcoming entries are left out; YouTube's hidden rows have no title. */
+function isHiddenEntry(entry: Entry): boolean {
+  if (entry.live_status === 'is_live' || entry.live_status === 'is_upcoming') return true
+  if (entry.availability === 'private') return true
+  // Other sites' extractors often list entries without a title.
+  if (entry.title === null) return entry.ie_key === 'Youtube'
+  return HIDDEN_TITLES.has(entry.title)
 }
 
 /** Nested lists (e.g. a channel's tabs) have a tab or playlist extractor; jobs need an http(s) URL. */
@@ -119,10 +126,15 @@ function parsePlaylist(info: Info, url: string): PlaylistInfo {
   const { uploader, channel } = info
   const entries: EntryInfo[] = []
   const seen = new Set<string>()
+  let hidden = 0
   for (const raw of info.entries ?? []) {
     const parsed = Entry.safeParse(raw)
     if (!parsed.success || !isVideoEntry(parsed.data)) continue
     const entry = parsed.data
+    if (isHiddenEntry(entry)) {
+      hidden += 1
+      continue
+    }
     if (seen.has(entry.id)) continue
     seen.add(entry.id)
     entries.push({
@@ -137,17 +149,9 @@ function parsePlaylist(info: Info, url: string): PlaylistInfo {
       unavailable: unavailableReason(entry),
     })
   }
-  if (entries.length === 0) {
-    throw new ProbeError(
-      'unsupported',
-      info.entries && info.entries.length > 0
-        ? 'This link lists playlists, not videos. Open one of them.'
-        : 'This playlist has no videos.',
-    )
-  }
   const playlistId = info.id ?? 'unknown'
   const webpageUrl = info.webpage_url ?? url
-  return {
+  const playlist: PlaylistInfo = {
     kind: 'playlist',
     playlistId,
     title: info.title,
@@ -157,6 +161,11 @@ function parsePlaylist(info: Info, url: string): PlaylistInfo {
     linkable: isYoutubeUrl(webpageUrl) && isLinkablePlaylistId(playlistId),
     entries,
   }
+  if (entries.length > 0) return playlist
+  if (hidden === 0 && info.entries && info.entries.length > 0) {
+    throw new ProbeError('unsupported', 'This link lists playlists, not videos. Open one of them.')
+  }
+  throw new EmptyPlaylistError(playlist)
 }
 
 /** Interprets the probe JSON; throws ProbeError for unsupported or unreadable answers. */

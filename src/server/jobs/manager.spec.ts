@@ -500,7 +500,15 @@ describe('JobManager edge cases', () => {
       .split('\n')
       .map((line) => JSON.parse(line) as string[])
     const base = ['--js-runtimes', 'node', '--no-playlist', '--no-colors']
-    expect(probe).toEqual([...base, '--flat-playlist', '-J', '--', VIDEO])
+    expect(probe).toEqual([
+      ...base,
+      '--flat-playlist',
+      '--compat-options',
+      'no-youtube-unavailable-videos',
+      '-J',
+      '--',
+      VIDEO,
+    ])
     expect(download?.slice(0, base.length)).toEqual(base)
     expect(download?.slice(-6)).toEqual([
       '-P',
@@ -543,6 +551,20 @@ describe('JobManager playlist-linked folders', () => {
     await manager.createMany({ jobs: [{ url: entryUrl('a'), folder: LINKED }] })
     const second = await manager.checkPlaylistFolder(LINKED)
     expect(second).toMatchObject({ entries: [], inLibrary: 1, pending: 1 })
+  })
+
+  it('finds nothing new in a playlist that lists only hidden videos', async () => {
+    const hidden = 'Hidden list [PLfakeHidden01]'
+    await mkdir(join(dirs.downloads, hidden))
+    expect(await manager.checkPlaylistFolder(hidden)).toEqual({
+      playlistId: 'PLfakeHidden01',
+      title: 'Playlist PLfakeHidden01',
+      uploader: 'List Owner',
+      entries: [],
+      inLibrary: 0,
+      pending: 0,
+      unavailable: 0,
+    })
   })
 
   it('joins a check already running for the folder', async () => {

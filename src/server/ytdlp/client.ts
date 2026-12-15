@@ -74,7 +74,16 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
   return {
     async probe(url: string, signal?: AbortSignal): Promise<ProbeInfo> {
       const cookieCopy = copyCookies(join(options.tmpDir, `probe-${randomUUID()}.txt`))
-      const args = [...baseArgs(cookieCopy), '--flat-playlist', '-J', '--', url]
+      // Without the compat option yt-dlp re-fetches YouTube playlists with their hidden videos.
+      const args = [
+        ...baseArgs(cookieCopy),
+        '--flat-playlist',
+        '--compat-options',
+        'no-youtube-unavailable-videos',
+        '-J',
+        '--',
+        url,
+      ]
       log.debug({ args }, `Running yt-dlp to probe ${url}`)
       const startedAt = Date.now()
       try {

@@ -61,6 +61,7 @@ Date: 2026-12-14. Read from the yt-dlp `2026.10.26` source; not run against YouT
 - yt-dlp does not leave unavailable videos hidden. For a playlist (a page with playlist metadata, not a channel tab), `YoutubeTabIE` calls `_reload_with_unavailable_videos` (`yt_dlp/extractor/youtube/_tab.py`), which fetches the playlist again with unavailable videos included ("Redownloading playlist API JSON with unavailable videos"). Private, deleted and region-blocked entries can therefore appear in `--flat-playlist` output.
 - `--compat-options no-youtube-unavailable-videos` skips the re-fetch and keeps YouTube's default of hiding them. The app doesn't pass it.
 - This corrects the earlier note above that YouTube hides such entries.
+- Update 2026-12-15: the probe now passes the option (`src/server/ytdlp/client.ts`), so "The app doesn't pass it" above no longer applies.
 
 ## Scratch scripts
 

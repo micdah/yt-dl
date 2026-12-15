@@ -40,7 +40,7 @@ const PLAYLIST: PlaylistProbe = {
     entry('aaa'),
     entry('bbb', { existingFile: { folder: 'Archive', name: 'Mine [bbb].mp4' } }),
     entry('ccc'),
-    entry('ppp', { title: '[Private video]', unavailable: 'Private' }),
+    entry('mmm', { title: 'Members stream', unavailable: 'Members only' }),
   ],
 }
 
@@ -72,9 +72,9 @@ describe('PlaylistPicker', () => {
     expect(checkbox('Title ccc')).toBeChecked()
     expect(checkbox('Title bbb')).not.toBeChecked()
     expect(checkbox('Title bbb')).toBeDisabled()
-    expect(checkbox('[Private video]')).toBeDisabled()
+    expect(checkbox('Members stream')).toBeDisabled()
     expect(screen.getByText('In library as “Archive / Mine [bbb].mp4”')).toBeInTheDocument()
-    expect(screen.getByText('Private')).toBeInTheDocument()
+    expect(screen.getByText('Members only')).toBeInTheDocument()
     expect(downloadButton()).toHaveTextContent('Download 2 videos')
   })
 

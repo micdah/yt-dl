@@ -50,10 +50,9 @@ export const PlaylistEntry = z
     durationSec: z.number().nullable(),
     thumbnailUrl,
     ...naming,
-    unavailable: z
-      .string()
-      .nullable()
-      .openapi({ description: 'Why it can\'t be downloaded, e.g. "Private"; null when it can.' }),
+    unavailable: z.string().nullable().openapi({
+      description: 'Why it can\'t be downloaded, e.g. "Members only"; null when it can.',
+    }),
   })
   .openapi('PlaylistEntry')
 export type PlaylistEntry = z.infer<typeof PlaylistEntry>
@@ -71,9 +70,10 @@ export const PlaylistProbe = z
       description:
         'For the whole batch: the folder linked to this playlist, else a new one named after it, linked when `linkable` (ADR 0013).',
     }),
-    entries: z
-      .array(PlaylistEntry)
-      .openapi({ description: 'In playlist order, without duplicates or nested lists.' }),
+    entries: z.array(PlaylistEntry).openapi({
+      description:
+        'In playlist order, without duplicates or nested lists. Private, deleted, live and upcoming videos are left out.',
+    }),
   })
   .openapi('PlaylistProbe')
 export type PlaylistProbe = z.infer<typeof PlaylistProbe>

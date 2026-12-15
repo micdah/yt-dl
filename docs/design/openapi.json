@@ -494,7 +494,7 @@
             "items": {
               "$ref": "#/components/schemas/PlaylistEntry"
             },
-            "description": "In playlist order, without duplicates or nested lists."
+            "description": "In playlist order, without duplicates or nested lists. Private, deleted, live and upcoming videos are left out."
           }
         },
         "required": [
@@ -566,7 +566,7 @@
               "string",
               "null"
             ],
-            "description": "Why it can't be downloaded, e.g. \"Private\"; null when it can."
+            "description": "Why it can't be downloaded, e.g. \"Members only\"; null when it can."
           }
         },
         "required": [
@@ -996,7 +996,7 @@
           },
           "unavailable": {
             "type": "number",
-            "description": "Videos that can't be downloaded (private, deleted, live…)."
+            "description": "Videos that can't be downloaded (members-only, Premium)."
           }
         },
         "required": [
