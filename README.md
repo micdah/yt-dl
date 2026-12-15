@@ -344,3 +344,4 @@ This tool downloads whatever a link points to. Only download content you have th
 - [`docs/design/openapi.json`](docs/design/openapi.json): the HTTP API as an OpenAPI document, also served at `/api/openapi.json` with Swagger UI at `/api/docs`; [`docs/design/api.md`](docs/design/api.md) covers its conventions.
 - [`docs/design/README.md`](docs/design/README.md): UI design decisions.
 - [`docs/research/`](docs/research/): yt-dlp and file-share findings behind the decisions.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): how to handle dependency update PRs.

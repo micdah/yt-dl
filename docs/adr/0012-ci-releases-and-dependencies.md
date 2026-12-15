@@ -27,10 +27,11 @@ Versions are pinned exactly: npm packages, GitHub Actions by commit SHA and the 
 
 - Renovate keeps every pin current: npm packages, GitHub Actions (keeping SHA pins), the Node base image and CI's Node version, the yt-dlp baseline, and the version-pinned assets the app loads from a CDN. The base image tag isn't digest-pinned, so builds pick up Alpine and Node patch releases without a PR.
 - Its PRs go through the same required checks as any other. **There is no automerge.**
-- Updates arrive weekly, with non-major updates grouped into one PR. Security updates skip the schedule.
-- **yt-dlp always gets a PR of its own,** because it changes download behaviour. Check that PR's non-blocking real-download step before merging.
-- **Node majors** are grouped and opened only after approval, once the release is LTS. Approve the group only when it holds the runtime major, not just the type definitions. A Node major also updates the README's stated Node version, and `engines` when the minimum changes.
+- Updates are batched on a schedule, and security updates don't wait for it.
+- **yt-dlp always gets a PR of its own,** because it changes download behaviour.
+- **Node majors** are opened only on approval, so the runtime moves to a new major once it is LTS.
 - Commit messages follow the repo's conventional-commit convention.
+- The steps for handling these PRs are in `CONTRIBUTING.md`.
 
 ## Consequences
 

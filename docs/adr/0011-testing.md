@@ -25,7 +25,7 @@ Tests should be fast, just enough to validate the important parts, and need no n
 
 **Outside `npm test`**
 
-- **Smoke:** a script builds the image and starts it. One mode stops after checking that the image refuses a root-owned `/downloads`, that the server starts as the folder's owner, and that it serves relative asset URLs; the full mode also does a real download. CI requires the first and runs the second without requiring it (ADR 0012).
+- **Smoke:** a script builds the image and runs it as a deployment would. One mode checks the container and server without downloading; the full mode also does a real download. CI requires the first and runs the second without requiring it (ADR 0012). The script and the README say what each mode checks.
 - **Screenshots:** the README images and animated demo are rendered from the mock UI on a fixed fake clock, in both colour schemes (ADR 0014), so they are reproducible. Committed images are regenerated with any change that alters what they show. CI renders them on every PR for review (ADR 0012).
 
 ## Consequences

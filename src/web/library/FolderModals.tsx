@@ -218,7 +218,7 @@ export function LinkFolderModal(props: {
   const folders = (useFolders().data?.folders ?? []).map((folder) => folder.name)
   const rename = useRenameFolder()
   const label = folderLabel(props.folder)
-  // A video opened from a playlist links that playlist, as in the download form (ADR 0007).
+  // A video opened from a playlist links that playlist, as in the download form.
   const trimmed = playlistUrlOf(url.trim()) ?? url.trim()
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: probes again only when the link changes

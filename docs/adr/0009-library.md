@@ -35,9 +35,8 @@ A flat directory gets hard to browse once it holds many files, so media is sorte
 
 **Derived data**
 
-- **Media details** come from ffprobe, once per file version (path, size, mtime), in the background and with bounded concurrency. Files downloaded by the app get their source URL and duration from the job's probe at once. A failure is recorded and not retried until the file changes. While probes run, the revision is bumped at a limited rate, so details appear without a reload. A schema change that alters what is stored probes every file again.
-- **Thumbnails** are generated lazily, on first request, from the embedded cover when there is one and otherwise from a frame of the video. They are cached by file version in `/config`, written atomically, and a failure shows a placeholder until the file changes. Concurrent requests for one file share one generation.
-- **The created date** is the file's birth time, which on the share is the real SMB creation time, falling back to the modification time.
+- **Media details** come from ffprobe, once per file version (path, size, mtime), in the background and with bounded concurrency. Files downloaded by the app get their source URL and duration from the job's probe at once. A failure is recorded and not retried until the file changes. Details appear without a reload, through the library revision. A schema change that alters what is stored probes every file again.
+- **Thumbnails** are generated lazily, on first request, from the embedded cover when there is one and otherwise from a frame of the video. They are cached by file version in `/config`, and a failure isn't retried until the file changes.
 
 **Downloads into folders**
 
@@ -47,7 +46,7 @@ A flat directory gets hard to browse once it holds many files, so media is sorte
 
 **Operations** (all through the path-safety checks of ADR 0010)
 
-- **Rename file:** only the part before the id suffix and the extension is editable; names without an id suffix are edited freely. Rejected when another entry in the folder has the name.
+- **Rename file** within its folder, keeping the id suffix (ADR 0006) and the extension. Rejected when another entry in the folder has the name.
 - **Case-only renames** of files and folders must work on the case-insensitive share, where a direct rename silently does nothing. The result is verified on disk, and a rename the share didn't apply is undone and rejected.
 - **Move file** to another folder or the root, creating a missing target folder. Rejected when the target has the name.
 - **Create, rename and delete folder:** a name taken by any entry is a conflict. A folder holding anything at all, hidden or not, can't be deleted, and the error says what is in the way.
@@ -59,9 +58,8 @@ A flat directory gets hard to browse once it holds many files, so media is sorte
 ## Consequences
 
 - External changes appear the next time the Library is opened or refreshed. That is accepted (ADR 0003).
-- A large existing directory fills in thumbnails and media details progressively, and while probing runs the revision changes every few seconds, so polling clients refetch the list (and the server rescans) that often.
+- A large existing directory fills in thumbnails and media details progressively. While probing runs, the revision keeps changing, so polling clients refetch the list, and the server rescans, repeatedly until it finishes.
 - Downloading a video that is already in the library never makes a second copy, in any folder. To get it into another folder, move the existing file. To download it again, delete it first.
 - Folder counts come from the files the library shows, so a folder holding only hidden or non-media files counts 0 but can't be deleted, and the UI says why.
 - Nested content made outside the app is invisible to the app.
-- Rename protection treats any trailing bracketed tag as the id suffix, so a tag such as ` [1080p]` on a file added outside the app is protected too. That is accepted.
 - Moving or deleting several files is a sequence of single-file operations. It isn't atomic: some files can succeed while others fail, each judged and reported on its own.
