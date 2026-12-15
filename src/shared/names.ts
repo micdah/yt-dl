@@ -1,5 +1,6 @@
 // The ` [<id>]` suffix of file names (ADR 0006), shared by server and client.
 
+// Any trailing bracketed tag counts, so rename also protects e.g. ` [1080p]` on files added outside the app.
 const ID_SUFFIX = / \[[^[\]]+\]$/
 
 /** Splits a name without extension into its readable part and a trailing ` [<id>]`, if any. */

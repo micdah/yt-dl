@@ -23,15 +23,15 @@ A playlist download is a one-off: its picked videos become independent jobs (ADR
 **Check for new videos**
 
 - Checking a linked folder probes its playlist and lists the new entries: those that are available (ADR 0007), not in the library in any folder (ADR 0009), and without an unfinished job. It also counts the rest. A check already running for the folder is joined, not repeated.
-- **A check queues nothing.** The new videos are shown in the picker's rows, ticked, with the same per-video folder and name choices (ADR 0007), and are queued only when the user downloads them.
+- **A check queues nothing.** Its new videos are queued only when the user picks and downloads them, as for a pasted playlist.
 - A download queues at most one batch per playlist, into the linked folder unless a video picks another, labelled with the playlist's title. The rest wait for a later check.
-- Every linked folder can be checked at once. The checks run a few at a time, and nothing is queued until all have finished. A video new in several playlists is ticked in one folder only, the first by name.
+- Every linked folder can be checked at once. The checks run a few at a time, and nothing is queued until all have finished. A video new in several playlists is queued into one folder only, by default the first by name.
 - A check is a preview probe: it takes no job slot (ADR 0007).
 
 **Link, unlink, rename**
 
 - Renaming a linked folder edits its label and keeps the link.
-- Unlinking renames the folder to its label, and isn't possible while another entry has that name. It can be undone.
+- Unlinking renames the folder to its label, and isn't possible while another entry has that name.
 - Linking probes a playlist link and renames the folder to `<label> [<id>]`. It refuses videos, playlists that can't be linked and playlists linked elsewhere.
 - Moving files into or out of a linked folder works as for any folder.
 

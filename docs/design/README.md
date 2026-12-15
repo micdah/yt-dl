@@ -21,7 +21,7 @@ The HTTP API contract is generated from its schemas into [`openapi.json`](openap
   - Videos already in the library and unavailable ones stay in place, greyed out and not pickable, with where they are or why.
   - New videos start ticked, up to one batch; a longer list starts with the first batch ticked and says so. A select-all toggle covers every pickable video, and the download button counts the picks.
   - There is no filtering, range selection, numbering or bulk renaming.
-- **Video from a playlist:** a `watch?v=…&list=…` URL previews the video and offers to load the whole playlist instead (ADR 0007).
+- **Video from a playlist:** a `watch?v=…&list=…` URL previews the video and offers to load the whole playlist instead, except for YouTube mixes.
 - **Jobs:** once its name is known, a job's title is prefixed with its folder. A queued job says where it will go: the uploader's folder, a named folder or no folder. Jobs from a playlist name it under their title. A job for a video already in the library is marked as such instead of downloading. "Show in Library" opens the job's folder.
 
 ## Library
@@ -52,6 +52,7 @@ The HTTP API contract is generated from its schemas into [`openapi.json`](openap
 - **Sorting and search:** by name or date, ascending or descending, defaulting to name ascending. Names compare case-insensitively with numbers by value, the folder breaking a tie; folders everywhere use the same collation. The sort date is the upload date when the file's embedded date is a whole day, otherwise the added date, with the name breaking a tie. A new download sorts by its added date until its background probe finds the upload date. The chosen sort is remembered per browser. Search matches name substrings within the selected folder and has an inline clear button.
 - **Counter:** the number and total size of the shown files, out of the total while a folder or search filter is active.
 - **Player:** a modal titled with the folder and name. Playback doesn't start on open. Summary chips (resolution, codecs, frame rate, audio) share a row with the Source and Download buttons, followed by the extension, size and date and a collapsed "Show all details" with File, Video and Audio lists. Without media details there are no chips or details. In-browser AV1 playback depends on the browser (ADR 0001).
+- **Rename file:** the field edits only the part before ` [<id>].<ext>`, shown beside it as a fixed suffix; a name without an id suffix keeps only its extension. Another file in the folder with that name is a conflict (ADR 0009).
 - **Move to folder:** a card-menu item and a selection-bar action. The dialog uses the download form's folder field, starting at the files' common folder; a new name creates the folder and an empty field means no folder. For several files it says where they come from and what will happen, and the button counts only the files that move.
 - **Selecting several files** (ADR 0009):
   - A checkbox shows on a card on hover or focus. Once anything is selected, every card shows it, card menus hide, and a click toggles instead of playing. Shift-click extends a range (previewed while Shift is held); Ctrl/⌘-click toggles at any time; Select in the card menu starts a selection.

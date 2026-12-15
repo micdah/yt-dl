@@ -103,7 +103,7 @@ export function libraryRoutes({ library }: Pick<AppDependencies, 'library'>) {
         tags,
         summary: 'Rename a file',
         description:
-          'Renames to `sanitise(baseName) + suffix` (the suffix is protected, ADR 0009), in the same folder. A conflict means another file in that folder has that name (case-insensitive).',
+          'Renames to `sanitise(baseName) + suffix` (the suffix is protected, ADR 0006), in the same folder. A conflict means another file in that folder has that name (case-insensitive).',
         request: {
           params: FileNameParam,
           query: FolderQuery,

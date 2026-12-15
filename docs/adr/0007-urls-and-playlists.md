@@ -11,10 +11,9 @@ A `watch?v=X&list=Y` URL downloads the whole playlist by default, and a pure pla
 - **Unsupported,** with a clear message: live and upcoming streams, multi-part videos, and playlists with no video entries (empty, or listing only other lists, as a channel's root does).
 - **Jobs are always single videos.** A playlist becomes one job per picked entry, created together in one request, all or none, and labelled with the playlist's title. A job whose own probe finds a playlist fails and asks for its videos to be picked.
 - **The job's probe is authoritative.** Every job probes again rather than trusting the preview or reusing stored extraction data. Re-extraction costs a second or two but never uses stale download URLs, and the job path is the same whether or not a preview ran.
-- **Preview:** the form probes a URL as it is entered, without taking a job slot or persisting anything. The preview suggests the name and folder, reports a video already in the library, and lists a playlist's entries. A preview for a URL that is no longer in the field is ignored, and a failed preview doesn't block submitting a single video.
-- **Nothing carries over between URLs.** Changing the URL resets the name, folder and picks, so an edit made for one video never applies to another.
-- **Playlist entries** that are lists themselves, lack a usable URL, or repeat are dropped. Entries that can't be downloaded (private, deleted, members-only, live or upcoming) are shown with the reason but can't be picked. YouTube usually hides such entries already, so this is best effort.
-- **A video opened from a playlist** is previewed as the video, with an offer to load the whole playlist. YouTube mixes are never offered: they are generated per viewer and effectively endless.
+- **Preview:** the form probes a URL as it is entered, without taking a job slot or persisting anything. The preview only advises: since the job's probe decides, a missing or failed preview never blocks downloading a single video.
+- **A playlist's listing** holds only video entries, each at most once.
+- **Unavailable entries are never picked or queued.** The listing marks an entry unavailable when yt-dlp's data says it can't be downloaded.
 - The site's thumbnails in the preview are loaded by the browser straight from the site. They are the only images the app shows that it doesn't serve itself; library thumbnails come from the files (ADR 0009).
 
 ## Consequences
@@ -23,3 +22,4 @@ A `watch?v=X&list=Y` URL downloads the whole playlist by default, and a pure pla
 - The job probe takes a concurrency slot (ADR 0008). Preview probes don't, and neither do checks of playlist-linked folders (ADR 0013), so typing URLs or checking playlists while downloads run can briefly spawn extra yt-dlp processes. That is acceptable for a single user.
 - A playlist of N picked videos runs N probes and N downloads through the normal queue. Each one can be cancelled, retried and dismissed on its own.
 - A large playlist's probe is one yt-dlp run of about a second (`docs/research/yt-dlp.md`).
+- Which entries count as unavailable depends on what yt-dlp reports for them (`docs/research/yt-dlp.md`), so an entry it doesn't flag can still fail as a job.

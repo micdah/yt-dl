@@ -86,7 +86,7 @@ export const LibraryFile = z
       .openapi({ description: 'Protected part, e.g. " [aqz-KE-bpKQ].mp4" or ".mkv".' }),
     kind: z.enum(['video', 'audio']).openapi({ description: 'From the extension.' }),
     size: z.number().openapi({ description: 'Bytes.' }),
-    createdAt: z.string().openapi({ description: 'Birthtime, falling back to mtime (ADR 0009).' }),
+    createdAt: z.string().openapi({ description: 'Birthtime, falling back to mtime.' }),
     durationSec: z.number().nullable().openapi({ description: 'null until metadata is read.' }),
     sourceUrl: z.string().nullable(),
     thumbnailUrl: z.string().openapi({
