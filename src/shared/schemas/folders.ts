@@ -40,9 +40,10 @@ export const CheckFolderResponse = z
     pending: z
       .number()
       .openapi({ description: "Videos left out because their job hasn't finished yet." }),
-    unavailable: z
-      .number()
-      .openapi({ description: "Videos that can't be downloaded (members-only, Premium)." }),
+    unavailable: z.number().openapi({
+      description:
+        "Videos that can't be downloaded: members-only, Premium, or needing sign-in after a failed download (ADR 0007).",
+    }),
   })
   .openapi('CheckFolderResponse', {
     description:

@@ -10,7 +10,7 @@ The project should be simple and easy to maintain, with one language and one too
 - **Server:** Node and TypeScript. Node runs the `.ts` files directly through its built-in type stripping, so the server has no build step. Only erasable TypeScript syntax is allowed, imports are relative paths with `.ts` extensions and no aliases, and type-only imports use `import type`, because a type imported as a value crashes at runtime. The compiler and linter configuration enforce both; `tsc` only type-checks.
 - **HTTP:** Hono. Static serving is used for the built web app only; media has its own route (ADR 0009, 0010).
 - **API contract:** zod schemas with Hono's OpenAPI integration and typed client (ADR 0015).
-- **Storage:** Node's built-in SQLite, one database file in `/config` for jobs and the library index. Plain SQL with a small migration list, no ORM.
+- **Storage:** Node's built-in SQLite, one database file in `/config` for the app's state: jobs, the library index and settings. Plain SQL with a small migration list, no ORM.
 - **Logging:** pino (ADR 0016).
 - **Web app:** React with Mantine and Tabler icons (the set Mantine's docs use), built by Vite. TanStack Query does the data fetching, polling and cache invalidation instead of hand-written code.
 - **Tooling:** Biome for linting and formatting, Vitest for tests.

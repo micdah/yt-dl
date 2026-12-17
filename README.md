@@ -252,6 +252,8 @@ The server logs to `/config/logs/` (at most the newest five files of 5 MB) and t
 
 To download age-restricted or members-only videos, put a Netscape-format `cookies.txt` in `/config`.
 
+A video whose download fails because it needs sign-in is then marked unavailable in playlist previews and left out of playlist checks, so it isn't offered again. Adding, replacing or removing `cookies.txt` offers these videos again.
+
 ### Behind a reverse proxy
 
 The app works under a path prefix. The proxy must strip the prefix, and the page needs its trailing slash, because all URLs are relative to it. For nginx:

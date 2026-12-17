@@ -34,7 +34,7 @@ describe('openDatabase', () => {
       media: null,
       thumb: 'abc.jpg',
     })
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 })
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 })
     db.close()
   })
 })

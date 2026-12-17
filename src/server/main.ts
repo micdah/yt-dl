@@ -6,6 +6,7 @@ import { loadConfig } from './config.ts'
 import { openDatabase } from './db.ts'
 import { createApp } from './http/app.ts'
 import { JobManager } from './jobs/manager.ts'
+import { SignInFailures } from './jobs/signInFailures.ts'
 import { Library } from './library/library.ts'
 import { createFfmpegMediaTool } from './library/media.ts'
 import { createLogger, type LogArea, type Logger } from './logging/logger.ts'
@@ -89,10 +90,12 @@ const library = new Library({
   media: createFfmpegMediaTool(libraryLog),
   log: libraryLog,
 })
+const signInFailures = new SignInFailures({ db, cookiesFile: config.cookiesFile })
 const jobs = new JobManager({
   db,
   ytdlp,
   library,
+  signInFailures,
   incompleteDir: config.incompleteDir,
   maxConcurrent: config.maxConcurrent,
   log: logFor('jobs'),
@@ -111,6 +114,7 @@ const app = createApp({
   jobs,
   library,
   ytdlp,
+  signInFailures,
   ytdlpBinary,
   webDir: config.webDir,
   log: logFor('http'),

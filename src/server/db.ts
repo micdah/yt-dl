@@ -32,6 +32,14 @@ const MIGRATIONS = [
   `
   ALTER TABLE files RENAME COLUMN name TO path;
   `,
+  `
+  CREATE TABLE sign_in_failures (
+    video_id TEXT PRIMARY KEY,
+    reason TEXT NOT NULL,
+    cookies TEXT NOT NULL,
+    failed_at TEXT NOT NULL
+  );
+  `,
 ]
 
 /** The statement methods that run SQL. */

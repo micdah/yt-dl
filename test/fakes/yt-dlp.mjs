@@ -4,6 +4,8 @@
 //   live → live stream   probefail → probe error
 //   dlfail → download error      single → one format  slow → slow download (for cancel tests)
 //   slowprobe → slow probe       escape → reports a file outside the -P directory
+//   signin → a video's probe fails as age-restricted (its playlist still lists it)
+//   dlauth → download fails as age-restricted, on an error line without the video id
 // `-U` rewrites VERSION in this file to FAKE_YTDLP_UPDATE_TO, like the real binary replacing itself.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -107,6 +109,12 @@ if (args.includes('-J')) {
     process.exit(0)
   }
   const id = videoId()
+  if (url.includes('signin')) {
+    console.error(
+      `ERROR: [youtube] ${id}: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.`,
+    )
+    process.exit(1)
+  }
   console.log(
     JSON.stringify({
       id,
@@ -147,6 +155,12 @@ for (const part of parts) {
       `P ${part.id} ${JSON.stringify({ status: 'downloading', downloaded_bytes: downloaded, total_bytes: part.size, speed: 1000, eta: 1 })}`,
     )
     await sleep(stepMs)
+    if (url.includes('dlauth') && step === 2) {
+      console.error(
+        'ERROR: Sign in to confirm your age. This video may be inappropriate for some users.',
+      )
+      process.exit(1)
+    }
     if (url.includes('dlfail') && step === 2) {
       console.error('ERROR: [fake] dlfail: HTTP Error 403: Forbidden')
       process.exit(1)

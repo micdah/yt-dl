@@ -51,7 +51,8 @@ export const PlaylistEntry = z
     thumbnailUrl,
     ...naming,
     unavailable: z.string().nullable().openapi({
-      description: 'Why it can\'t be downloaded, e.g. "Members only"; null when it can.',
+      description:
+        'Why it can\'t be downloaded, e.g. "Members only", or "Age-restricted" after a download failed for want of sign-in (ADR 0007); null when it can.',
     }),
   })
   .openapi('PlaylistEntry')

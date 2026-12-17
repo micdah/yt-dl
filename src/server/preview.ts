@@ -23,10 +23,17 @@ export function videoNaming(
   }
 }
 
+/** `signInFailures`: reasons by sanitised id for videos whose download needed sign-in. */
 export function playlistEntry(
   entry: EntryInfo,
   existing: ReadonlyMap<string, FileRef>,
+  signInFailures: ReadonlyMap<string, string>,
 ): PlaylistEntry {
+  const naming = videoNaming(entry.videoId, { ...entry, id: entry.videoId }, existing)
+  // A remembered failure is moot once the video is in the library, however it got there.
+  const signInReason = naming.existingFile
+    ? null
+    : (signInFailures.get(sanitiseId(entry.videoId)) ?? null)
   return {
     videoId: entry.videoId,
     url: entry.url,
@@ -34,7 +41,7 @@ export function playlistEntry(
     uploader: entry.uploader ?? entry.channel,
     durationSec: entry.durationSec,
     thumbnailUrl: entry.thumbnailUrl,
-    ...videoNaming(entry.videoId, { ...entry, id: entry.videoId }, existing),
-    unavailable: entry.unavailable,
+    ...naming,
+    unavailable: entry.unavailable ?? signInReason,
   }
 }
