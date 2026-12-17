@@ -246,7 +246,7 @@ A later `docker compose up -d` without them goes back to the folder's owner, so 
 
 ### Logs
 
-The server logs to `/config/logs/` (the newest five files of 5 MB) and to the container's output (`docker logs`). The list icon in the app's header opens the log beside the page, filtered by level, with each entry's details. Debug entries are only written in development.
+The server logs to `/config/logs/` (at most the newest five files of 5 MB) and to the container's output (`docker logs`). The list icon in the app's header opens the log beside the page, filtered by level, with each entry's details. Debug entries are only written in development.
 
 ### Cookies
 
