@@ -1,8 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { logFiles, parseLine } from './files.ts'
 import { createLogger, type LoggerOptions } from './logger.ts'
 
@@ -67,10 +66,15 @@ describe('createLogger', () => {
   it('rotates by size and keeps only the newest files, also from earlier runs', async () => {
     const write = async (label: string) => {
       const run = open({ maxFileSize: '1k', keepFiles: 1 })
-      // pino-roll checks the size between writes, so each line (half a file) gets its own write.
+      // pino-roll checks the size after each write; waiting for every line (half a file) to reach
+      // the disk before the next keeps the worker from batching two lines into one write.
       for (let index = 0; index < 10; index++) {
-        run.logger.info(`${label} ${index} ${'x'.repeat(500)}`)
-        await sleep(25)
+        const msg = `${label} ${index} ${'x'.repeat(500)}`
+        run.logger.info(msg)
+        await vi.waitFor(
+          async () => expect((await linesOnDisk()).some((line) => line.msg === msg)).toBe(true),
+          { timeout: 5_000, interval: 5 },
+        )
       }
       await run.close()
     }

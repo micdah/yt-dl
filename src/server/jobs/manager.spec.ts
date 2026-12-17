@@ -3,33 +3,43 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import pino from 'pino'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ControlledYtdlp } from '../../../test/support/controlledYtdlp.ts'
 import { createFakeMedia } from '../../../test/support/fakeMedia.ts'
 import { FAKE_YTDLP } from '../../../test/support/fakeYtdlp.ts'
+import { HeldCalls } from '../../../test/support/heldCalls.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
 import { MAX_BATCH_JOBS } from '../../shared/constants.ts'
-import type { Job, JobState } from '../../shared/schemas/index.ts'
+import type { FileRef, Job, JobState } from '../../shared/schemas/index.ts'
 import { openDatabase } from '../db.ts'
-import { Library } from '../library/library.ts'
+import { type FinaliseRequest, type FinaliseResult, Library } from '../library/library.ts'
 import { silentLogger } from '../logging/logger.ts'
 import { createYtdlp } from '../ytdlp/client.ts'
 import type { EntryInfo } from '../ytdlp/probe.ts'
-import { JobManager } from './manager.ts'
+import { JobManager, type JobManagerOptions } from './manager.ts'
 
 let dirs: TempDirs
 let db: DatabaseSync
 let manager: JobManager
 
 const VIDEO = 'https://www.youtube.com/watch?v=abc123'
-const SLOW = 'https://www.youtube.com/watch?v=slow1'
+const OTHER = 'https://www.youtube.com/watch?v=def456'
+const THIRD = 'https://www.youtube.com/watch?v=ghi789'
+const GRACE_MS = 2_000
+// Long enough that a finished job is still listed when a test looks; one test checks the removal.
+const DONE_VISIBLE_MS = 60_000
 
-function createManager(maxConcurrent = 3) {
-  const library = new Library({
+const createLibrary = () =>
+  new Library({
     log: silentLogger,
     downloadsDir: dirs.downloads,
     thumbsDir: dirs.thumbs,
     db,
     media: createFakeMedia(),
   })
+
+/** A manager running the fake yt-dlp binary, for what only a real process shows. */
+function createManager(maxConcurrent = 3) {
+  const library = createLibrary()
   const ytdlp = createYtdlp({
     log: silentLogger,
     binary: FAKE_YTDLP,
@@ -44,9 +54,45 @@ function createManager(maxConcurrent = 3) {
     library,
     incompleteDir: dirs.incomplete,
     maxConcurrent,
-    doneVisibleMs: 100,
-    shutdownGraceMs: 2_000,
+    doneVisibleMs: DONE_VISIBLE_MS,
+    shutdownGraceMs: GRACE_MS,
   })
+}
+
+/**
+ * Makes `manager` one whose yt-dlp calls the test settles, for tests of the order of events.
+ * Every call a test holds must be settled or stopped before the test ends.
+ */
+function useControlledManager(
+  options: { maxConcurrent?: number; library?: JobManagerOptions['library'] } = {},
+): ControlledYtdlp {
+  const ytdlp = new ControlledYtdlp()
+  manager = new JobManager({
+    log: silentLogger,
+    db,
+    ytdlp,
+    library: options.library ?? createLibrary(),
+    incompleteDir: dirs.incomplete,
+    maxConcurrent: options.maxConcurrent ?? 3,
+    doneVisibleMs: DONE_VISIBLE_MS,
+    shutdownGraceMs: GRACE_MS,
+  })
+  return ytdlp
+}
+
+/** A library whose existing-copy check and finalise the test settles. */
+function heldLibrary() {
+  const existing = new HeldCalls<[], Map<string, FileRef>>()
+  const finalise = new HeldCalls<[FinaliseRequest], FinaliseResult>()
+  return {
+    existing,
+    finalise,
+    library: {
+      existingByVideoId: existing.fn,
+      finalise: finalise.fn,
+      folders: async () => [],
+    },
+  }
 }
 
 const job = (id: string): Job | undefined => manager.list().jobs.find((item) => item.id === id)
@@ -59,15 +105,90 @@ beforeEach(async () => {
   manager = createManager()
 })
 afterEach(async () => {
+  vi.useRealTimers()
   await manager.shutdown()
   await dirs.cleanup()
 })
 
-describe('JobManager downloads', () => {
-  it('probes, downloads, finalises, then clears a finished job', async () => {
+/**
+ * Drives one adapter through the contract flows: the fake binary runs on its own, the controlled
+ * adapter only as far as the test lets it.
+ */
+interface ContractDriver {
+  /** Lets the job's probe and download run to a successful end. */
+  succeed(): Promise<void>
+  /** A URL whose probe is held until it is stopped. */
+  heldProbeUrl: string
+  /** A URL whose download is held, after its first progress, until it is stopped. */
+  heldDownloadUrl: string
+  /** Lets the held download's probe through and waits until the download reported progress. */
+  reachProgress(id: string): Promise<void>
+  /** A URL whose probe fails with `PROBE_ERROR`, and the step that lets it. */
+  failingProbeUrl: string
+  failProbe(): Promise<void>
+  /** A URL whose download fails with `DOWNLOAD_ERROR`, and the step that lets it. */
+  failingDownloadUrl: string
+  failDownload(): Promise<void>
+}
+
+const PROBE_ERROR = 'ERROR: [fake] probefail: Video unavailable'
+const DOWNLOAD_ERROR = 'ERROR: [fake] dlfail: HTTP Error 403: Forbidden'
+
+const contractDrivers: [string, () => ContractDriver][] = [
+  [
+    'the fake yt-dlp binary',
+    () => {
+      manager = createManager()
+      return {
+        succeed: async () => {},
+        heldProbeUrl: 'https://www.youtube.com/watch?v=hangprobe',
+        heldDownloadUrl: 'https://www.youtube.com/watch?v=hang1',
+        reachProgress: (id) =>
+          vi.waitFor(() => expect(job(id)?.progress).not.toBeNull(), { timeout: 5_000 }),
+        failingProbeUrl: 'https://www.youtube.com/watch?v=probefail',
+        failProbe: async () => {},
+        failingDownloadUrl: 'https://www.youtube.com/watch?v=dlfail',
+        failDownload: async () => {},
+      }
+    },
+  ],
+  [
+    'the controlled adapter',
+    () => {
+      const ytdlp = useControlledManager()
+      return {
+        succeed: async () => {
+          ;(await ytdlp.probes.next()).resolve()
+          await (await ytdlp.downloads.next()).complete()
+        },
+        heldProbeUrl: VIDEO,
+        heldDownloadUrl: VIDEO,
+        reachProgress: async () => {
+          ;(await ytdlp.probes.next()).resolve()
+          await (await ytdlp.downloads.next()).progress()
+        },
+        failingProbeUrl: VIDEO,
+        failProbe: async () => (await ytdlp.probes.next()).fail(PROBE_ERROR),
+        failingDownloadUrl: VIDEO,
+        failDownload: async () => {
+          ;(await ytdlp.probes.next()).resolve()
+          const download = await ytdlp.downloads.next()
+          await download.progress()
+          download.fail(DOWNLOAD_ERROR)
+        },
+      }
+    },
+  ],
+]
+
+// The same flows and expectations for both, so the controlled adapter can't drift from the real one.
+describe.each(contractDrivers)('JobManager contract with %s', (_, createDriver) => {
+  it('probes, downloads and finalises a job', async () => {
+    const driver = createDriver()
     await manager.start(Promise.resolve())
     const { id } = await manager.create({ url: VIDEO })
 
+    await driver.succeed()
     await waitForState(id, 'done')
     expect(job(id)).toMatchObject({
       videoId: 'abc123',
@@ -78,14 +199,58 @@ describe('JobManager downloads', () => {
       sourceUrl: VIDEO,
       progress: null,
     })
-    expect(await readdir(join(dirs.downloads, 'Fake Uploader'))).toContain(
+    expect(await readdir(join(dirs.downloads, 'Fake Uploader'))).toEqual([
       'Fake Uploader - Title of abc123 [abc123].mp4',
-    )
+    ])
     expect(await readdir(dirs.incomplete)).toEqual([])
-
-    await waitForState(id, 'removed')
+    expect(manager.list().slots.used).toBe(0)
   })
 
+  it('cancels a running download and removes its temporary files', async () => {
+    const driver = createDriver()
+    await manager.start(Promise.resolve())
+    const { id } = await manager.create({ url: driver.heldDownloadUrl })
+    await driver.reachProgress(id)
+    expect(job(id)?.state).toBe('downloading')
+    expect(await readdir(join(dirs.incomplete, id))).not.toEqual([])
+
+    expect(manager.cancel(id)?.state).toBe('cancelling')
+    expect(() => manager.retry(id)).toThrow(expect.objectContaining({ code: 'conflict' }))
+    await waitForState(id, 'removed')
+    expect(await readdir(dirs.incomplete)).toEqual([])
+    expect(manager.list().slots.used).toBe(0)
+  })
+
+  it.each([
+    ['probe', PROBE_ERROR],
+    ['download', DOWNLOAD_ERROR],
+  ])("fails a job whose %s fails, with yt-dlp's error", async (step, message) => {
+    const driver = createDriver()
+    await manager.start(Promise.resolve())
+    const url = step === 'probe' ? driver.failingProbeUrl : driver.failingDownloadUrl
+    const { id } = await manager.create({ url })
+
+    await (step === 'probe' ? driver.failProbe() : driver.failDownload())
+    await waitForState(id, 'failed')
+    expect(job(id)?.error).toBe(message)
+    expect(await readdir(dirs.incomplete)).toEqual([])
+    expect(manager.list().slots.used).toBe(0)
+  })
+
+  it('cancels during the probe', async () => {
+    const driver = createDriver()
+    await manager.start(Promise.resolve())
+    const { id } = await manager.create({ url: driver.heldProbeUrl })
+    expect(job(id)?.state).toBe('probing')
+
+    expect(manager.cancel(id)?.state).toBe('cancelling')
+    await waitForState(id, 'removed')
+    expect(await readdir(dirs.incomplete)).toEqual([])
+    expect(manager.list().slots.used).toBe(0)
+  })
+})
+
+describe('JobManager downloads', () => {
   it('uses a custom name, % and $ included, without yt-dlp expanding them', async () => {
     await manager.start(Promise.resolve())
     const { id } = await manager.create({ url: VIDEO, customName: '100% $HOME Bunny.mp4' })
@@ -122,7 +287,6 @@ describe('JobManager downloads', () => {
     expect(job(id)?.finishedAt).not.toBeNull()
     expect((await readFile(log, 'utf8')).trim().split('\n')).toHaveLength(1)
     expect(await readdir(dirs.downloads)).toEqual(['.incomplete', 'Mine [abc123].mp4'])
-    await waitForState(id, 'removed')
   })
 
   it('keeps one copy when the same video is queued twice', async () => {
@@ -290,40 +454,80 @@ describe('JobManager downloads', () => {
 
 describe('JobManager queue and cancellation', () => {
   it('holds queued jobs until start-up is ready', async () => {
-    let ready!: () => void
-    await manager.start(new Promise<void>((resolve) => (ready = resolve)))
+    const ytdlp = useControlledManager()
+    const ready = Promise.withResolvers<void>()
+    await manager.start(ready.promise)
+    // An open queue would have started the job before create returned.
     const { id } = await manager.create({ url: VIDEO })
-    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(job(id)?.state).toBe('queued')
-    ready()
-    await waitForState(id, 'done')
+    expect(ytdlp.probes.all).toEqual([])
+
+    ready.resolve()
+    expect((await ytdlp.probes.next()).url).toBe(VIDEO)
+    expect(job(id)?.state).toBe('probing')
   })
 
   it('runs at most maxConcurrent jobs and starts the next when a slot frees', async () => {
-    manager = createManager(1)
+    const ytdlp = useControlledManager({ maxConcurrent: 2 })
     await manager.start(Promise.resolve())
-    const first = await manager.create({ url: SLOW })
-    const second = await manager.create({ url: VIDEO })
-    await waitForState(first.id, 'downloading')
-    expect(job(second.id)?.state).toBe('queued')
-    expect(manager.list().slots).toEqual({ used: 1, max: 1 })
+    const first = await manager.create({ url: VIDEO })
+    const second = await manager.create({ url: OTHER })
+    const third = await manager.create({ url: THIRD })
+    expect([first, second, third].map(({ id }) => job(id)?.state)).toEqual([
+      'probing',
+      'probing',
+      'queued',
+    ])
+    const firstProbe = await ytdlp.probes.next()
+    const secondProbe = await ytdlp.probes.next()
+    expect([firstProbe.url, secondProbe.url]).toEqual([VIDEO, OTHER])
+    expect(ytdlp.probes.all).toHaveLength(2)
+    expect(manager.list().slots).toEqual({ used: 2, max: 2 })
 
-    manager.cancel(first.id)
-    await waitForState(second.id, 'done')
+    // The second job finishes first; the third waits until it has.
+    secondProbe.resolve()
+    const download = await ytdlp.downloads.next()
+    expect(download.request.url).toBe(OTHER)
+    expect(job(third.id)?.state).toBe('queued')
+    await download.complete()
+
+    expect((await ytdlp.probes.next()).url).toBe(THIRD)
+    expect(job(first.id)?.state).toBe('probing')
+    expect(job(second.id)?.state).toBe('done')
+    expect(job(third.id)?.state).toBe('probing')
+    expect(manager.list().slots).toEqual({ used: 2, max: 2 })
   })
 
-  it('cancels a running download and removes its temporary files', async () => {
+  it('removes a job cancelled while the library is checked, without skipping or downloading', async () => {
+    const { existing, library } = heldLibrary()
+    const ytdlp = useControlledManager({ library })
     await manager.start(Promise.resolve())
-    const { id } = await manager.create({ url: SLOW })
-    await vi.waitFor(async () => expect(await readdir(dirs.incomplete)).toEqual([id]), {
-      timeout: 5_000,
-    })
-    await waitForState(id, 'downloading')
+    const { id } = await manager.create({ url: VIDEO })
+    ;(await ytdlp.probes.next()).resolve()
+    const check = await existing.next()
+    expect(job(id)?.state).toBe('probing')
 
     expect(manager.cancel(id)?.state).toBe('cancelling')
-    expect(() => manager.retry(id)).toThrow(expect.objectContaining({ code: 'conflict' }))
+    check.resolve(new Map([['abc123', { folder: null, name: 'Mine [abc123].mp4' }]]))
     await waitForState(id, 'removed')
-    expect(await readdir(dirs.incomplete)).toEqual([])
+    expect(ytdlp.downloads.all).toEqual([])
+    expect(manager.list().slots.used).toBe(0)
+  })
+
+  it('keeps a finished job listed for a while, then removes it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const ytdlp = useControlledManager()
+    await manager.start(Promise.resolve())
+    const { id } = await manager.create({ url: VIDEO })
+    ;(await ytdlp.probes.next()).resolve()
+    await (await ytdlp.downloads.next()).complete()
+    // waitFor advances fake time by one interval per check: the removal timer has barely run.
+    await waitForState(id, 'done')
+
+    vi.advanceTimersByTime(DONE_VISIBLE_MS - 10_000)
+    expect(job(id)?.state).toBe('done')
+    vi.advanceTimersByTime(10_000)
+    expect(job(id)).toBeUndefined()
   })
 
   it('removes a queued job at once', async () => {
@@ -402,49 +606,113 @@ describe('JobManager restarts', () => {
   })
 
   it('stops running downloads on shutdown and reports them as interrupted', async () => {
+    const ytdlp = useControlledManager({ maxConcurrent: 2 })
     await manager.start(Promise.resolve())
-    const { id } = await manager.create({ url: SLOW })
-    await waitForState(id, 'downloading')
-    await manager.shutdown()
-    expect(job(id)?.state).toBe('interrupted')
+    const { id } = await manager.create({ url: VIDEO })
+    const probing = await manager.create({ url: OTHER })
+    const queued = await manager.create({ url: THIRD })
+    ;(await ytdlp.probes.next()).resolve()
+    const download = await ytdlp.downloads.next()
+    expect(job(id)?.state).toBe('downloading')
+    expect(job(probing.id)?.state).toBe('probing')
+    expect(job(queued.id)?.state).toBe('queued')
 
+    await manager.shutdown()
+    expect(download.signals).toEqual(['SIGTERM'])
+    expect(job(id)?.state).toBe('interrupted')
+    expect(job(probing.id)?.state).toBe('interrupted')
     const persisted = db.prepare('SELECT data FROM jobs WHERE id = ?').get(id) as { data: string }
     expect(JSON.parse(persisted.data).state).toBe('interrupted')
+
+    // The freed slots start nothing new.
+    expect(job(queued.id)?.state).toBe('queued')
+    expect(ytdlp.probes.all).toHaveLength(2)
+    expect(manager.list().slots.used).toBe(0)
+  })
+
+  it('kills a download still running after the shutdown grace period', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const ytdlp = useControlledManager()
+    await manager.start(Promise.resolve())
+    const { id } = await manager.create({ url: VIDEO })
+    ;(await ytdlp.probes.next()).resolve()
+    const download = await ytdlp.downloads.next()
+    download.ignoreStop = true
+
+    const stopping = manager.shutdown()
+    expect(download.signals).toEqual(['SIGTERM'])
+    await vi.advanceTimersByTimeAsync(GRACE_MS - 1)
+    expect(download.signals).toEqual(['SIGTERM'])
+    expect(job(id)?.state).toBe('downloading')
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(download.signals).toEqual(['SIGTERM', 'SIGKILL'])
+    await stopping
+    expect(job(id)?.state).toBe('interrupted')
   })
 })
 
 describe('JobManager edge cases', () => {
   it('cancels during the probe without starting a download', async () => {
-    const log = join(dirs.root, 'args.log')
-    vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
+    const ytdlp = useControlledManager()
     await manager.start(Promise.resolve())
-    const { id } = await manager.create({ url: 'https://www.youtube.com/watch?v=slowprobe' })
-    await waitForState(id, 'probing')
+    const { id } = await manager.create({ url: VIDEO })
+    const probe = await ytdlp.probes.next()
+    expect(job(id)?.state).toBe('probing')
 
     expect(manager.cancel(id)?.state).toBe('cancelling')
+    expect(probe.aborted).toBe(true)
     await waitForState(id, 'removed')
-    vi.unstubAllEnvs()
-    const runs = (await readFile(log, 'utf8').catch(() => '')).trim().split('\n')
-    expect(runs.some((line) => line.includes('--no-simulate'))).toBe(false)
+    expect(ytdlp.downloads.all).toEqual([])
     expect(await readdir(dirs.incomplete)).toEqual([])
   })
 
-  it('honours a cancel that is still settling when the server stops', async () => {
+  it('removes a job whose probe succeeds while it is being cancelled', async () => {
+    const { existing, library } = heldLibrary()
+    const ytdlp = useControlledManager({ library })
     await manager.start(Promise.resolve())
-    const { id } = await manager.create({ url: SLOW })
-    await waitForState(id, 'downloading')
+    const { id } = await manager.create({ url: VIDEO })
+    const probe = await ytdlp.probes.next()
+    probe.ignoreAbort = true
+
     manager.cancel(id)
-    await manager.shutdown()
+    expect(probe.aborted).toBe(true)
+    expect(job(id)?.state).toBe('cancelling')
+    probe.resolve()
+    await waitForState(id, 'removed')
+    expect(existing.calls).toEqual([])
+    expect(ytdlp.downloads.all).toEqual([])
+  })
+
+  it('honours a cancel that is still settling when the server stops', async () => {
+    const ytdlp = useControlledManager()
+    await manager.start(Promise.resolve())
+    const { id } = await manager.create({ url: VIDEO })
+    ;(await ytdlp.probes.next()).resolve()
+    const download = await ytdlp.downloads.next()
+    download.ignoreStop = true
+    manager.cancel(id)
+
+    const stopping = manager.shutdown()
+    expect(download.closed).toBe(false)
+    expect(job(id)?.state).toBe('cancelling')
+    download.exit({ code: null, signal: 'SIGTERM' })
+    await stopping
     expect(job(id)).toBeUndefined()
     expect(db.prepare('SELECT id FROM jobs WHERE id = ?').get(id)).toBeUndefined()
   })
 
   it('reports a job stopped during the probe as interrupted', async () => {
+    const ytdlp = useControlledManager()
     await manager.start(Promise.resolve())
-    const { id } = await manager.create({ url: 'https://www.youtube.com/watch?v=slowprobe' })
-    await waitForState(id, 'probing')
+    const { id } = await manager.create({ url: VIDEO })
+    const probe = await ytdlp.probes.next()
+    expect(job(id)?.state).toBe('probing')
+
     await manager.shutdown()
+    expect(probe.aborted).toBe(true)
     expect(job(id)?.state).toBe('interrupted')
+    expect(ytdlp.downloads.all).toEqual([])
   })
 
   it('fails a download whose reported file is outside its job directory', async () => {
@@ -455,34 +723,18 @@ describe('JobManager edge cases', () => {
   })
 
   it('refuses to cancel while the finished file is being moved into place', async () => {
-    let release!: (name: string) => void
-    manager = new JobManager({
-      log: silentLogger,
-      db,
-      ytdlp: createYtdlp({
-        log: silentLogger,
-        binary: FAKE_YTDLP,
-        cookiesFile: join(dirs.config, 'cookies.txt'),
-        tmpDir: join(dirs.config, 'tmp'),
-      }),
-      library: {
-        finalise: () =>
-          new Promise(
-            (resolve) =>
-              (release = (fileName) => resolve({ folder: null, fileName, skipped: false })),
-          ),
-        existingByVideoId: async () => new Map(),
-        folders: async () => [],
-      },
-      incompleteDir: dirs.incomplete,
-      maxConcurrent: 1,
-    })
+    const { existing, finalise, library } = heldLibrary()
+    const ytdlp = useControlledManager({ library })
     await manager.start(Promise.resolve())
     const { id } = await manager.create({ url: VIDEO })
-    await vi.waitFor(() => expect(release).toBeDefined(), { timeout: 5_000 })
+    ;(await ytdlp.probes.next()).resolve()
+    ;(await existing.next()).resolve(new Map())
+    await (await ytdlp.downloads.next()).complete()
+    const move = await finalise.next()
+    expect(job(id)?.state).toBe('processing')
 
     expect(() => manager.cancel(id)).toThrow(expect.objectContaining({ code: 'conflict' }))
-    release('moved.mp4')
+    move.resolve({ folder: null, fileName: 'moved.mp4', skipped: false })
     await waitForState(id, 'done')
     expect(job(id)?.fileName).toBe('moved.mp4')
   })
