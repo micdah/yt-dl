@@ -151,7 +151,7 @@ describe('downloads over HTTP', () => {
 
   it('cancels a running download and cleans up', async () => {
     const job = (await (
-      await app.request('/api/jobs', json({ url: 'https://youtu.be/slow1' }))
+      await app.request('/api/jobs', json({ url: 'https://youtu.be/hang1' }))
     ).json()) as Job
     await vi.waitFor(async () => expect((await listJobs()).jobs[0]?.state).toBe('downloading'), {
       timeout: 5_000,
