@@ -298,7 +298,11 @@ describe('playlistPlacement', () => {
   })
 
   it('counts videos in this folder, and those that are unavailable only as unavailable', () => {
-    const entries = [...times(2, 'Blender'), ...times(1, undefined), entry('Blender', 'Private')]
+    const entries = [
+      ...times(2, 'Blender'),
+      ...times(1, undefined),
+      entry('Blender', 'Members only'),
+    ]
     expect(playlistPlacement(entries, 'Blender')).toEqual({
       here: 2,
       elsewhere: [],
@@ -330,7 +334,7 @@ describe('playlistPlacement', () => {
   })
 
   it('counts a folder that already has every available video as complete', () => {
-    const entries = [...times(4, 'Blender'), entry(undefined, 'Private video')]
+    const entries = [...times(4, 'Blender'), entry(undefined, 'Members only')]
     expect(playlistPlacement(entries, 'Blender')).toEqual({
       here: 4,
       elsewhere: [],

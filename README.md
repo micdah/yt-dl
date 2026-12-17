@@ -85,7 +85,7 @@ Tick the videos you want. The ones you already have are greyed out and skipped, 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/playlist-dark.jpg">
-  <img src="docs/screenshots/playlist.jpg" alt="Playlist: a pasted playlist lists its videos to pick from, with one being renamed and given its own folder, and those already downloaded or private greyed out">
+  <img src="docs/screenshots/playlist.jpg" alt="Playlist: a pasted playlist lists its videos to pick from, with one being renamed and given its own folder, and those already downloaded or members-only greyed out">
 </picture>
 
 ### Playlists that keep up

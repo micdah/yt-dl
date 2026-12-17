@@ -42,7 +42,7 @@ export const CheckFolderResponse = z
       .openapi({ description: "Videos left out because their job hasn't finished yet." }),
     unavailable: z
       .number()
-      .openapi({ description: "Videos that can't be downloaded (private, deleted, live…)." }),
+      .openapi({ description: "Videos that can't be downloaded (members-only, Premium)." }),
   })
   .openapi('CheckFolderResponse', {
     description:

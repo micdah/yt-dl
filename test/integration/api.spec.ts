@@ -195,7 +195,7 @@ describe('probe over HTTP', () => {
     })
   })
 
-  it("lists a playlist's videos with names, library matches and unavailable ones", async () => {
+  it("lists a playlist's videos with names, library matches and unavailable ones, without hidden ones", async () => {
     await writeFile(join(dirs.downloads, 'Have it [PL1b].mp4'), 'x')
     const response = await app.request(
       '/api/probe',
@@ -229,7 +229,7 @@ describe('probe over HTTP', () => {
         videoId: 'PL1b',
         existingFile: { folder: null, name: 'Have it [PL1b].mp4' },
       }),
-      expect.objectContaining({ videoId: 'PL1p', unavailable: 'Private' }),
+      expect.objectContaining({ videoId: 'PL1m', unavailable: 'Members only' }),
     ])
   })
 
@@ -310,7 +310,12 @@ describe('batch downloads over HTTP', () => {
     })
     expect(check.status).toBe(200)
     const preview = (await check.json()) as { title: string; entries: { url: string }[] }
-    expect(preview).toMatchObject({ title: `Playlist ${id}`, inLibrary: 0, pending: 0 })
+    expect(preview).toMatchObject({
+      title: `Playlist ${id}`,
+      inLibrary: 0,
+      pending: 0,
+      unavailable: 1,
+    })
     expect(preview.entries).toHaveLength(2)
     expect((await listJobs()).jobs).toEqual([])
 

@@ -64,7 +64,7 @@ describe('picks', () => {
   })
 
   it('ticks one batch of the selectable videos', () => {
-    const entries = [entry('a'), entry('b', { unavailable: 'Private' }), entry('c')]
+    const entries = [entry('a'), entry('b', { unavailable: 'Members only' }), entry('c')]
     expect(firstBatch(entries)).toEqual(['a', 'c'])
     expect(selectAllLabel(2)).toBe('Select all new (2)')
     expect(selectAllLabel(MAX_BATCH_JOBS + 1)).toBe(

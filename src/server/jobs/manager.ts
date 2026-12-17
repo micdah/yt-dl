@@ -31,7 +31,7 @@ import { playlistEntry } from '../preview.ts'
 import type { RunningProcess } from '../process.ts'
 import type { Ytdlp } from '../ytdlp/client.ts'
 import { ProgressTracker } from '../ytdlp/output.ts'
-import { ProbeError, type ProbeInfo, type VideoInfo } from '../ytdlp/probe.ts'
+import { EmptyPlaylistError, ProbeError, type ProbeInfo, type VideoInfo } from '../ytdlp/probe.ts'
 
 const SLOT_STATES: readonly JobState[] = ['probing', 'downloading', 'processing', 'cancelling']
 const UNFINISHED_STATES: readonly JobState[] = ['queued', ...SLOT_STATES]
@@ -240,8 +240,9 @@ export class JobManager {
     try {
       info = await ytdlp.probe(youtubePlaylistUrl(playlistId))
     } catch (error) {
-      if (error instanceof ProbeError) throw new AppError('probe_failed', error.message)
-      throw error
+      if (error instanceof EmptyPlaylistError) info = error.playlist
+      else if (error instanceof ProbeError) throw new AppError('probe_failed', error.message)
+      else throw error
     }
     if (info.kind !== 'playlist') {
       throw new AppError('probe_failed', "The linked playlist doesn't list videos anymore.")

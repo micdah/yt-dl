@@ -52,15 +52,6 @@ Measured with yt-dlp `2026.10.26` outside the scratch image, against public Blen
 - `--flat-playlist -J` on `playlist?list=…` (84 videos) returned `_type: "playlist"` with `id`, `title`, `uploader`, `channel`, `webpage_url` and `playlist_count`, in about 1 s. The JSON was 116 KB.
 - Each entry is `_type: "url"`, `ie_key: "Youtube"`, with `id`, `url` (`https://www.youtube.com/watch?v=<id>`), `title`, `duration`, `uploader`, `uploader_id`, `channel`, `channel_id`, `thumbnails` (two `i.ytimg.com` sizes, largest last), `view_count`, `live_status` and `availability`. `live_status` and `availability` were `null` for every public video.
 - A channel tab (`@name/videos`) is also a `playlist`, but its entries have **no** `uploader` or `channel` (both `null`). The playlist-level `uploader`/`channel` name the channel.
-- No private or deleted entries were observed: YouTube hides unavailable videos from playlists by default. The `[Private video]` / `[Deleted video]` titles and `availability` values that ADR 0007 checks for are best effort.
-
-### Unavailable playlist entries
-
-Date: 2026-12-14. Read from the yt-dlp `2026.10.26` source; not run against YouTube.
-
-- yt-dlp does not leave unavailable videos hidden. For a playlist (a page with playlist metadata, not a channel tab), `YoutubeTabIE` calls `_reload_with_unavailable_videos` (`yt_dlp/extractor/youtube/_tab.py`), which fetches the playlist again with unavailable videos included ("Redownloading playlist API JSON with unavailable videos"). Private, deleted and region-blocked entries can therefore appear in `--flat-playlist` output.
-- `--compat-options no-youtube-unavailable-videos` skips the re-fetch and keeps YouTube's default of hiding them. The app doesn't pass it.
-- This corrects the earlier note above that YouTube hides such entries.
 
 ## Scratch scripts
 

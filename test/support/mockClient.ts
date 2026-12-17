@@ -247,16 +247,16 @@ function isPlaylistUrl(url: string): boolean {
   return parsed.searchParams.has('list') && !parsed.searchParams.has('v')
 }
 
-/** The playlist most playlist URLs resolve to: the known films plus a few talks and one private video. */
+/** The playlist most playlist URLs resolve to: the known films plus a few talks and one members-only video. */
 const PLAYLIST_TITLE = 'Blender Open Movies'
-// Mixed so the first rows show new, in-library and private videos side by side.
+// Mixed so the first rows show new, in-library and members-only videos side by side.
 const PLAYLIST_IDS = [
   'mN0zPOpADL4',
   'eRsGyueVLvQ',
   'TLkA0RELQ1g',
   'talk-01aaaa',
   'aqz-KE-bpKQ',
-  'private0000',
+  'members0000',
   'talk-02bbbb',
   'R6MlUcmOul8',
   'talk-03cccc',
@@ -275,6 +275,28 @@ const CONFERENCE = {
 }
 /** Playlist ids the mock answers as gone, like a deleted or private playlist. */
 const GONE_PLAYLIST = /gone/i
+
+function playlistInfoFor(id: string): VideoInfo {
+  if (id.startsWith('members')) {
+    return {
+      title: 'Members stream: animating a walk cycle from scratch',
+      uploader: 'Blender Studio',
+      durationSec: 5400,
+      uploadDate: '2025-11-12',
+      picsumId: 1062,
+    }
+  }
+  if (id.startsWith('talk')) {
+    return {
+      title: `Blender Conference talk ${id.slice(5, 7)}: making films with a tiny team`,
+      uploader: 'Blender',
+      durationSec: 1500 + id.charCodeAt(6) * 7,
+      uploadDate: '2025-10-30',
+      picsumId: 1000 + id.charCodeAt(6),
+    }
+  }
+  return infoFor(id)
+}
 
 function playlistFor(id: string): { title: string; ids: string[] } {
   return id === CONFERENCE_ID ? CONFERENCE : { title: PLAYLIST_TITLE, ids: PLAYLIST_IDS }
@@ -601,30 +623,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
   }
 
   function playlistEntry(id: string): PlaylistEntry {
-    if (id.startsWith('private')) {
-      return {
-        videoId: id,
-        url: `https://www.youtube.com/watch?v=${id}`,
-        title: '[Private video]',
-        uploader: null,
-        durationSec: null,
-        thumbnailUrl: null,
-        suggestedName: `Unknown - ${id}`,
-        suggestedFolder: null,
-        suffix: ` [${id}].mp4`,
-        existingFile: null,
-        unavailable: 'Private',
-      }
-    }
-    const info: VideoInfo = id.startsWith('talk')
-      ? {
-          title: `Blender Conference talk ${id.slice(5, 7)}: making films with a tiny team`,
-          uploader: 'Blender',
-          durationSec: 1500 + id.charCodeAt(6) * 7,
-          uploadDate: '2025-10-30',
-          picsumId: 1000 + id.charCodeAt(6),
-        }
-      : infoFor(id)
+    const info = playlistInfoFor(id)
     return {
       videoId: id,
       url: `https://www.youtube.com/watch?v=${id}`,
@@ -636,7 +635,7 @@ export function createMockClient(options: MockOptions = {}): ApiClient {
       suggestedFolder: info.uploader,
       suffix: ` [${id}].mp4`,
       existingFile: existingFile(id),
-      unavailable: null,
+      unavailable: id.startsWith('members') ? 'Members only' : null,
     }
   }
 

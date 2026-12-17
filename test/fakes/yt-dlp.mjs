@@ -18,24 +18,31 @@ if (process.env.FAKE_YTDLP_ARGS_LOG) {
   appendFileSync(process.env.FAKE_YTDLP_ARGS_LOG, `${JSON.stringify(args)}\n`)
 }
 
-// Entries <list>a, <list>b (listed twice) and a private video; channel tabs list no uploaders.
+// Entries <list>a, <list>b (listed twice), a members-only video and the hidden videos yt-dlp
+// can still list: a private one by title and an untitled one. A list id containing "Hidden" lists
+// only the hidden ones. Channel tabs list no uploaders.
 function printPlaylist(id, withUploaders) {
-  const entry = (videoId, title) => ({
+  const entry = (videoId, title, extra = {}) => ({
     _type: 'url',
     ie_key: 'Youtube',
     id: videoId,
     url: `https://www.youtube.com/watch?v=${videoId}`,
     title,
-    duration: title.startsWith('[') ? null : 60,
+    duration: title && !title.startsWith('[') ? 60 : null,
     thumbnails: [{ url: `https://img.example/${videoId}.jpg` }],
     ...(withUploaders ? { uploader: 'Entry Uploader', channel: 'Entry Channel' } : {}),
+    ...extra,
   })
-  const entries = [
-    entry(`${id}a`, `First of ${id}`),
-    entry(`${id}b`, `Second of ${id}`),
-    entry(`${id}b`, `Second of ${id}`),
-    entry(`${id}p`, '[Private video]'),
-  ]
+  const hidden = [entry(`${id}p`, '[Private video]'), entry(`${id}h`, null, { availability: null })]
+  const entries = id.includes('Hidden')
+    ? hidden
+    : [
+        entry(`${id}a`, `First of ${id}`),
+        entry(`${id}b`, `Second of ${id}`),
+        entry(`${id}b`, `Second of ${id}`),
+        entry(`${id}m`, `Members of ${id}`, { availability: 'subscriber_only' }),
+        ...hidden,
+      ]
   console.log(
     JSON.stringify({
       _type: 'playlist',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type PlaylistInfo, parseProbe } from './probe.ts'
+import { EmptyPlaylistError, type PlaylistInfo, parseProbe } from './probe.ts'
 
 const URL = 'https://www.youtube.com/playlist?list=PL1'
 
@@ -101,25 +101,37 @@ describe('parseProbe', () => {
     expect(first).toMatchObject({ uploader: 'List Owner', channel: 'List Channel' })
   })
 
-  it('marks unavailable entries with a reason', () => {
+  it('leaves out private, deleted, live and upcoming entries', () => {
     const { entries } = parsePlaylist(
       playlist([
         entry('p1', { title: '[Private video]', duration: null }),
+        entry('p2', { availability: 'private' }),
+        entry('h1', { title: null, availability: null, duration: null }),
         entry('d1', { title: '[Deleted video]' }),
-        entry('m1', { availability: 'subscriber_only' }),
         entry('u1', { live_status: 'is_upcoming' }),
         entry('l1', { live_status: 'is_live' }),
         entry('ok', { availability: 'public', live_status: 'not_live' }),
       ]),
     )
-    expect(entries.map((item) => item.unavailable)).toEqual([
-      'Private',
-      'Deleted',
-      'Members only',
-      'Upcoming',
-      'Live',
-      null,
-    ])
+    expect(entries.map((item) => item.videoId)).toEqual(['ok'])
+  })
+
+  it("keeps other sites' entries without a title", () => {
+    const { entries } = parsePlaylist(
+      playlist([entry('x1', { ie_key: 'Dailymotion', title: null, url: 'https://dai.ly/x1' })]),
+    )
+    expect(entries.map((item) => item.videoId)).toEqual(['x1'])
+  })
+
+  it('keeps members-only and Premium entries, marked with a reason', () => {
+    const { entries } = parsePlaylist(
+      playlist([
+        entry('m1', { availability: 'subscriber_only' }),
+        entry('pr', { availability: 'premium_only' }),
+        entry('ok'),
+      ]),
+    )
+    expect(entries.map((item) => item.unavailable)).toEqual(['Members only', 'Premium only', null])
   })
 
   it('drops duplicates, nested lists and entries without an http(s) URL', () => {
@@ -136,7 +148,7 @@ describe('parseProbe', () => {
     expect(entries.map((item) => item.videoId)).toEqual(['a1', 'b2'])
   })
 
-  it('rejects a list of lists and an empty playlist', () => {
+  it('rejects a list of lists, and a playlist without visible videos', () => {
     const tabs = playlist([
       { _type: 'url', ie_key: 'YoutubeTab', id: 'UC1', url: 'https://www.youtube.com/@x/videos' },
     ])
@@ -146,9 +158,22 @@ describe('parseProbe', () => {
         message: 'This link lists playlists, not videos. Open one of them.',
       }),
     )
-    expect(() => parseProbe(playlist([]), URL)).toThrow(
-      expect.objectContaining({ code: 'unsupported', message: 'This playlist has no videos.' }),
+    const noVideos = expect.objectContaining({
+      code: 'unsupported',
+      message: 'This playlist has no videos.',
+    })
+    expect(() => parseProbe(playlist([]), URL)).toThrow(noVideos)
+    const onlyHidden = playlist([
+      entry('p1', { title: '[Private video]' }),
+      entry('h1', { title: null }),
+    ])
+    expect(() => parseProbe(onlyHidden, URL)).toThrow(noVideos)
+    expect(() => parseProbe(onlyHidden, URL)).toThrow(
+      expect.objectContaining({
+        playlist: expect.objectContaining({ playlistId: 'PL1', entries: [] }),
+      }),
     )
+    expect(() => parseProbe(onlyHidden, URL)).toThrow(EmptyPlaylistError)
   })
 
   it.each([
