@@ -2,7 +2,7 @@
 
 ## Context
 
-Downloads run on the server, independent of the browser. They run in parallel up to a limit, can be cancelled, survive restarts sensibly, and shouldn't clutter the list.
+Downloads run on the server, independent of the browser. They run in parallel up to a limit, can be cancelled, survive restarts sensibly, and shouldn't clutter the list. Parallel yt-dlp processes with separate work directories don't interfere with each other, including through yt-dlp's shared cache.
 
 ## Decision
 

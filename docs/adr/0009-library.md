@@ -2,7 +2,7 @@
 
 ## Context
 
-The Library browses what is actually in `/downloads`, including files added, renamed or deleted outside the app (Plex, other SMB clients, the server itself). inotify can't see changes made on the SMB server, while a rescan of 1,000 files on the share takes about 140 ms (`docs/research/library.md`). The UI has no push channel (ADR 0003).
+The Library browses what is actually in `/downloads`, including files added, renamed or deleted outside the app (Plex, other SMB clients, the server itself). inotify can't see changes made on the SMB server, while a rescan of 1,000 files on the share takes about 140 ms. The UI has no push channel (ADR 0003).
 
 A flat directory gets hard to browse once it holds many files, so media is sorted into folders, for example one per uploader or per topic, which other clients of the share see too. Deep trees would complicate every path check, the UI and the one-copy rule, while one level covers how media is usually grouped.
 

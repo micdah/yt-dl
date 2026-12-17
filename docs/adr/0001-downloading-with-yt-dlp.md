@@ -2,7 +2,7 @@
 
 ## Context
 
-The app needs a tool that downloads a YouTube video with machine-readable progress, supports cancellation and custom output paths, and runs headless in a container. Research (`docs/research/yt-dlp.md`) verified every goal with yt-dlp.
+The app needs a tool that downloads a YouTube video with machine-readable progress, supports cancellation and custom output paths, and runs headless in a container. yt-dlp meets every one of these goals.
 
 Two yt-dlp behaviours shape the design. Its own final move into the output directory is unsafe on a shared library: it silently skips when the target exists and replaces a file that appeared mid-download. And it expands `%(field)s` and `$VAR` in literal output-template text and doesn't sanitise it.
 

@@ -34,6 +34,7 @@ const PROBE_TIMEOUT_MS = 60_000
 
 const DOWNLOAD_ARGS = [
   '--newline',
+  // `--print` implies `--quiet`, which would hide the progress lines.
   '--progress',
   '--progress-template',
   'download:P %(info.format_id)s %(progress)j',
@@ -56,6 +57,7 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
   const { log } = options
 
   function baseArgs(cookieCopy: string | null): string[] {
+    // YouTube extraction needs a JS runtime; only deno is on by default, so use the image's Node.
     return [
       '--js-runtimes',
       'node',
