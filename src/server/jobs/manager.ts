@@ -29,6 +29,7 @@ import {
 } from '../naming.ts'
 import { playlistEntry } from '../preview.ts'
 import type { RunningProcess } from '../process.ts'
+import { Pump } from '../pump.ts'
 import type { Ytdlp } from '../ytdlp/client.ts'
 import { ProgressTracker, signInFailure } from '../ytdlp/output.ts'
 import { EmptyPlaylistError, ProbeError, type ProbeInfo, type VideoInfo } from '../ytdlp/probe.ts'
@@ -128,14 +129,19 @@ export class JobManager {
   readonly #jobs = new Map<string, Tracked>()
   readonly #checks = new Map<string, Promise<CheckFolderResponse>>()
   #nextSeq = 1
-  #accepting = false
   #stopping = false
 
   readonly #log: Logger
+  readonly #downloads: Pump<Tracked>
 
   constructor(options: JobManagerOptions) {
     this.#options = options
     this.#log = options.log
+    this.#downloads = new Pump({
+      limit: options.maxConcurrent,
+      next: (): Tracked | undefined => this.#oldestQueued(),
+      run: (tracked: Tracked): Promise<void> => this.#start(tracked),
+    })
   }
 
   /** Recovers persisted jobs, then opens the queue once `ready` settles (ADR 0005, 0008). */
@@ -176,15 +182,14 @@ export class JobManager {
     await mkdir(this.#options.incompleteDir, { recursive: true })
 
     void ready.finally(() => {
-      this.#accepting = true
-      this.#pump()
+      if (!this.#stopping) this.#downloads.resume()
     })
   }
 
   list(): { jobs: Job[]; slots: { used: number; max: number } } {
     return {
       jobs: [...this.#jobs.values()].map(({ job }) => structuredClone(job)),
-      slots: { used: this.#slotsUsed(), max: this.#options.maxConcurrent },
+      slots: { used: this.#downloads.active, max: this.#downloads.limit },
     }
   }
 
@@ -337,7 +342,7 @@ export class JobManager {
     for (const job of jobs) this.#jobs.set(job.id, this.#track(job))
     this.#logQueued(jobs, playlistTitle)
     const created = jobs.map((job) => structuredClone(job))
-    this.#pump()
+    this.#downloads.pump()
     return created
   }
 
@@ -405,7 +410,7 @@ export class JobManager {
     this.#setState(tracked, 'queued')
     this.#log.info({ job: id, url: job.url }, `Retrying job ${shortId(job)}`)
     const queued = structuredClone(job)
-    this.#pump()
+    this.#downloads.pump()
     return queued
   }
 
@@ -421,7 +426,7 @@ export class JobManager {
   /** Stops running downloads so they don't outlive the server; they come back as interrupted. */
   async shutdown(): Promise<void> {
     this.#stopping = true
-    this.#accepting = false
+    this.#downloads.pause()
     const running = [...this.#jobs.values()].filter((tracked) => tracked.running)
     if (running.length > 0) this.#log.info(`Stopping ${running.length} running jobs`)
     for (const tracked of running) {
@@ -460,34 +465,34 @@ export class JobManager {
     return tracked
   }
 
-  #slotsUsed(): number {
-    return [...this.#jobs.values()].filter(({ job }) => SLOT_STATES.includes(job.state)).length
+  /** Jobs start in creation order; a retried job keeps its place. */
+  #oldestQueued(): Tracked | undefined {
+    for (const tracked of this.#jobs.values()) {
+      if (tracked.job.state === 'queued') return tracked
+    }
+    return undefined
   }
 
-  #pump(): void {
-    if (!this.#accepting || this.#stopping) return
-    for (const tracked of this.#jobs.values()) {
-      if (this.#slotsUsed() >= this.#options.maxConcurrent) return
-      if (tracked.job.state !== 'queued') continue
-      this.#setState(tracked, 'probing')
-      this.#log.info(
-        { job: tracked.job.id, url: tracked.job.url },
-        `Started job ${shortId(tracked.job)} (${this.#slotsUsed()} of ${this.#options.maxConcurrent} slots in use)`,
+  #start(tracked: Tracked): Promise<void> {
+    // Leaving `queued` before any await keeps the pump from starting this job twice.
+    this.#setState(tracked, 'probing')
+    this.#log.info(
+      { job: tracked.job.id, url: tracked.job.url },
+      `Started job ${shortId(tracked.job)} (${this.#downloads.active} of ${this.#downloads.limit} slots in use)`,
+    )
+    const run: Promise<void> = this.#run(tracked)
+      .catch((error: unknown) =>
+        this.#fail(tracked, `Unexpected error: ${(error as Error).message}`, {
+          err: error,
+          internal: true,
+        }),
       )
-      const run: Promise<void> = this.#run(tracked)
-        .catch((error: unknown) =>
-          this.#fail(tracked, `Unexpected error: ${(error as Error).message}`, {
-            err: error,
-            internal: true,
-          }),
-        )
-        .finally(() => {
-          // A retry may already have started a newer run for this job.
-          if (tracked.running === run) tracked.running = null
-          this.#pump()
-        })
-      tracked.running = run
-    }
+      .finally(() => {
+        // A retry may already have started a newer run for this job.
+        if (tracked.running === run) tracked.running = null
+      })
+    tracked.running = run
+    return run
   }
 
   async #run(tracked: Tracked): Promise<void> {

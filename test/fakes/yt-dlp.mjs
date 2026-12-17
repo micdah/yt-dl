@@ -2,8 +2,9 @@
 // Stand-in for the yt-dlp CLI in tests. Behaviour is chosen by markers in the URL:
 //   list=… (no v=) → playlist   …/videos → channel tab   /@… → channel (lists of lists)
 //   live → live stream   probefail → probe error
-//   dlfail → download error      single → one format  slow → slow download (for cancel tests)
-//   slowprobe → slow probe       escape → reports a file outside the -P directory
+//   dlfail → download error      single → one format  escape → reports a file outside the -P directory
+//   hangprobe → the probe waits until killed
+//   hang → the download waits until killed, after its first progress line (for cancel tests)
 //   signin → a video's probe fails as age-restricted (its playlist still lists it)
 //   dlauth → download fails as age-restricted, on an error line without the video id
 // `-U` rewrites VERSION in this file to FAKE_YTDLP_UPDATE_TO, like the real binary replacing itself.
@@ -15,6 +16,8 @@ const VERSION = '2026.12.06'
 const url = args.at(-1) ?? ''
 const option = (name) => args[args.indexOf(name) + 1]
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// The timer keeps the process alive; only a signal ends it.
+const hangUntilKilled = () => new Promise(() => setInterval(() => {}, 60_000))
 
 if (process.env.FAKE_YTDLP_ARGS_LOG) {
   appendFileSync(process.env.FAKE_YTDLP_ARGS_LOG, `${JSON.stringify(args)}\n`)
@@ -89,7 +92,7 @@ if (args.includes('-U')) {
 }
 
 if (args.includes('-J')) {
-  if (url.includes('slowprobe')) await sleep(3_000)
+  if (url.includes('hangprobe')) await hangUntilKilled()
   if (url.includes('probefail')) {
     console.error('ERROR: [fake] probefail: Video unavailable')
     process.exit(1)
@@ -135,8 +138,8 @@ const dir = option('-P')
 const template = option('-o')
 const fileName = template.replace('.%(ext)s', '.mp4').replaceAll('%%', '%')
 const single = url.includes('single')
-const steps = url.includes('slow') ? 200 : 4
-const stepMs = url.includes('slow') ? 50 : Number(process.env.FAKE_YTDLP_STEP_MS ?? 2)
+const steps = 4
+const stepMs = Number(process.env.FAKE_YTDLP_STEP_MS ?? 2)
 const parts = single
   ? [{ id: '18', size: 1000 }]
   : [
@@ -154,6 +157,7 @@ for (const part of parts) {
     console.log(
       `P ${part.id} ${JSON.stringify({ status: 'downloading', downloaded_bytes: downloaded, total_bytes: part.size, speed: 1000, eta: 1 })}`,
     )
+    if (url.includes('hang')) await hangUntilKilled()
     await sleep(stepMs)
     if (url.includes('dlauth') && step === 2) {
       console.error(

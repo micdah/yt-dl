@@ -65,9 +65,9 @@ describe('runToCompletion', () => {
     const run = await runToCompletion(process.execPath, ['-e', 'console.log("hi")'])
     expect(run).toMatchObject({ code: 0, stdout: 'hi', timedOut: false })
 
-    const slow = await runToCompletion(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+    const endless = await runToCompletion(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
       timeoutMs: 100,
     })
-    expect(slow.timedOut).toBe(true)
+    expect(endless.timedOut).toBe(true)
   })
 })
