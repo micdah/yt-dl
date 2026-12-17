@@ -10,7 +10,11 @@ import type { AppDependencies } from '../app.ts'
 import { createRouter, errorResponses, json } from '../router.ts'
 
 // biome-ignore lint/nursery/useExplicitType: hc needs the inferred route type (ADR 0015)
-export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 'library'>) {
+export function probeRoutes({
+  ytdlp,
+  library,
+  signInFailures,
+}: Pick<AppDependencies, 'ytdlp' | 'library' | 'signInFailures'>) {
   return createRouter().openapi(
     createRoute({
       method: 'post',
@@ -48,6 +52,7 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
           )
         }
         c.set('logResult', `playlist "${info.title}" with ${info.entries.length} videos`)
+        const failures = signInFailures.current()
         return c.json(
           {
             kind: 'playlist' as const,
@@ -59,7 +64,7 @@ export function probeRoutes({ ytdlp, library }: Pick<AppDependencies, 'ytdlp' | 
               info,
               (await library.folders()).map((folder) => folder.name),
             ),
-            entries: info.entries.map((entry) => playlistEntry(entry, existing)),
+            entries: info.entries.map((entry) => playlistEntry(entry, existing, failures)),
           },
           200,
         )

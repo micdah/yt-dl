@@ -15,7 +15,7 @@ const entry: EntryInfo = {
 
 describe('playlistEntry', () => {
   it('names the video, falling back to the channel for its uploader', () => {
-    expect(playlistEntry(entry, new Map())).toEqual({
+    expect(playlistEntry(entry, new Map(), new Map())).toEqual({
       videoId: 'abc123',
       url: entry.url,
       title: 'Spring',
@@ -32,6 +32,16 @@ describe('playlistEntry', () => {
 
   it('points at the library file that already holds the video', () => {
     const file = { folder: 'Shorts', name: 'Spring [abc123].mp4' }
-    expect(playlistEntry(entry, new Map([['abc123', file]])).existingFile).toEqual(file)
+    expect(playlistEntry(entry, new Map([['abc123', file]]), new Map()).existingFile).toEqual(file)
+  })
+
+  it("marks a video that needed sign-in unavailable, keeping yt-dlp's own reason first", () => {
+    const failures = new Map([['abc123', 'Age-restricted']])
+    expect(playlistEntry(entry, new Map(), failures).unavailable).toBe('Age-restricted')
+    expect(
+      playlistEntry({ ...entry, unavailable: 'Members only' }, new Map(), failures).unavailable,
+    ).toBe('Members only')
+    const file = { folder: null, name: 'Spring [abc123].mp4' }
+    expect(playlistEntry(entry, new Map([['abc123', file]]), failures).unavailable).toBeNull()
   })
 })

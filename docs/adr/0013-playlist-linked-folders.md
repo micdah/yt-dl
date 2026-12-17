@@ -37,7 +37,7 @@ A playlist download is a one-off: its picked videos become independent jobs (ADR
 
 ## Consequences
 
-- No download history is kept. A video deleted from a linked folder comes back on the next check. One moved to another folder is skipped, since it is still in the library. To keep a video out for good, move it elsewhere instead of deleting it.
+- No download history is kept, apart from videos that failed for want of sign-in (ADR 0007). A video deleted from a linked folder comes back on the next check. One moved to another folder is skipped, since it is still in the library. To keep a video out for good, move it elsewhere instead of deleting it.
 - Videos removed from the playlist stay in the folder.
 - Jobs keep the folder name they were queued with (ADR 0009). Renaming, unlinking or linking a folder while its downloads are queued makes them recreate the old name, link included, when they finish.
 - Only the playlist id is stored, so the library can't show the playlist's title or when it was last checked. Checks return the title, and the queued jobs carry it.

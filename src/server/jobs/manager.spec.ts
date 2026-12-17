@@ -16,6 +16,7 @@ import { silentLogger } from '../logging/logger.ts'
 import { createYtdlp } from '../ytdlp/client.ts'
 import type { EntryInfo } from '../ytdlp/probe.ts'
 import { JobManager, type JobManagerOptions } from './manager.ts'
+import { SignInFailures } from './signInFailures.ts'
 
 let dirs: TempDirs
 let db: DatabaseSync
@@ -53,11 +54,15 @@ function createManager(maxConcurrent = 3) {
     ytdlp,
     library,
     incompleteDir: dirs.incomplete,
+    signInFailures: signInFailures(),
     maxConcurrent,
     doneVisibleMs: DONE_VISIBLE_MS,
     shutdownGraceMs: GRACE_MS,
   })
 }
+
+const signInFailures = () =>
+  new SignInFailures({ db, cookiesFile: join(dirs.config, 'cookies.txt') })
 
 /**
  * Makes `manager` one whose yt-dlp calls the test settles, for tests of the order of events.
@@ -73,6 +78,7 @@ function useControlledManager(
     ytdlp,
     library: options.library ?? createLibrary(),
     incompleteDir: dirs.incomplete,
+    signInFailures: signInFailures(),
     maxConcurrent: options.maxConcurrent ?? 3,
     doneVisibleMs: DONE_VISIBLE_MS,
     shutdownGraceMs: GRACE_MS,
@@ -428,6 +434,26 @@ describe('JobManager downloads', () => {
     await expect(manager.create({ url: VIDEO, customName: ' .. ' })).rejects.toThrow(
       expect.objectContaining({ code: 'invalid_name' }),
     )
+  })
+
+  it('remembers only sign-in failures, and forgets one once the video downloads', async () => {
+    const failures = signInFailures()
+    await manager.start(Promise.resolve())
+    const plain = await manager.create({ url: 'https://www.youtube.com/watch?v=probefail' })
+    await waitForState(plain.id, 'failed')
+    expect(failures.current()).toEqual(new Map())
+
+    failures.record('abc123', 'Age-restricted', failures.fingerprint())
+    const { id } = await manager.create({ url: VIDEO })
+    await waitForState(id, 'done')
+    expect(failures.current()).toEqual(new Map())
+  })
+
+  it('remembers a sign-in failure during the download under the probed video id', async () => {
+    await manager.start(Promise.resolve())
+    const { id } = await manager.create({ url: 'https://www.youtube.com/watch?v=dlauth1' })
+    await waitForState(id, 'failed')
+    expect(signInFailures().current()).toEqual(new Map([['dlauth1', 'Age-restricted']]))
   })
 
   it('passes each process its own copy of the cookie jar', async () => {
@@ -857,6 +883,27 @@ describe('JobManager playlist-linked folders', () => {
     })
   })
 
+  it('leaves out a video that needed sign-in until the cookie jar changes', async () => {
+    const restricted = 'Restricted [PLsigninList01]'
+    const ids = async () =>
+      (await manager.checkPlaylistFolder(restricted)).entries.map((entry) => entry.videoId)
+    await mkdir(join(dirs.downloads, restricted))
+    await manager.start(Promise.resolve())
+    expect(await ids()).toEqual(['PLsigninList01a', 'PLsigninList01b'])
+
+    const [failed] = await manager.createMany({
+      jobs: [{ url: 'https://www.youtube.com/watch?v=PLsigninList01a', folder: restricted }],
+    })
+    await waitForState(failed?.id ?? '', 'failed')
+    manager.dismiss(failed?.id ?? '')
+    const after = await manager.checkPlaylistFolder(restricted)
+    expect(after).toMatchObject({ unavailable: 2, pending: 0 })
+    expect(after.entries.map((entry) => entry.videoId)).toEqual(['PLsigninList01b'])
+
+    await writeFile(join(dirs.config, 'cookies.txt'), 'cookies')
+    expect(await ids()).toEqual(['PLsigninList01a', 'PLsigninList01b'])
+  })
+
   it('lists every new video, beyond one batch', async () => {
     await mkdir(join(dirs.downloads, LINKED))
     const entries = Array.from(
@@ -898,6 +945,7 @@ describe('JobManager playlist-linked folders', () => {
         media: createFakeMedia(),
       }),
       incompleteDir: dirs.incomplete,
+      signInFailures: signInFailures(),
       maxConcurrent: 1,
     })
     const result = await manager.checkPlaylistFolder(LINKED)
@@ -938,6 +986,7 @@ describe('JobManager logging', () => {
           media: createFakeMedia(),
         }),
       incompleteDir: dirs.incomplete,
+      signInFailures: signInFailures(),
       maxConcurrent: 1,
       log,
     })

@@ -31,8 +31,9 @@ import { playlistEntry } from '../preview.ts'
 import type { RunningProcess } from '../process.ts'
 import { Pump } from '../pump.ts'
 import type { Ytdlp } from '../ytdlp/client.ts'
-import { ProgressTracker } from '../ytdlp/output.ts'
+import { ProgressTracker, signInFailure } from '../ytdlp/output.ts'
 import { EmptyPlaylistError, ProbeError, type ProbeInfo, type VideoInfo } from '../ytdlp/probe.ts'
+import type { SignInFailures } from './signInFailures.ts'
 
 const SLOT_STATES: readonly JobState[] = ['probing', 'downloading', 'processing', 'cancelling']
 const UNFINISHED_STATES: readonly JobState[] = ['queued', ...SLOT_STATES]
@@ -48,6 +49,7 @@ export interface JobManagerOptions {
     existingByVideoId(): Promise<Map<string, FileRef>>
     folders(): Promise<LibraryFolder[]>
   }
+  signInFailures: Pick<SignInFailures, 'fingerprint' | 'record' | 'forget' | 'current'>
   incompleteDir: string
   maxConcurrent: number
   doneVisibleMs?: number
@@ -118,6 +120,8 @@ interface Tracked {
   running: Promise<void> | null
   removal?: NodeJS.Timeout
   progressLoggedAt?: number
+  /** The cookie jar's fingerprint when the job's latest yt-dlp process started. */
+  cookies?: string
 }
 
 export class JobManager {
@@ -221,8 +225,8 @@ export class JobManager {
   }
 
   /**
-   * The videos of a playlist-linked folder's playlist that are available, aren't in the library
-   * and have no unfinished job (ADR 0013). Queues nothing. A check already running is joined.
+   * The videos of a playlist-linked folder's playlist that are available (ADR 0007), aren't in the
+   * library and have no unfinished job (ADR 0013). Queues nothing. A check already running is joined.
    */
   checkPlaylistFolder(folder: string): Promise<CheckFolderResponse> {
     const running = this.#checks.get(folder)
@@ -253,6 +257,7 @@ export class JobManager {
       throw new AppError('probe_failed', "The linked playlist doesn't list videos anymore.")
     }
     const existing = await library.existingByVideoId()
+    const signInFailures = this.#options.signInFailures.current()
     const unfinished = [...this.#jobs.values()]
       .map(({ job }) => job)
       .filter((job) => UNFINISHED_STATES.includes(job.state))
@@ -262,7 +267,7 @@ export class JobManager {
     let inLibrary = 0
     let unavailable = 0
     let pending = 0
-    for (const entry of info.entries.map((item) => playlistEntry(item, existing))) {
+    for (const entry of info.entries.map((item) => playlistEntry(item, existing, signInFailures))) {
       if (entry.existingFile) inLibrary += 1
       else if (entry.unavailable) unavailable += 1
       else if (pendingUrls.has(entry.url) || pendingIds.has(sanitiseId(entry.videoId))) pending += 1
@@ -493,6 +498,7 @@ export class JobManager {
   async #run(tracked: Tracked): Promise<void> {
     const { job } = tracked
     tracked.probeAbort = new AbortController()
+    tracked.cookies = this.#options.signInFailures.fingerprint()
     let info: ProbeInfo
     try {
       info = await this.#options.ytdlp.probe(job.url, tracked.probeAbort.signal)
@@ -567,6 +573,7 @@ export class JobManager {
     job.progress = null
     job.finishedAt = new Date().toISOString()
     this.#setState(tracked, skipped ? 'skipped' : 'done')
+    if (job.videoId) this.#options.signInFailures.forget(job.videoId)
     const saved = file.folder === null ? file.name : `${file.folder}/${file.name}`
     this.#log.info(
       { job: job.id, folder: file.folder, file: file.name },
@@ -591,6 +598,7 @@ export class JobManager {
     const tracker = new ProgressTracker()
     let finalPath: string | null = null
     let lastError: string | null = null
+    tracked.cookies = this.#options.signInFailures.fingerprint()
     tracked.process = this.#options.ytdlp.download(
       { url: job.url, jobDir: target.jobDir },
       (event) => {
@@ -674,6 +682,20 @@ export class JobManager {
     this.#log[failure.internal ? 'error' : 'warn'](
       { job: job.id, url: job.url, err: failure.err },
       `Job ${shortId(job)} failed: ${message}`,
+    )
+    if (!failure.internal) this.#rememberSignIn(tracked, message)
+  }
+
+  /** Leaves a video that needs sign-in out of later listings, until the cookie jar changes (ADR 0007). */
+  #rememberSignIn({ job, cookies }: Tracked, message: string): void {
+    const failure = signInFailure(message)
+    // A failed probe leaves videoId unset, so yt-dlp's error line is what names the video.
+    const videoId = failure?.videoId ?? job.videoId
+    if (!failure || !videoId || !cookies) return
+    if (!this.#options.signInFailures.record(videoId, failure.reason, cookies)) return
+    this.#log.info(
+      { job: job.id, videoId, reason: failure.reason },
+      `Remembered ${videoId} as needing sign-in (${failure.reason})`,
     )
   }
 

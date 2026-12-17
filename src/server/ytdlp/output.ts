@@ -67,6 +67,32 @@ export function lastErrorLine(stderr: string): string | null {
   )
 }
 
+export interface SignInFailure {
+  /** The id from yt-dlp's `[extractor] <id>:` prefix, if the line has one. */
+  videoId: string | null
+  reason: string
+}
+
+// Messages that mean this one video needs an account; reasons read like the playlist badges.
+const SIGN_IN_REASONS: readonly [RegExp, string][] = [
+  [/confirm your age|inappropriate for some users|age[- ]restricted/i, 'Age-restricted'],
+  [/members-only|channel['’]s members|join this channel/i, 'Members only'],
+  [/requires payment|premium members/i, 'Premium only'],
+  [/only available for registered users|private video\. sign in/i, 'Sign-in required'],
+]
+
+/**
+ * A yt-dlp error saying the video needs sign-in (ADR 0007). The bot check is YouTube refusing the
+ * server, not the video, so it never counts, though it also suggests cookies.
+ */
+export function signInFailure(message: string): SignInFailure | null {
+  if (/not a bot/i.test(message)) return null
+  const reason = SIGN_IN_REASONS.find(([pattern]) => pattern.test(message))?.[1]
+  if (!reason) return null
+  const videoId = /^ERROR: \[[^\]]+\] ([^:\s]+):/.exec(message)?.[1] ?? null
+  return { videoId, reason }
+}
+
 export function parseStderrLine(line: string): YtdlpEvent | null {
   const postprocess = /^PP (\S+) (\S+)$/.exec(line)
   if (postprocess) {

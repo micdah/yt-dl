@@ -18,7 +18,7 @@ The HTTP API contract is generated from its schemas into [`openapi.json`](openap
 - **Playlist picker:** its rows are shared with the check dialog of linked folders. A playlist URL shows a summary (uploader, video count, how many are new, already in the library or unavailable) and, in place of the name field, its videos inline in the form.
   - The list scrolls on its own in a box a few rows tall, so the Downloads list stays in place. Rows keep playlist order.
   - Each row shows a checkbox, a small thumbnail, title and duration, then the resulting file name with an edit button. Editing opens a folder field and the usual name field, each with a reset; edited rows are marked. A row whose folder differs from the batch shows its folder before the file name. A name of only dots is flagged on its row and blocks the download.
-  - Videos already in the library and unavailable ones (members-only, Premium) stay in place, greyed out and not pickable, with where they are or why. Private, deleted, live and upcoming videos are left out, here and in checks.
+  - Videos already in the library and unavailable ones (members-only, Premium, or needing sign-in after an earlier failed download) stay in place, greyed out and not pickable, with where they are or why. Private, deleted, live and upcoming videos are left out, here and in checks.
   - New videos start ticked, up to one batch; a longer list starts with the first batch ticked and says so. A select-all toggle covers every pickable video, and the download button counts the picks.
   - There is no filtering, range selection, numbering or bulk renaming.
 - **Video from a playlist:** a `watch?v=…&list=…` URL previews the video and offers to load the whole playlist instead, except for YouTube mixes.

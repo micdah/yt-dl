@@ -5,6 +5,8 @@
 //   dlfail → download error      single → one format  escape → reports a file outside the -P directory
 //   hangprobe → the probe waits until killed
 //   hang → the download waits until killed, after its first progress line (for cancel tests)
+//   signin → a video's probe fails as age-restricted (its playlist still lists it)
+//   dlauth → download fails as age-restricted, on an error line without the video id
 // `-U` rewrites VERSION in this file to FAKE_YTDLP_UPDATE_TO, like the real binary replacing itself.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -110,6 +112,12 @@ if (args.includes('-J')) {
     process.exit(0)
   }
   const id = videoId()
+  if (url.includes('signin')) {
+    console.error(
+      `ERROR: [youtube] ${id}: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.`,
+    )
+    process.exit(1)
+  }
   console.log(
     JSON.stringify({
       id,
@@ -151,6 +159,12 @@ for (const part of parts) {
     )
     if (url.includes('hang')) await hangUntilKilled()
     await sleep(stepMs)
+    if (url.includes('dlauth') && step === 2) {
+      console.error(
+        'ERROR: Sign in to confirm your age. This video may be inappropriate for some users.',
+      )
+      process.exit(1)
+    }
     if (url.includes('dlfail') && step === 2) {
       console.error('ERROR: [fake] dlfail: HTTP Error 403: Forbidden')
       process.exit(1)

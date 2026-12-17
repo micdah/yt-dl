@@ -7,6 +7,7 @@ import { compress } from 'hono/compress'
 import { HTTPException } from 'hono/http-exception'
 import { AppError } from '../errors.ts'
 import type { JobManager } from '../jobs/manager.ts'
+import type { SignInFailures } from '../jobs/signInFailures.ts'
 import type { Library } from '../library/library.ts'
 import type { Logger } from '../logging/logger.ts'
 import type { LogSource } from '../logging/reader.ts'
@@ -26,6 +27,7 @@ export interface AppDependencies {
   jobs: JobManager
   library: Library
   ytdlp: Pick<Ytdlp, 'probe'>
+  signInFailures: Pick<SignInFailures, 'current'>
   ytdlpBinary: YtdlpBinary
   /** Built SPA; omitted in tests. */
   webDir?: string

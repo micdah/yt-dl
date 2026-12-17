@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../../src/server/db.ts'
 import { createApp } from '../../src/server/http/app.ts'
 import { JobManager } from '../../src/server/jobs/manager.ts'
+import { SignInFailures } from '../../src/server/jobs/signInFailures.ts'
 import { Library } from '../../src/server/library/library.ts'
 import { type LogLine, parseLine } from '../../src/server/logging/files.ts'
 import { createLogger, type ServerLogger, silentLogger } from '../../src/server/logging/logger.ts'
@@ -42,11 +43,13 @@ beforeEach(async () => {
     db,
     media: createFakeMedia(),
   })
+  const signInFailures = new SignInFailures({ db, cookiesFile: join(dirs.config, 'cookies.txt') })
   jobs = new JobManager({
     log: silentLogger,
     db,
     ytdlp,
     library,
+    signInFailures,
     incompleteDir: dirs.incomplete,
     maxConcurrent: 2,
     doneVisibleMs: 60_000,
@@ -60,7 +63,7 @@ beforeEach(async () => {
     fetchLatestVersion: async () => '2027.01.15',
   })
   await ytdlpBinary.install()
-  dependencies = () => ({ jobs, library, ytdlp, ytdlpBinary, log: silentLogger })
+  dependencies = () => ({ jobs, library, ytdlp, signInFailures, ytdlpBinary, log: silentLogger })
   app = withResponseChecks(createApp(dependencies()))
 })
 afterEach(async () => {
@@ -230,6 +233,34 @@ describe('probe over HTTP', () => {
         existingFile: { folder: null, name: 'Have it [PL1b].mp4' },
       }),
       expect.objectContaining({ videoId: 'PL1m', unavailable: 'Members only' }),
+    ])
+  })
+
+  it('marks a video whose download needed sign-in as unavailable', async () => {
+    const created = await app.request(
+      '/api/jobs',
+      json({ url: 'https://www.youtube.com/watch?v=PLsignin1a' }),
+    )
+    const job = (await created.json()) as Job
+    await vi.waitFor(
+      async () =>
+        expect((await listJobs()).jobs.find((j) => j.id === job.id)?.state).toBe('failed'),
+      { timeout: 5_000 },
+    )
+    const response = await app.request(
+      '/api/probe',
+      json({ url: 'https://www.youtube.com/playlist?list=PLsignin1' }),
+    )
+    const body = await response.json()
+    expect(
+      body.entries.map(({ videoId, unavailable }: Record<string, unknown>) => [
+        videoId,
+        unavailable,
+      ]),
+    ).toEqual([
+      ['PLsignin1a', 'Age-restricted'],
+      ['PLsignin1b', null],
+      ['PLsignin1m', 'Members only'],
     ])
   })
 
