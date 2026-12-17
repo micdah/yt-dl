@@ -21,5 +21,5 @@ A `watch?v=X&list=Y` URL downloads the whole playlist by default, and a pure pla
 - Invalid or unsupported URLs fail fast in the probe, showing yt-dlp's error.
 - The job probe takes a concurrency slot (ADR 0008). Preview probes don't, and neither do checks of playlist-linked folders (ADR 0013), so typing URLs or checking playlists while downloads run can briefly spawn extra yt-dlp processes. That is acceptable for a single user.
 - A playlist of N picked videos runs N probes and N downloads through the normal queue. Each one can be cancelled, retried and dismissed on its own.
-- A large playlist's probe is one yt-dlp run of about a second (`docs/research/yt-dlp.md`).
-- Which entries count as unavailable depends on what yt-dlp reports for them (`docs/research/yt-dlp.md`), so an entry it doesn't flag can still fail as a job.
+- A large playlist's probe is one yt-dlp run of about a second.
+- Which entries count as unavailable depends on what yt-dlp reports for them, so an entry it doesn't flag can still fail as a job.

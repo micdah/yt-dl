@@ -2,7 +2,7 @@
 
 ## Context
 
-The app is deployed in a LAN compose setup. Files must be written as a user and group other services can use, which is usually whoever owns the media folder; setup should need no configuration in that case. The real target is a CIFS share mounted with forced uid/gid and mode (`docs/research/library.md`), where writing requires running as the mount's uid. Users may also put the app behind a reverse proxy under a path prefix.
+The app is deployed in a LAN compose setup. Files must be written as a user and group other services can use, which is usually whoever owns the media folder; setup should need no configuration in that case. The real target is a CIFS share mounted with forced uid/gid and mode, where writing requires running as the mount's uid. SQLite databases on an SMB share risk locking problems. Users may also put the app behind a reverse proxy under a path prefix.
 
 ## Decision
 

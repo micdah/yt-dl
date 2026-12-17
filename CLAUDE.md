@@ -4,7 +4,7 @@
 
 - `docs/adr/` records what was decided and why, and the rules changes must follow. Read the relevant ADR before changing behaviour. Edit an ADR only when a decision changes, following the authoring rules and coherence rule in `docs/adr/README.md`.
 - HTTP API contract (ADR 0015): the zod schemas in `src/shared/schemas/` and the domain routes in `src/server/http/routes/`; each schema's type is declared beside it and imported from `src/shared/schemas/index.ts` (web code: `import type` only). After changing either, run `npm run openapi` and keep `src/web/data/client.ts`, its in-memory mock `test/support/mockClient.ts` and the conventions in `docs/design/api.md` in step.
-- UI decisions: `docs/design/README.md`. yt-dlp findings behind the ADRs: `docs/research/`.
+- UI decisions: `docs/design/README.md`.
 
 ## Code
 

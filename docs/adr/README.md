@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Each ADR records a decision: what was decided, why, and the rules that changes in its area must keep. Research backing them is in `docs/research/`.
+Each ADR records a decision: what was decided, why, and the rules that changes in its area must keep.
 
 ## What an ADR holds
 
@@ -8,7 +8,7 @@ Each ADR records a decision: what was decided, why, and the rules that changes i
 - **Decision:** the concept and its rules, stated as current fact. A rule is an invariant a future change must keep, such as "yt-dlp never sees user text except the URL after `--`".
 - **Consequences:** the trade-offs accepted.
 
-An ADR leaves out what the code, the schemas or another doc already say: field, type and response shapes, endpoint paths, CLI flags, source paths, configuration keys and defaults, package versions, tuning values, UI wording, lists of tests and npm scripts. An order of magnitude is fine where the magnitude is the decision ("about a second while jobs run"). These details live in the code, the zod schemas and OpenAPI document, the README (operator configuration), `docs/design/` (UI and API conventions) and `docs/research/` (findings).
+An ADR leaves out what the code, the schemas or another doc already say: field, type and response shapes, endpoint paths, CLI flags, source paths, configuration keys and defaults, package versions, tuning values, UI wording, lists of tests and npm scripts. An order of magnitude is fine where the magnitude is the decision ("about a second while jobs run"). These details live in the code, the zod schemas and OpenAPI document, the README (operator configuration) and `docs/design/` (UI and API conventions).
 
 Test for each sentence: if it changed, would that be a new decision? If not, it doesn't belong in an ADR.
 
@@ -22,8 +22,6 @@ Test for each sentence: if it changed, would that be a new decision? If not, it 
 
 1. Re-read all ADRs and fix any that contradict each other.
 2. Check the governing docs (`docs/design/`, CLAUDE.md, the README's instructions) and the code against the change. Raise any discrepancy and decide how to resolve it (update the work, amend the ADR, or accept and note it). Never fix it silently.
-
-Research notes are dated records of what was found. They don't change to follow the code.
 
 ## Index
 

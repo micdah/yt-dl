@@ -30,5 +30,5 @@ Tests should be fast, just enough to validate the important parts, and need no n
 
 ## Consequences
 
-- The suite runs in seconds with no network. Real yt-dlp behaviour is covered by the research notes, the fake yt-dlp (which mirrors the output the research recorded) and the smoke script's download, which CI runs but can't require.
+- The suite runs in seconds with no network. Real yt-dlp behaviour is covered by the fake yt-dlp, which replays output recorded from the real binary, and by the smoke script's download, which CI runs but can't require.
 - The mock API must keep up with the real client: its schema check fails when it drifts.

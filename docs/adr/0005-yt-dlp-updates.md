@@ -2,7 +2,7 @@
 
 ## Context
 
-YouTube changes break older yt-dlp versions, and releases ship every few weeks. `yt-dlp -U` works for the one-file binary if its path is writable, and is refused for the one-dir build (`docs/research/yt-dlp.md`). A binary inside the image loses its updates whenever the container is recreated.
+YouTube changes break older yt-dlp versions, and releases ship every few weeks. `yt-dlp -U` works for the one-file binary if its path is writable, and is refused for the one-dir build. A binary inside the image loses its updates whenever the container is recreated.
 
 ## Decision
 
