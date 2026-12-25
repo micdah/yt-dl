@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { isLinkablePlaylistId } from '../../shared/names.ts'
 import { isHttpUrl, isYoutubeUrl } from '../../shared/url.ts'
+import { directPlayAlternative, type VideoFormat } from '../playback.ts'
 
 export interface VideoInfo {
   kind: 'video'
@@ -12,6 +13,8 @@ export interface VideoInfo {
   durationSec: number | null
   thumbnailUrl: string | null
   webpageUrl: string
+  /** The video format to download instead of yt-dlp's own choice (ADR 0017); null to keep that. */
+  videoFormat: string | null
 }
 
 export interface EntryInfo {
@@ -83,10 +86,22 @@ const Entry = z.object({
 })
 type Entry = z.infer<typeof Entry>
 
+const Format = z.object({
+  format_id: text,
+  vcodec: text,
+  width: number,
+  height: number,
+  fps: number,
+  vbr: number,
+  dynamic_range: text,
+})
+type Format = z.infer<typeof Format>
+
 const Info = z.object({
   ...Entry.shape,
   webpage_url: text,
   entries: z.array(z.unknown()).nullable().catch(null),
+  formats: z.array(Format.nullable().catch(null)).catch([]),
 })
 type Info = z.infer<typeof Info>
 
@@ -120,6 +135,31 @@ function isVideoEntry(entry: Entry): entry is Entry & { id: string; url: string 
   if (entry._type === 'playlist') return false
   if (entry.ie_key && /Tab$|Playlist$/.test(entry.ie_key)) return false
   return entry.id !== null && entry.url !== null && isHttpUrl(entry.url)
+}
+
+// The id goes into a yt-dlp format expression, so anything that could be syntax there is refused.
+const PLAIN_FORMAT_ID = /^[\w.-]+$/
+
+function videoFormatOf(format: Format | null): VideoFormat | null {
+  if (!format?.format_id || !format.vcodec || !format.width || !format.height) return null
+  return {
+    id: format.format_id,
+    codec: format.vcodec,
+    width: format.width,
+    height: format.height,
+    frameRate: format.fps,
+    bitRate: format.vbr === null ? null : format.vbr * 1000,
+    bitDepth: null,
+    dynamicRange: format.dynamic_range ?? 'SDR',
+  }
+}
+
+function chosenVideoFormat(formats: readonly (Format | null)[]): string | null {
+  const videos = formats.filter((format) => format?.vcodec !== 'none').map(videoFormatOf)
+  // With an unknown best format, nothing can be said to equal it.
+  if (!videos.at(-1)) return null
+  const id = directPlayAlternative(videos.filter((format) => format !== null))
+  return id !== null && PLAIN_FORMAT_ID.test(id) ? id : null
 }
 
 function parsePlaylist(info: Info, url: string): PlaylistInfo {
@@ -196,5 +236,6 @@ export function parseProbe(stdout: string, url: string): ProbeInfo {
     durationSec: info.duration,
     thumbnailUrl: info.thumbnail,
     webpageUrl: info.webpage_url ?? url,
+    videoFormat: chosenVideoFormat(info.formats),
   }
 }

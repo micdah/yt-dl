@@ -22,6 +22,7 @@ export function fakeVideoInfo(url: string): VideoInfo {
     durationSec: 123,
     thumbnailUrl: `https://img.example/${id}.jpg`,
     webpageUrl: `https://www.youtube.com/watch?v=${id}`,
+    videoFormat: null,
   }
 }
 

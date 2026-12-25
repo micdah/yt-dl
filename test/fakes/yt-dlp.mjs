@@ -5,6 +5,7 @@
 //   dlfail → download error      single → one format  escape → reports a file outside the -P directory
 //   hangprobe → the probe waits until killed
 //   hang → the download waits until killed, after its first progress line (for cancel tests)
+//   hfr → a video whose best format is AV1 at 60 fps, with VP9 beside it
 //   signin → a video's probe fails as age-restricted (its playlist still lists it)
 //   dlauth → download fails as age-restricted, on an error line without the video id
 // `-U` rewrites VERSION in this file to FAKE_YTDLP_UPDATE_TO, like the real binary replacing itself.
@@ -60,6 +61,8 @@ function printPlaylist(id, withUploaders) {
     }),
   )
 }
+
+const format = (id, vcodec, fps) => ({ format_id: id, vcodec, width: 1920, height: 1080, fps })
 
 function videoId() {
   const parsed = new URL(url)
@@ -128,6 +131,9 @@ if (args.includes('-J')) {
       thumbnail: `https://img.example/${id}.jpg`,
       webpage_url: `https://www.youtube.com/watch?v=${id}`,
       live_status: url.includes('live') ? 'is_live' : 'not_live',
+      formats: url.includes('hfr')
+        ? [format('303', 'vp9', 60), format('399', 'av01.0.09M.08', 60)]
+        : [],
     }),
   )
   process.exit(0)

@@ -6,7 +6,7 @@ The app needs a tool that downloads a YouTube video with machine-readable progre
 
 Two yt-dlp behaviours shape the design. Its own final move into the output directory is unsafe on a shared library: it silently skips when the target exists and replaces a file that appeared mid-download. And it expands `%(field)s` and `$VAR` in literal output-template text and doesn't sanitise it.
 
-The form should stay simple while serving the common case. The playback targets are Plex on Apple TV and the browser. On Apple TV with Plex, AV1 and VP9 at 4K60 with Opus audio Direct Play in mp4, mkv and webm. AV1 is about half the size of VP9 at comparable quality.
+The form should stay simple while serving the common case. The playback targets are Plex on Apple TV and the browser. AV1 is about half the size of VP9 at comparable quality, but Apple TV plays neither above 1080p (ADR 0017).
 
 ## Decision
 
@@ -22,8 +22,8 @@ The form should stay simple while serving the common case. The playback targets 
 
 **Format:**
 
-- No format options in the form. Every download is the best available video plus audio, chosen by yt-dlp's default format sort (AV1 over VP9 over H.264, Opus audio), with no sort override. There is no audio-only mode.
-- Separate streams are merged into mp4 by remuxing, never re-encoding.
+- No format options in the form. Every download is the best available video plus audio, chosen by yt-dlp's default format sort (AV1 over VP9 over H.264, Opus audio), with no sort override. The one exception is an equally large and smooth video format that plays on Apple TV when the best one doesn't (ADR 0017). There is no audio-only mode.
+- A download never re-encodes: separate streams are merged into mp4 by remuxing. Converting a finished file is a separate, optional step (ADR 0017).
 - Metadata (including the source URL) and the cover are always embedded.
 - No subtitles, no SponsorBlock.
 

@@ -10,6 +10,8 @@ export interface Config {
   logsDir: string
   /** Debug logging is on (ADR 0016). */
   development: boolean
+  /** Library videos that Apple TV can't direct play are converted (ADR 0017). */
+  convertToHevc: boolean
   thumbsDir: string
   tmpDir: string
   databaseFile: string
@@ -36,6 +38,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     configDir,
     logsDir: join(configDir, 'logs'),
     development: env.NODE_ENV !== 'production',
+    convertToHevc: env.CONVERT_TO_HEVC?.trim().toLowerCase() === 'true',
     thumbsDir: join(configDir, 'thumbs'),
     tmpDir: join(configDir, 'tmp'),
     databaseFile: join(configDir, 'yt-dl.db'),

@@ -1128,7 +1128,7 @@
           },
           "area": {
             "type": "string",
-            "description": "The part of the server: server, http, jobs, ytdlp, library or db."
+            "description": "The part of the server: server, http, jobs, ytdlp, library, convert or db."
           },
           "req": {
             "type": "number",

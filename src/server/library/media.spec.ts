@@ -18,6 +18,7 @@ const YOUTUBE_AV1: FfprobeOutput = {
     {
       index: 0,
       codec_name: 'av1',
+      duration: '634.500000',
       codec_type: 'video',
       profile: 'Main',
       width: 3840,
@@ -57,6 +58,7 @@ describe('parseFfprobe', () => {
   it('reads a YouTube AV1 + Opus download with an embedded cover', () => {
     expect(parseFfprobe(YOUTUBE_AV1)).toEqual({
       durationSec: 634.567,
+      videoDurationSec: 634.5,
       sourceUrl: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
       coverStream: 2,
       hasVideo: true,
@@ -162,6 +164,7 @@ describe('parseFfprobe', () => {
   it('copes with empty output', () => {
     expect(parseFfprobe({})).toEqual({
       durationSec: null,
+      videoDurationSec: null,
       sourceUrl: null,
       coverStream: null,
       hasVideo: false,

@@ -6,7 +6,7 @@ The HTTP API contract is generated from its schemas into [`openapi.json`](openap
 
 ## Downloads
 
-- **No format choice:** every download is the best video and audio (ADR 0001).
+- **No format choice:** every download is the best video and audio (ADR 0001, 0017).
 - **Name preview:** a pasted URL is previewed with its title, uploader and duration, and the file name it will get, with the fixed ` [<id>].<ext>` suffix shown beside the editable part (ADR 0007). A video already in the library says where it is, folder included, and can't be downloaded (ADR 0009).
 - **File name:** prefilled with the suggestion, so it can be tweaked. Once edited it is marked as edited and offers a reset. A custom name is sent only when it differs from the suggestion; an untouched or empty field means "infer" (ADR 0006). Changing the URL always replaces the name with the new video's suggestion, and an arriving preview replaces whatever was typed before it.
 - **Folder field** (ADR 0009): above the file name for a single video, above the video list for a playlist. It autocompletes over the existing folders, sorted by name and shown by their labels.

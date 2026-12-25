@@ -11,13 +11,13 @@ A flat directory gets hard to browse once it holds many files, so media is sorte
 **Source of truth**
 
 - The filesystem is the source of truth. The SQLite index in `/config` is a cache of it and of what is derived from the files.
-- There is no file watcher and no periodic rescan. The library rescans on start and whenever it is listed, reconciling the index with the disk: new files are added, changed files lose their derived data, and missing files are pruned with their thumbnails.
+- There is no file watcher and no periodic rescan. The library rescans on start and whenever it is listed, reconciling the index with the disk: new files are added, changed files lose their derived data, and missing files are pruned with their thumbnails. The one thing it changes on disk is settling an interrupted replacement (ADR 0017).
 
 **Layout**
 
 - A file is either directly in `/downloads` (the root) or directly in a folder there. There is exactly one level.
 - A folder is a visible, non-symlink directory directly in `/downloads`. Folders made outside the app count like any other.
-- The library holds regular files with a media extension, including whatever yt-dlp can produce on other sites (ADR 0001). Hidden entries, which include the work-in-progress directory, and symlinks are ignored. Anything deeper than one level isn't listed or acted on by itself; it moves with its folder on a rename and keeps the folder from being deleted.
+- The library holds regular files with a media extension, including whatever yt-dlp can produce on other sites (ADR 0001). Hidden entries, which include the work-in-progress directory and originals being replaced (ADR 0017), and symlinks are ignored. Anything deeper than one level isn't listed or acted on by itself; it moves with its folder on a rename and keeps the folder from being deleted.
 - A file is identified by its folder and its name.
 
 **Invariants**
@@ -30,7 +30,7 @@ A flat directory gets hard to browse once it holds many files, so media is sorte
 
 **Serial mutation queue**
 
-- Every operation that changes the library's files, folders or index runs through one in-process queue, one at a time, so none works from stale state: rescans, file renames, moves and deletes, folder create, rename and delete, and job finalise (ADR 0001).
+- Every operation that changes the library's files, folders or index runs through one in-process queue, one at a time, so none works from stale state: rescans, file renames, moves and deletes, folder create, rename and delete, job finalise (ADR 0001), and putting a converted file in its original's place (ADR 0017).
 - Every mutation that changes something bumps the library revision (ADR 0003). A rescan that finds nothing new leaves it alone, so polling clients don't refetch in a loop. Listing the library joins a pending rescan only if it started after the latest mutation.
 
 **Derived data**

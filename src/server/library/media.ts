@@ -1,13 +1,17 @@
 // Media metadata and thumbnails via ffprobe/ffmpeg (ADR 0009).
 import { stat } from 'node:fs/promises'
+import { availableParallelism } from 'node:os'
 import { z } from 'zod'
 import type { AudioDetails, MediaDetails, VideoDetails } from '../../shared/schemas/index.ts'
 import { isHttpUrl } from '../../shared/url.ts'
 import type { Logger } from '../logging/logger.ts'
-import { runToCompletion } from '../process.ts'
+import { MAX_FRAME } from '../playback.ts'
+import { runToCompletion, startProcess } from '../process.ts'
 
 export interface MediaInfo {
   durationSec: number | null
+  /** The video stream's own length; the file's is that of its longest stream. */
+  videoDurationSec: number | null
   /** From the `purl`/`comment` tag that `--embed-metadata` writes. */
   sourceUrl: string | null
   /** Stream index of an embedded cover image. */
@@ -16,13 +20,25 @@ export interface MediaInfo {
   details: MediaDetails
 }
 
+/** A running conversion. */
+export interface Conversion {
+  kill(): void
+  /** Resolves once the output is complete; rejects with ffmpeg's error, or when killed. */
+  readonly done: Promise<void>
+}
+
 export interface MediaTool {
   probe(file: string): Promise<MediaInfo>
   /** Writes a JPEG to `out`; false when the file has no picture to take one from. */
   thumbnail(file: string, out: string, info: MediaInfo): Promise<boolean>
+  /** Writes an mp4 with the video as HEVC and everything else copied (ADR 0017). */
+  convert(file: string, out: string, info: MediaInfo): Conversion
 }
 
 const THUMBNAIL_WIDTH = 480
+const STDERR_TAIL_LINES = 20
+// Harmless, and printed once per thread under Docker's seccomp profile.
+const X265_NOISE = /unable to set thread affinity/
 
 // Lenient: a field of an unexpected type reads as missing rather than failing the probe.
 const optional = <T extends z.ZodType>(schema: T): z.ZodCatch<z.ZodOptional<T>> =>
@@ -41,6 +57,7 @@ const FfprobeStream = z.object({
   height: number,
   display_aspect_ratio: string,
   avg_frame_rate: string,
+  duration: string,
   r_frame_rate: string,
   bit_rate: string,
   bits_per_raw_sample: string,
@@ -125,7 +142,84 @@ export function createFfmpegMediaTool(log: Logger): MediaTool {
       }
       return ((await stat(out).catch(() => null))?.size ?? 0) > 0
     },
+
+    convert(file: string, out: string, info: MediaInfo): Conversion {
+      log.debug({ file }, `Running ffmpeg to convert ${file}`)
+      const stderr: string[] = []
+      // It takes every core for as long as the video lasts, so everything else goes first.
+      const running = startProcess(
+        'nice',
+        ['-n', '19', 'ffmpeg', ...convertArgs(file, out, info)],
+        {
+          onStderrLine: (line: string) => {
+            if (line.trim() && !X265_NOISE.test(line)) stderr.push(line.trim())
+            if (stderr.length > STDERR_TAIL_LINES) stderr.shift()
+          },
+        },
+      )
+      let killed = false
+      const done = running.closed.then(({ code, signal, error }) => {
+        if (code === 0) return
+        if (!killed) {
+          log.warn(
+            { file, code, signal, stderr: stderr.join('\n') || undefined },
+            `ffmpeg couldn't convert ${file}`,
+          )
+        }
+        const ending = signal ? `stopped by ${signal}` : (stderr.at(-1) ?? `exit code ${code}`)
+        throw new Error(`ffmpeg failed: ${error ?? ending}`)
+      })
+      return {
+        done,
+        kill(): void {
+          killed = true
+          running.kill()
+        },
+      }
+    },
   }
+}
+
+function convertArgs(file: string, out: string, info: MediaInfo): string[] {
+  const { width, height } = MAX_FRAME
+  const fit = `scale=w='min(iw,${width})':h='min(ih,${height})':force_original_aspect_ratio=decrease:force_divisible_by=2`
+  return [
+    '-nostdin',
+    '-v',
+    'error',
+    // Without it, ffmpeg skips what it can't decode and still reports success.
+    '-xerror',
+    '-y',
+    '-i',
+    file,
+    // `V` leaves the cover out; it is mapped by its own index, as chapters can sit before it.
+    '-map',
+    '0:V:0',
+    '-map',
+    '0:a?',
+    '-map',
+    '0:s?',
+    ...(info.coverStream === null ? [] : ['-map', `0:${info.coverStream}`]),
+    '-c',
+    'copy',
+    '-c:v:0',
+    'libx265',
+    '-preset',
+    'fast',
+    '-crf',
+    '21',
+    '-x265-params',
+    // Docker's seccomp profile hides the processors from x265, which then barely runs in parallel.
+    `log-level=error:pools=${availableParallelism()}`,
+    '-filter:v:0',
+    fit,
+    // Apple players only take HEVC under this tag.
+    '-tag:v:0',
+    'hvc1',
+    '-movflags',
+    '+faststart',
+    out,
+  ]
 }
 
 export function parseFfprobe(json: unknown): MediaInfo {
@@ -140,6 +234,7 @@ export function parseFfprobe(json: unknown): MediaInfo {
   const audio = audioStreams.find((stream) => stream.disposition?.default === 1) ?? audioStreams[0]
   return {
     durationSec: positive(output.format?.duration),
+    videoDurationSec: positive(video?.duration),
     sourceUrl: [tags.purl, tags.comment].find((value) => value && isHttpUrl(value)) ?? null,
     coverStream: cover?.index ?? null,
     hasVideo: video !== undefined,

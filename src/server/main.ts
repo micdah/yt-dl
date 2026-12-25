@@ -7,6 +7,7 @@ import { openDatabase } from './db.ts'
 import { createApp } from './http/app.ts'
 import { JobManager } from './jobs/manager.ts'
 import { SignInFailures } from './jobs/signInFailures.ts'
+import { Converter } from './library/converter.ts'
 import { Library } from './library/library.ts'
 import { createFfmpegMediaTool } from './library/media.ts'
 import { createLogger, type LogArea, type Logger } from './logging/logger.ts'
@@ -56,6 +57,7 @@ log.info(
     config: config.configDir,
     maxConcurrent: config.maxConcurrent,
     logLevel: logger.level,
+    convertToHevc: config.convertToHevc,
   },
   `Starting yt-dl ${version} on Node ${process.version}`,
 )
@@ -83,13 +85,18 @@ const ytdlp = createYtdlp({
   log: ytdlpLog,
 })
 const libraryLog = logFor('library')
+const media = createFfmpegMediaTool(libraryLog)
 const library = new Library({
   downloadsDir: config.downloadsDir,
   thumbsDir: config.thumbsDir,
   db,
-  media: createFfmpegMediaTool(libraryLog),
+  media,
+  onProbed: (): void => converter?.check(),
   log: libraryLog,
 })
+const converter: Converter | null = config.convertToHevc
+  ? new Converter({ library, media, incompleteDir: config.incompleteDir, log: logFor('convert') })
+  : null
 const signInFailures = new SignInFailures({ db, cookiesFile: config.cookiesFile })
 const jobs = new JobManager({
   db,
@@ -109,6 +116,7 @@ await jobs.start(startupUpdate)
 library
   .rescan()
   .catch((error: Error) => libraryLog.error({ err: error }, 'Start-up library scan failed'))
+  .then(() => converter?.start())
 
 const app = createApp({
   jobs,
@@ -131,7 +139,7 @@ async function stop(signal: string): Promise<void> {
   log.info(`${signal} received, stopping downloads`)
   server.close()
   ytdlpBinary.stop()
-  await jobs.shutdown()
+  await Promise.all([jobs.shutdown(), converter?.shutdown()])
   db.close()
   log.info('Stopped')
   // pino flushes its transport on exit.

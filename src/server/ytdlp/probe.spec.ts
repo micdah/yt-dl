@@ -21,6 +21,14 @@ const entry = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
+const format = (
+  id: string,
+  vcodec: string,
+  width: number | null,
+  height: number | null,
+  fps: number | null,
+) => ({ format_id: id, vcodec, width, height, fps, vbr: 3000.5 })
+
 const playlist = (entries: unknown[], extra: Record<string, unknown> = {}) =>
   JSON.stringify({
     _type: 'playlist',
@@ -56,7 +64,63 @@ describe('parseProbe', () => {
       durationSec: 12,
       thumbnailUrl: 'https://img/abc.jpg',
       webpageUrl: 'https://www.youtube.com/watch?v=abc',
+      videoFormat: null,
     })
+  })
+
+  // Trimmed from real `-J` output: worst to best, storyboards and audio included.
+  it.each([
+    [
+      '4K, which only comes as AV1 and VP9',
+      [
+        format('137', 'avc1.640028', 1920, 1080, 30),
+        format('313', 'vp9', 3840, 2160, 30),
+        format('401', 'av01.0.12M.08', 3840, 2160, 30),
+      ],
+      null,
+    ],
+    [
+      '1080p60',
+      [
+        format('299', 'avc1.64002a', 1920, 1080, 60),
+        format('303', 'vp9', 1920, 1080, 60),
+        format('399', 'av01.0.09M.08', 1920, 1080, 60),
+      ],
+      '303',
+    ],
+    [
+      'portrait',
+      [
+        format('137', 'avc1.640028', 1080, 1920, 30),
+        format('248', 'vp9', 1080, 1920, 30),
+        format('399', 'av01.0.08M.08', 1080, 1920, 30),
+      ],
+      '137',
+    ],
+    [
+      'an unknown best format',
+      [
+        format('299', 'avc1.64002a', 1920, 1080, 60),
+        format('399', 'av01.0.09M.08', 1920, 1080, 60),
+        { format_id: 'source', vcodec: null },
+      ],
+      null,
+    ],
+    [
+      'an id that is yt-dlp syntax',
+      [
+        format('a+b/c', 'avc1.64002a', 1920, 1080, 60),
+        format('399', 'av01.0.09M.08', 1920, 1080, 60),
+      ],
+      null,
+    ],
+    ['an unreadable list', 'none', null],
+  ])('picks the video format for %s', (_case, formats, expected) => {
+    const listed = Array.isArray(formats)
+      ? [format('sb0', 'none', 320, 180, 1), format('251', 'none', null, null, null), ...formats]
+      : formats
+    const json = JSON.stringify({ id: 'abc', formats: listed })
+    expect(parseProbe(json, 'https://youtu.be/abc')).toMatchObject({ videoFormat: expected })
   })
 
   it('reads a playlist and its entries, taking the largest thumbnail', () => {
