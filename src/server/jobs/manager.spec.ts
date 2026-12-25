@@ -802,6 +802,18 @@ describe('JobManager edge cases', () => {
     expect(download?.[download.indexOf('-f') + 1]).toBe('bv*+ba/b')
     expect(download?.[download.indexOf('--merge-output-format') + 1]).toBe('mp4')
   })
+
+  it("asks yt-dlp for the probe's direct-playing format, falling back to the best", async () => {
+    const log = join(dirs.root, 'args.log')
+    vi.stubEnv('FAKE_YTDLP_ARGS_LOG', log)
+    await manager.start(Promise.resolve())
+    const { id } = await manager.create({ url: 'https://www.youtube.com/watch?v=hfr1' })
+    await waitForState(id, 'done')
+    vi.unstubAllEnvs()
+
+    const download = JSON.parse((await readFile(log, 'utf8')).trim().split('\n')[1] ?? '')
+    expect(download[download.indexOf('-f') + 1]).toBe('303+ba/303/bv*+ba/b')
+  })
 })
 
 describe('JobManager playlist-linked folders', () => {

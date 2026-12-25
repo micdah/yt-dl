@@ -1,7 +1,7 @@
-import { mkdir, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFakeMedia, UNREADABLE } from '../../../test/support/fakeMedia.ts'
+import { AV1_4K, createFakeMedia, HEVC_4K, UNREADABLE } from '../../../test/support/fakeMedia.ts'
 import { createTempDirs, type TempDirs } from '../../../test/support/tempDirs.ts'
 import type { FileRef } from '../../shared/schemas/index.ts'
 import { openDatabase } from '../db.ts'
@@ -304,6 +304,114 @@ describe('Library mutations', () => {
       'Blender - Agent 327 [mN0zPOpADL4].mp4',
       'Sintel [eRsGyueVLvQ].mp4',
     ])
+  })
+})
+
+describe('Library replacing an unplayable video', () => {
+  const converted = () => join(dirs.incomplete, 'converted.mp4')
+  const unplayable = async () => {
+    await library.list()
+    await vi.waitFor(() => expect(library.unplayable()).toHaveLength(1))
+    const [file] = library.unplayable()
+    if (!file) throw new Error('nothing to replace')
+    return file
+  }
+
+  beforeEach(() => writeFile(converted(), HEVC_4K))
+
+  it('lists only mp4 files with an id and a source link, never playable ones', async () => {
+    await put(SINTEL, AV1_4K)
+    await put('No id.mp4', AV1_4K)
+    await put('Other container [abc].mkv', AV1_4K)
+    await put('Plays [def].mp4', HEVC_4K)
+    await library.list()
+    await vi.waitFor(() => expect(media.probes).toHaveLength(4))
+    expect((await unplayable()).ref).toEqual(root(SINTEL))
+  })
+
+  it('keeps the added date, source link and duration, and reads the details again', async () => {
+    await put(SINTEL, AV1_4K)
+    const original = await unplayable()
+    const before = await fileNamed(SINTEL)
+    const oldThumbnail = await library.thumbnail(root(SINTEL))
+    expect(await library.replace(original, converted())).toEqual(root(SINTEL))
+
+    await vi.waitFor(async () =>
+      expect((await fileNamed(SINTEL))?.media?.video?.codec).toBe('hevc'),
+    )
+    const { createdAt, sourceUrl, durationSec } = before ?? {}
+    expect(await fileNamed(SINTEL)).toMatchObject({ createdAt, sourceUrl, durationSec })
+    expect(oldThumbnail).not.toBeNull()
+    expect(await library.thumbnail(root(SINTEL))).not.toBe(oldThumbnail)
+    expect(await readdir(dirs.incomplete)).toEqual([])
+  })
+
+  it('puts the original back when the share fails halfway', async () => {
+    await put(SINTEL, AV1_4K)
+    const original = await unplayable()
+    // The original steps aside, then the new file can't move in: its name is a dead end by then.
+    const vanishing = join(dirs.root, 'vanishing.mp4')
+    await symlink(join(dirs.downloads, SINTEL), vanishing)
+    await expect(library.replace(original, vanishing)).rejects.toThrow()
+    expect(await readFile(join(dirs.downloads, SINTEL), 'utf8')).toBe(AV1_4K)
+    expect(await readdir(dirs.downloads)).toEqual(['.incomplete', SINTEL])
+    expect(library.unplayable()).toHaveLength(1)
+  })
+
+  describe('interrupted', () => {
+    /** An original set aside for a replacement of HEVC_4K's size. */
+    const setAside = async (folder: string, name: string) => {
+      const dir = join(dirs.downloads, '.replaced', String(HEVC_4K.length), folder)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, name), AV1_4K)
+    }
+    const visible = async () =>
+      (await readdir(dirs.downloads)).filter((name) => name !== '.incomplete')
+
+    it('restores an original without a replacement, into its folder', async () => {
+      await setAside('Blender', SINTEL)
+      const { files } = await library.list()
+      expect(files.map(({ folder, name }) => ({ folder, name }))).toEqual([
+        { folder: 'Blender', name: SINTEL },
+      ])
+      expect(await visible()).toEqual(['Blender'])
+    })
+
+    it('restores an original over an incomplete replacement', async () => {
+      await setAside('', SINTEL)
+      await put(SINTEL, 'hevc')
+      await library.list()
+      expect(await readFile(join(dirs.downloads, SINTEL), 'utf8')).toBe(AV1_4K)
+      expect(await visible()).toEqual([SINTEL])
+    })
+
+    it('restores an original when only another file carries its tag', async () => {
+      await setAside('', 'Movie A [1080p].mp4')
+      await put('Movie B [1080p].mp4', HEVC_4K)
+      expect(await names()).toEqual(['Movie A [1080p].mp4', 'Movie B [1080p].mp4'])
+    })
+
+    it('removes an original whose replacement is in place, before a delete can bring it back', async () => {
+      await setAside('', SINTEL)
+      await put(SINTEL, HEVC_4K)
+      await library.delete(root(SINTEL))
+      expect(await visible()).toEqual([])
+      expect(await names()).toEqual([])
+    })
+
+    it('leaves files that are no media alone', async () => {
+      await setAside('', 'Thumbs.db')
+      expect(await names()).toEqual([])
+      expect(await visible()).toEqual(['.replaced'])
+    })
+  })
+
+  it('refuses to replace a file that changed since', async () => {
+    await put(SINTEL, AV1_4K)
+    const original = await unplayable()
+    await put(SINTEL, 'something else')
+    expect(await library.replace(original, converted())).toBeNull()
+    expect(await readFile(join(dirs.downloads, SINTEL), 'utf8')).toBe('something else')
   })
 })
 

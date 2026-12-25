@@ -184,6 +184,8 @@ services:
       # Optional: who new files belong to. Empty means the owner of /downloads; see User and group.
       PUID: ${PUID:-}
       PGID: ${PGID:-}
+      # Optional: convert videos that Plex on Apple TV can't play; see Plex on Apple TV.
+      # CONVERT_TO_HEVC: "true"
     volumes:
       - /path/to/videos:/downloads
       - yt-dl-config:/config
@@ -237,12 +239,26 @@ A later `docker compose up -d` without them goes back to the folder's owner, so 
 
 ### Environment
 
-| Variable         | Default                         | Meaning                                                                                               |
-| ---------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `PUID`, `PGID`   | owner and group of `/downloads` | User and group the app runs as, and so the owner of new files. See [User and group](#user-and-group). |
-| `UMASK`          | `002`                           | Permission mask for new files. Has no effect on CIFS/SMB mounts, where the mount options decide.      |
-| `PORT`           | `8080`                          | HTTP port inside the container.                                                                       |
-| `MAX_CONCURRENT` | `3`                             | Downloads running at once; more wait in a queue.                                                      |
+| Variable          | Default                         | Meaning                                                                                                                |
+| ----------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `PUID`, `PGID`    | owner and group of `/downloads` | User and group the app runs as, and so the owner of new files. See [User and group](#user-and-group).                  |
+| `UMASK`           | `002`                           | Permission mask for new files. Has no effect on CIFS/SMB mounts, where the mount options decide.                       |
+| `PORT`            | `8080`                          | HTTP port inside the container.                                                                                        |
+| `MAX_CONCURRENT`  | `3`                             | Downloads running at once; more wait in a queue.                                                                       |
+| `CONVERT_TO_HEVC` | `false`                         | `true` converts videos that Plex on Apple TV can't play. It replaces files; see [Plex on Apple TV](#plex-on-apple-tv). |
+
+### Plex on Apple TV
+
+Plex on Apple TV plays AV1 and VP9 only up to 1080p, and AV1 only up to 30 fps. YouTube has nothing else above 1080p, so 4K videos need Plex to transcode them, or fail with "Playback Error".
+
+Up to 1080p there is nothing to set up: the app downloads a version that plays whenever there is one as good. For 4K, set `CONVERT_TO_HEVC` to `true`, and the app converts the videos Apple TV can't play to HEVC, which it plays up to 4K. Before you turn it on:
+
+- **It covers your whole library,** not just new downloads: every MP4 with a video id in its name and a source link. Other files are left alone.
+- **Originals are replaced, not kept.** The file keeps its name, folder, audio, subtitles, cover and chapters. Quality drops slightly, the file usually grows, and a video that is wider than 3840 or taller than 2160 pixels, such as a large portrait one, is scaled down to fit. To get an original back, turn conversion off, delete the file and download it again.
+- **Your browser may not play HEVC.** Apple devices do. Firefox and Chrome depend on the computer's hardware, so a converted video may no longer play in the app there.
+- **It is slow.** One 4K video can take twice its length or more, using every core at the lowest priority. Videos are converted one at a time, newest first, and stay watchable elsewhere until then. If you are watching one in the app when it is replaced, reload the page.
+
+The [log](#logs) shows each conversion as it starts, finishes or fails. A failed one leaves the original in place and is tried again after a restart. To stop converting, remove the variable and run `docker compose up -d`.
 
 ### Logs
 
@@ -309,7 +325,7 @@ docker compose -f compose.dev.yaml up --build   # /api on :8080
 npm run dev                                     # UI on :5173
 ```
 
-`test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube. `--skip-download` stops after checking that the server starts as the owner of `/downloads` (and refuses a root-owned one) and serves relative asset URLs.
+`test/smoke/smoke.sh` builds the image and downloads a short public video in a throwaway container, to check the whole chain against the real YouTube. `--skip-download` stops after checking that the server starts as the owner of `/downloads` (and refuses a root-owned one), serves relative asset URLs and converts a generated video to HEVC.
 
 Pull requests run `npm run check`, `npm test` and the smoke script, and render the screenshots and demo, linked from the `screenshots` job's summary; see [ADR 0012](docs/adr/0012-ci-releases-and-dependencies.md).
 

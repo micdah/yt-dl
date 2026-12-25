@@ -1,8 +1,8 @@
 // The library: the download directory as truth, SQLite as cache (ADR 0009).
 import { createHash, randomUUID } from 'node:crypto'
 import type { Dirent, Stats } from 'node:fs'
-import { mkdir, readdir, rename, rm, rmdir, stat, unlink } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { mkdir, open, readdir, rename, rm, rmdir, stat, unlink } from 'node:fs/promises'
+import { dirname, extname, join, relative } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { splitIdSuffix, splitPlaylistSuffix, splitProtectedSuffix } from '../../shared/names.ts'
 import type {
@@ -22,6 +22,7 @@ import {
   sanitiseFolderName,
 } from '../naming.ts'
 import { resolveLibraryFile, resolveLibraryFolder } from '../paths.ts'
+import { directPlays } from '../playback.ts'
 import { Limiter, SerialQueue } from '../queue.ts'
 import type { MediaInfo, MediaTool } from './media.ts'
 
@@ -59,11 +60,22 @@ export interface FinaliseResult {
   skipped: boolean
 }
 
+/** A video Apple TV can't direct play, as it was when it was probed (ADR 0017). */
+export interface UnplayableFile {
+  ref: FileRef
+  videoId: string
+  size: number
+  mtimeMs: number
+  info: MediaInfo
+}
+
 export interface LibraryOptions {
   downloadsDir: string
   thumbsDir: string
   db: DatabaseSync
   media: MediaTool
+  /** Called after a file's media details are stored. */
+  onProbed?: () => void
   /** The `library` logger (ADR 0016). */
   log: Logger
 }
@@ -80,6 +92,8 @@ interface Probed extends FileVersion {
 
 const BACKGROUND_PROBES = 2
 const PROBE_ANNOUNCE_INTERVAL_MS = 2_000
+/** Holds an original while its replacement moves in; unlike work in progress, never cleared. */
+const REPLACED_DIR = '.replaced'
 
 const isMediaFile = (name: string): boolean =>
   !name.startsWith('.') && MEDIA_EXTENSIONS.has(extname(name).toLowerCase())
@@ -87,8 +101,23 @@ const isMediaFile = (name: string): boolean =>
 // Dirent types come from lstat, so symlinked folders are left out.
 const isFolder = (entry: Dirent): boolean => entry.isDirectory() && !entry.name.startsWith('.')
 
+/** The sanitised video id a file name carries (ADR 0006), or ''. */
+const videoIdOf = (name: string): string =>
+  splitIdSuffix(name.slice(0, -extname(name).length)).idSuffix.slice(2, -1)
+
 const createdMs = (stats: Stats): number =>
   Math.trunc(stats.birthtimeMs > 0 ? stats.birthtimeMs : stats.mtimeMs)
+
+/** The size of a finished file, once its contents are safely stored. */
+async function flushedSize(path: string): Promise<number> {
+  const file = await open(path, 'r+')
+  try {
+    await file.sync()
+    return (await file.stat()).size
+  } finally {
+    await file.close()
+  }
+}
 
 const keyOf = ({ folder, name }: FileRef): string => (folder === null ? name : `${folder}/${name}`)
 
@@ -109,6 +138,7 @@ export class Library {
   readonly #thumbsDir: string
   readonly #db: DatabaseSync
   readonly #media: MediaTool
+  readonly #onProbed: () => void
   readonly #log: Logger
   readonly #queue = new SerialQueue()
   readonly #thumbnailLimiter = new Limiter(2)
@@ -131,6 +161,7 @@ export class Library {
     this.#thumbsDir = options.thumbsDir
     this.#db = options.db
     this.#media = options.media
+    this.#onProbed = options.onProbed ?? ((): void => {})
     this.#log = options.log
   }
 
@@ -181,9 +212,8 @@ export class Library {
   async existingByVideoId(): Promise<Map<string, FileRef>> {
     const byId = new Map<string, FileRef>()
     for (const { ref } of await this.#mediaOnDisk()) {
-      const { idSuffix } = splitIdSuffix(ref.name.slice(0, -extname(ref.name).length))
       // Ids are case-sensitive: YouTube ids that differ only by case are different videos.
-      const id = idSuffix.slice(2, -1)
+      const id = videoIdOf(ref.name)
       if (id && !byId.has(id)) byId.set(id, ref)
     }
     return byId
@@ -226,6 +256,59 @@ export class Library {
       this.#probePending()
       this.#log.debug({ folder, file: fileName }, `Added "${keyOf({ folder, name: fileName })}"`)
       return { folder, fileName, skipped: false }
+    })
+  }
+
+  /**
+   * The mp4 videos known not to direct play, newest first. Only those with a video id and a source
+   * link: replacing one is lossy, and these can be downloaded again (ADR 0017).
+   */
+  unplayable(): UnplayableFile[] {
+    const rows = this.#db
+      .prepare(
+        'SELECT * FROM files WHERE media IS NOT NULL AND source_url IS NOT NULL ORDER BY created_ms DESC, path',
+      )
+      .all() as unknown as FileRow[]
+    return rows.flatMap((row): UnplayableFile[] => {
+      const ref = refOf(row.path)
+      const videoId = videoIdOf(ref.name)
+      const info = storedInfo(row)
+      if (!info?.details.video || directPlays(info.details.video) !== false) return []
+      if (!videoId || extname(ref.name).toLowerCase() !== '.mp4') return []
+      return [{ ref, videoId, size: row.size, mtimeMs: row.mtime_ms, info }]
+    })
+  }
+
+  /** The path of this version of a file, wherever it is now; null once changed or deleted. */
+  locate(file: UnplayableFile): Promise<string | null> {
+    return this.#queue.run(async () => {
+      const ref = await this.#locate(file)
+      return ref && this.filePath(ref)
+    })
+  }
+
+  /**
+   * Puts a converted file in the original's place, wherever that was renamed or moved to (ADR
+   * 0017). Null, leaving `sourcePath` alone, when the original was changed or deleted.
+   */
+  replace(original: UnplayableFile, sourcePath: string): Promise<FileRef | null> {
+    return this.#mutate(async () => {
+      const ref = await this.#locate(original)
+      if (!ref) return null
+      const key = keyOf(ref)
+      const target = await this.#requireFile(ref)
+      const row = this.#row(key) ?? (await this.#rowFromDisk(key, target))
+      const stats = await this.#swapIn(sourcePath, target, key)
+      await this.#removeThumb(row).catch(() => {})
+      this.#upsert({
+        ...newRow(key, stats),
+        created_ms: row.created_ms,
+        duration_sec: row.duration_sec,
+        source_url: row.source_url,
+      })
+      this.#rev += 1
+      this.#probePending()
+      return ref
     })
   }
 
@@ -408,6 +491,89 @@ export class Library {
     )
   }
 
+  /**
+   * Moves a file onto `target`, setting the original aside until the new one is confirmed. An
+   * original left there by a crash or a failing share is settled later, which needs the new file's
+   * size: it is the first part of the path.
+   */
+  async #swapIn(sourcePath: string, target: string, key: string): Promise<Stats> {
+    const size = await flushedSize(sourcePath)
+    const aside = join(this.#dir, REPLACED_DIR, String(size), key)
+    const original = await stat(target)
+    await mkdir(dirname(aside), { recursive: true })
+    await rename(target, aside)
+    // The share can ignore a rename without an error (see #renameCaseOnly).
+    if ((await stat(aside)).size !== original.size) throw new Error("the share didn't apply a move")
+    let stats: Stats
+    try {
+      await rename(sourcePath, target)
+      stats = await stat(target)
+      if (stats.size !== size) throw new Error("the share didn't apply the replacement")
+    } catch (error) {
+      await rename(aside, target)
+      await this.#removeEmptyAsideDirs()
+      throw error
+    }
+    await unlink(aside).catch((error: unknown) =>
+      this.#log.warn({ err: error, file: key }, `Couldn't remove the replaced "${key}" yet`),
+    )
+    await this.#removeEmptyAsideDirs()
+    return stats
+  }
+
+  /**
+   * Finishes interrupted replacements. An original is only deleted when its complete replacement is
+   * in its place; otherwise it goes back.
+   */
+  async #settleReplacements(): Promise<void> {
+    const root = join(this.#dir, REPLACED_DIR)
+    const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => null)
+    if (!entries) return
+    for (const entry of entries.filter((item) => item.isFile() && isMediaFile(item.name))) {
+      const aside = join(entry.parentPath, entry.name)
+      const [size, ...rest] = relative(root, aside).split('/')
+      const key = rest.join('/')
+      const { folder, name } = refOf(key)
+      try {
+        const home = folder === null ? null : await this.#ensureFolder(folder)
+        const target = join(this.#folderPath(home), name)
+        const replacement = await stat(target).catch(() => null)
+        if (replacement?.size === Number(size)) await unlink(aside)
+        else {
+          await rename(aside, target)
+          this.#log.warn(
+            { folder: home, file: name },
+            `Restored "${key}" after a failed replacement`,
+          )
+        }
+      } catch (error) {
+        this.#log.warn({ err: error, folder, file: name }, `Couldn't settle the replaced "${key}"`)
+      }
+    }
+    await this.#removeEmptyAsideDirs()
+  }
+
+  async #removeEmptyAsideDirs(): Promise<void> {
+    const root = join(this.#dir, REPLACED_DIR)
+    const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => [])
+    const dirs = entries.filter((entry) => entry.isDirectory())
+    const deepestFirst = dirs
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort()
+      .reverse()
+    // rmdir refuses a directory that still holds an original.
+    for (const path of [...deepestFirst, root]) await rmdir(path).catch(() => {})
+  }
+
+  /** Where the same version of a file is now: where it was, else by its video id. */
+  async #locate({ ref, videoId, size, mtimeMs }: UnplayableFile): Promise<FileRef | null> {
+    for (const candidate of [ref, (await this.existingByVideoId()).get(videoId)]) {
+      const version = candidate && (await this.#version(keyOf(candidate)))
+      if (version && version.size === size && version.mtimeMs === mtimeMs) return candidate
+    }
+    return null
+  }
+
   /** Moves a row, and its thumbnail, to a file's new location. */
   async #reindex(row: FileRow, to: FileRef): Promise<FileRow> {
     const path = keyOf(to)
@@ -514,6 +680,7 @@ export class Library {
         this.#announceProbes()
       }
     })
+    this.#onProbed()
     return { ...version, info }
   }
 
@@ -566,7 +733,10 @@ export class Library {
 
   #mutate<T>(task: () => Promise<T>): Promise<T> {
     this.#mutationSeq += 1
-    return this.#queue.run(task)
+    return this.#queue.run(async () => {
+      await this.#settleReplacements()
+      return task()
+    })
   }
 
   /** Visible, non-symlink directories directly in the download root (ADR 0009). */
@@ -594,6 +764,7 @@ export class Library {
   }
 
   async #reconcile(): Promise<void> {
+    await this.#settleReplacements()
     const startedAt = Date.now()
     const counts = { added: 0, removed: 0, changed: 0 }
     const onDisk = new Map<string, Stats>()

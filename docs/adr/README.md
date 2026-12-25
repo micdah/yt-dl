@@ -43,3 +43,4 @@ Test for each sentence: if it changed, would that be a new decision? If not, it 
 | 0014 | [Colour schemes](0014-colour-schemes.md)                                    |
 | 0015 | [Schema-first HTTP API](0015-schema-first-api.md)                           |
 | 0016 | [Server logging](0016-server-logging.md)                                    |
+| 0017 | [Playback on Apple TV](0017-apple-tv-playback.md)                           |

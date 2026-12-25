@@ -1,13 +1,15 @@
 #!/bin/bash
 # End-to-end check: builds the image, downloads a short public video through the API in a
 # throwaway container, and verifies it lands in the library. Needs Docker and internet access.
-# --skip-download stops after the server checks; CI runs it that way as a blocking step (ADR 0012).
+# It also converts a generated video, so ffmpeg's real command runs without a download (ADR 0017).
+# --skip-download stops after the server checks and the conversion; CI runs it that way as a blocking step (ADR 0012).
 set -euo pipefail
 
 readonly IMAGE="yt-dl:smoke"
 readonly CONTAINER="yt-dl-smoke"
 readonly PORT="18080"
 readonly VIDEO_URL="https://www.youtube.com/watch?v=jNQXAC9IVRw"
+readonly UNPLAYABLE_NAME="Smoke - Conversion [smoke-convert].mp4"
 readonly API="http://localhost:${PORT}/api"
 DOWNLOADS_DIR=""
 SKIP_DOWNLOAD=false
@@ -89,6 +91,90 @@ require_root_folder_refused() {
   fi
 }
 
+# Runs the image's ffmpeg in the downloads folder, as its owner.
+run_ffmpeg() {
+  docker run \
+    --rm \
+    --user "$(id -u):$(id -g)" \
+    --volume "${DOWNLOADS_DIR}:/downloads" \
+    --workdir /downloads \
+    --entrypoint ffmpeg \
+    "$IMAGE" \
+    -nostdin -v error "$@"
+}
+
+# Makes a short VP9 video too large for Apple TV, laid out like a real download: a source link, a
+# chapter, a cover and subtitles.
+create_unplayable_video() {
+  local tags_file="${DOWNLOADS_DIR}/smoke-tags.txt"
+  local cover_file="${DOWNLOADS_DIR}/smoke-cover.jpg"
+  local subtitles_file="${DOWNLOADS_DIR}/smoke-subtitles.srt"
+  printf '%s\n' \
+    ';FFMETADATA1' \
+    'comment=https://www.youtube.com/watch?v=smoke-convert' \
+    '[CHAPTER]' \
+    'TIMEBASE=1/1000' \
+    'START=0' \
+    'END=2000' \
+    'title=Only chapter' \
+    >"$tags_file"
+  printf '%s\n' '1' '00:00:00,000 --> 00:00:01,000' 'Hello' >"$subtitles_file"
+  run_ffmpeg \
+    -f lavfi -i testsrc2=size=320x180 \
+    -frames:v 1 \
+    smoke-cover.jpg
+  run_ffmpeg \
+    -f lavfi -i testsrc2=size=2560x1440:rate=25:duration=2 \
+    -f lavfi -i sine=duration=2 \
+    -i smoke-cover.jpg \
+    -i smoke-tags.txt \
+    -i smoke-subtitles.srt \
+    -map 0:v -map 1:a -map 2:v -map 4:s -map_metadata 3 -map_chapters 3 \
+    -c:v:0 libvpx-vp9 -deadline realtime -cpu-used 8 \
+    -c:a libopus -c:s mov_text \
+    -c:v:1 copy -disposition:v:1 attached_pic \
+    "$UNPLAYABLE_NAME"
+  rm "$tags_file" "$cover_file" "$subtitles_file"
+}
+
+# Lists what matters about the generated video, one fact per line.
+describe_video() {
+  docker exec "$CONTAINER" ffprobe \
+    -v error \
+    -show_entries stream=codec_name,codec_tag_string,width:stream_disposition=attached_pic:format_tags=comment:chapter_tags=title \
+    -of default=noprint_wrappers=1 \
+    "/downloads/${UNPLAYABLE_NAME}"
+}
+
+# The server must replace the generated video with an HEVC one that kept everything else.
+check_conversion() {
+  local description=""
+  for _ in $(seq 1 60); do
+    description="$(describe_video)"
+    if [[ "$description" == *"codec_name=hevc"* ]]; then
+      break
+    fi
+    sleep 1
+  done
+  local expected
+  for expected in \
+    "codec_name=hevc" \
+    "codec_tag_string=hvc1" \
+    "width=2560" \
+    "codec_name=opus" \
+    "codec_name=mov_text" \
+    "attached_pic=1" \
+    "comment=https://www.youtube.com/watch?v=smoke-convert" \
+    "title=Only chapter"; do
+    if [[ "$description" != *"$expected"* ]]; then
+      echo "smoke: converted video lacks $expected:" >&2
+      echo "$description" >&2
+      docker logs "$CONTAINER" >&2
+      exit 1
+    fi
+  done
+}
+
 # Polls the job list until the download is done, failing on error or timeout.
 wait_for_download() {
   for _ in $(seq 1 120); do
@@ -136,15 +222,18 @@ main() {
   # Like a real deployment, /downloads is a folder of the current user's; PUID/PGID are left
   # for the entrypoint to detect from it.
   DOWNLOADS_DIR="$(mktemp -d)"
+  create_unplayable_video
   docker run \
     --detach \
     --name "$CONTAINER" \
     --publish "${PORT}:8080" \
     --volume "${DOWNLOADS_DIR}:/downloads" \
+    --env CONVERT_TO_HEVC=true \
     "$IMAGE" >/dev/null
   wait_for_server
   require_detected_identity
   require_relative_asset_urls
+  check_conversion
 
   if [[ "$SKIP_DOWNLOAD" == true ]]; then
     echo "smoke: ok (download skipped)"

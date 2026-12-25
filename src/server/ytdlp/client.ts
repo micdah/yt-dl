@@ -13,6 +13,8 @@ export { ProbeError, type ProbeInfo } from './probe.ts'
 export interface DownloadRequest {
   url: string
   jobDir: string
+  /** From the probe; null for yt-dlp's own choice (ADR 0017). */
+  videoFormat: string | null
 }
 
 export interface Ytdlp {
@@ -32,6 +34,13 @@ export interface YtdlpOptions {
 
 const PROBE_TIMEOUT_MS = 60_000
 
+const BEST_FORMAT = 'bv*+ba/b'
+
+/** Falls back to yt-dlp's choice when the format is gone since the probe. */
+function formatExpression(videoFormat: string | null): string {
+  return videoFormat ? `${videoFormat}+ba/${videoFormat}/${BEST_FORMAT}` : BEST_FORMAT
+}
+
 const DOWNLOAD_ARGS = [
   '--newline',
   // `--print` implies `--quiet`, which would hide the progress lines.
@@ -40,8 +49,6 @@ const DOWNLOAD_ARGS = [
   'download:P %(info.format_id)s %(progress)j',
   '--progress-template',
   'postprocess:PP %(progress.status)s %(progress.postprocessor)s',
-  '-f',
-  'bv*+ba/b',
   '--merge-output-format',
   'mp4',
   '--embed-metadata',
@@ -118,7 +125,7 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
     },
 
     download(
-      { url, jobDir }: DownloadRequest,
+      { url, jobDir, videoFormat }: DownloadRequest,
       onEvent: (event: YtdlpEvent) => void,
     ): RunningProcess {
       // Kept in /config, not the job dir: the share is readable by every SMB client.
@@ -127,6 +134,8 @@ export function createYtdlp(options: YtdlpOptions): Ytdlp {
       const args: string[] = [
         ...baseArgs(cookieCopy),
         ...DOWNLOAD_ARGS,
+        '-f',
+        formatExpression(videoFormat),
         '-P',
         jobDir,
         // A fixed name: the real one is applied at finalise, and literal template text would be

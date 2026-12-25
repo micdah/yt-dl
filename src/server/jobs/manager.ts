@@ -600,7 +600,7 @@ export class JobManager {
     let lastError: string | null = null
     tracked.cookies = this.#options.signInFailures.fingerprint()
     tracked.process = this.#options.ytdlp.download(
-      { url: job.url, jobDir: target.jobDir },
+      { url: job.url, jobDir: target.jobDir, videoFormat: target.info.videoFormat },
       (event) => {
         if (event.type === 'formats') tracker.setFormats(event.formats)
         else if (event.type === 'progress' && job.state === 'downloading') {
