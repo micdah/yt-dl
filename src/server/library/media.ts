@@ -199,7 +199,10 @@ function convertArgs(file: string, out: string, info: MediaInfo): string[] {
     '0:a?',
     '-map',
     '0:s?',
-    ...(info.coverStream === null ? [] : ['-map', `0:${info.coverStream}`]),
+    // A copied cover can carry more flags, and ffmpeg then writes it as an ordinary video track.
+    ...(info.coverStream === null
+      ? []
+      : ['-map', `0:${info.coverStream}`, '-disposition:v:1', 'attached_pic']),
     '-c',
     'copy',
     '-c:v:0',

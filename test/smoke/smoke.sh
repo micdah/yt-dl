@@ -103,6 +103,30 @@ run_ffmpeg() {
     -nostdin -v error "$@"
 }
 
+# Lists the generated video's cover flags, before the server has it.
+describe_cover_flags() {
+  docker run \
+    --rm \
+    --volume "${DOWNLOADS_DIR}:/downloads:ro" \
+    --entrypoint ffprobe \
+    "$IMAGE" \
+    -v error \
+    -show_entries stream_disposition=attached_pic,timed_thumbnails \
+    -of default=noprint_wrappers=1 \
+    "/downloads/${UNPLAYABLE_NAME}"
+}
+
+# Points the chapter reference at track 0, as in some downloads. ffmpeg then takes the cover for a
+# chapter thumbnail and flags it as one.
+drop_chapter_track_reference() {
+  local video_file="$1"
+  LC_ALL=C sed --in-place 's/chap\x00\x00\x00./chap\x00\x00\x00\x00/g' "$video_file"
+  if [[ "$(describe_cover_flags)" != *"timed_thumbnails=1"* ]]; then
+    echo "smoke: the generated cover isn't flagged as a chapter thumbnail" >&2
+    exit 1
+  fi
+}
+
 # Makes a short VP9 video too large for Apple TV, laid out like a real download: a source link, a
 # chapter, a cover and subtitles.
 create_unplayable_video() {
@@ -131,17 +155,18 @@ create_unplayable_video() {
     -i smoke-subtitles.srt \
     -map 0:v -map 1:a -map 2:v -map 4:s -map_metadata 3 -map_chapters 3 \
     -c:v:0 libvpx-vp9 -deadline realtime -cpu-used 8 \
-    -c:a libopus -c:s mov_text \
+    -c:a libopus -c:s mov_text -metadata:s:s:0 language=dan \
     -c:v:1 copy -disposition:v:1 attached_pic \
     "$UNPLAYABLE_NAME"
   rm "$tags_file" "$cover_file" "$subtitles_file"
+  drop_chapter_track_reference "${DOWNLOADS_DIR}/${UNPLAYABLE_NAME}"
 }
 
 # Lists what matters about the generated video, one fact per line.
 describe_video() {
   docker exec "$CONTAINER" ffprobe \
     -v error \
-    -show_entries stream=codec_name,codec_tag_string,width:stream_disposition=attached_pic:format_tags=comment:chapter_tags=title \
+    -show_entries stream=codec_name,codec_tag_string,width:stream_disposition=attached_pic:stream_tags=language:format_tags=comment:chapter_tags=title \
     -of default=noprint_wrappers=1 \
     "/downloads/${UNPLAYABLE_NAME}"
 }
@@ -162,7 +187,7 @@ check_conversion() {
     "codec_tag_string=hvc1" \
     "width=2560" \
     "codec_name=opus" \
-    "codec_name=mov_text" \
+    "language=dan" \
     "attached_pic=1" \
     "comment=https://www.youtube.com/watch?v=smoke-convert" \
     "title=Only chapter"; do
